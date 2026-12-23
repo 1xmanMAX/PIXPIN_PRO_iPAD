@@ -285,9 +285,6 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     private var leidos: [Int: (version: UInt64, lienzo: LienzoLeido)] = [:]
     /// A que aumento se leyo cada una con sus tiradores (`nil`, sin ellos).
     private var conTiradores: [Int: CGFloat] = [:]
-    /// La tinta adaptada al papel oscuro de cada hoja.
-    private var adaptadas: [Int: (version: UInt64, lienzo: LienzoLeido)] = [:]
-    private var coloresAdaptados: [ColorLienzo: ColorLienzo] = [:]
     private var cargando: Set<Int> = []
     /// Las hojas con fichero de tinta (las demas no se abren hasta anotarlas).
     private var conTinta: Set<Int> = []
@@ -524,8 +521,6 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     private func recargar() {
         guard !cerrado, TiposDeDocumento.clase(de: url) == .pdf, vistaPDF.document != nil,
               let nuevo = ControladorLectorIPad.documento(url: url), nuevo.pageCount > 0 else { return }
-        if let viejo = vistaPDF.document { TonosDeDocumentos.compartidos.olvidar(viejo) }
-        TonosDeDocumentos.compartidos.poner(tono, a: nuevo)
         let i = modelo.pagina
         let auto = vistaPDF.autoScales, escala = vistaPDF.scaleFactor
         hojas = [:]
@@ -615,15 +610,9 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         for h in hojas.values { h.repintar() }
     }
 
-    /// Un PDF con hojas del lector (las que saben pintarse en oscuro).
-    static func documento(url: URL) -> PDFDocument? {
-        let doc = PDFDocument(url: url)
-        doc?.delegate = DelegadoHojas.compartido
-        return doc
-    }
+    static func documento(url: URL) -> PDFDocument? { PDFDocument(url: url) }
 
     private func poner(_ doc: PDFDocument, lectura: LecturaDocumento) {
-        TonosDeDocumentos.compartidos.poner(tono, a: doc)
         vistaPDF.document = doc
         pegatinas.montar(en: vistaPDF)
         selloPdf = AlDiaLector.sello(url.path)
@@ -670,7 +659,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
             }
         }
         let i = Int(lectura.pagina.rounded(.down))
-        guard i >= 0, i < doc.pageCount, let p = doc.page(at: i), lectura.pagina > 0.001 else {
+        guard i >= 0, i < doc.pageCount, let p = doc.page(at: i), lectura.pagina > 0.1 else {
             return vistaPDF.empezarArriba()
         }
         let b = p.bounds(for: vistaPDF.displayBox)
@@ -702,7 +691,6 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
                     return pintor.pdf()
                 }.value
                 let suelta = pagina.flatMap { PDFDocument(data: $0) }
-                suelta?.delegate = DelegadoHojas.compartido
                 guard let self, !self.cerrado, let hoja = suelta?.page(at: 0) else { break }
                 doc.insert(hoja, at: doc.pageCount)
                 if n == 0 {
@@ -748,7 +736,6 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         vigias = []
         mirarDisco?.invalidate()
         mirarDisco = nil
-        if let doc = vistaPDF.document { TonosDeDocumentos.compartidos.olvidar(doc) }
     }
 
     // MARK: Hojas y geometria
@@ -833,7 +820,6 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
                 let alDia = self.alDia
                 colaGuardar.async { _ = try? alDia.guardar(vieja, ed) }
             }
-            adaptadas[vieja] = nil
             leidos[vieja] = nil
             conTiradores[vieja] = nil
         }
@@ -855,16 +841,12 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
 
     // MARK: Pintar
 
-    /// El tono de las hojas: el modo noche comun de los visores.
-    var tono: TonoHojas { TonoHojas(negativo: false, oscuro: ModoNoche.compartido.activo) }
-
     /// Pinta la hoja `i` en su capa: el papel de los espacios y la tinta.
     /// `pagina`: la hoja dentro de la capa.
     func pintar(_ i: Int, en ctx: CGContext, pagina: CGRect, sucio: CGRect) {
         let g = GeometriaHoja(rect: pagina)
-        let papel = tono.papel
         let (izq, der) = g.espacios(modelo.espacios)
-        ctx.setFillColor(papel.map { $0.cg.copy(alpha: 0.92) ?? $0.cg } ?? UIColor(white: 1, alpha: 0.92).cgColor)
+        ctx.setFillColor(UIColor(white: 1, alpha: 0.92).cgColor)
         for r in [izq, der].compactMap({ $0 }) where r.intersects(sucio) {
             ctx.fill(r)
         }
@@ -877,19 +859,9 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
             if let l = HerramientasDeTinta.leer(ed, tiradores: z != nil, zoom: z ?? 1, caja: caja) {
                 leidos[i] = (v, l)
                 conTiradores[i] = z
-                adaptadas[i] = nil
             }
         }
-        guard var l = leidos[i]?.lienzo, !l.figuras.isEmpty else { return }
-        // Sobre papel oscuro la tinta se adapta, como en Windows.
-        if let papel {
-            if let a = adaptadas[i], a.version == v {
-                l = a.lienzo
-            } else {
-                l = l.sobrePapel(papel, cache: &coloresAdaptados)
-                adaptadas[i] = (v, l)
-            }
-        }
+        guard let l = leidos[i]?.lienzo, !l.figuras.isEmpty else { return }
         ctx.saveGState()
         ctx.concatenate(g.transformacion)
         let k = max(g.escala, 0.0001)
@@ -907,34 +879,20 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         return g.rect.width > 0 ? g : no
     }
 
+    /// Alrededor de las hojas, la mesa: gris claro de dia y oscura de noche.
+    /// De noche la vista va como de dia y la oscurece el filtro
+    /// (`NocheDeLasHojas`), con todo lo que PDFKit pone en ella.
     private func ponerFondo() {
-        // Alrededor de las hojas, la mesa: gris claro de dia y oscura de noche.
-        vistaPDF.backgroundColor = ModoNoche.compartido.activo
-            ? TonoDelVisor.mesaOscura
+        let noche = ModoNoche.compartido.activo
+        for v in [vistaPDF, miniaturas] as [UIView] { v.overrideUserInterfaceStyle = noche ? .light : .unspecified }
+        vistaPDF.backgroundColor = noche
+            ? TonoDelVisor.mesaClara
             : UIColor { $0.userInterfaceStyle == .dark ? TonoDelVisor.mesaOscura : TonoDelVisor.mesaClara }
+        pegatinas.alReves = noche
     }
 
-    /// **El modo noche** (luna/sol de la barra): PDFKit guarda lo ya pintado
-    /// de cada hoja, asi que se le vuelve a dar el documento en el mismo
-    /// sitio y al mismo aumento.
-    func aplicarNoche() {
-        ponerFondo()
-        adaptadas = [:]
-        coloresAdaptados = [:]
-        guard let doc = vistaPDF.document else { return }
-        TonosDeDocumentos.compartidos.poner(tono, a: doc)
-        let destino = vistaPDF.currentDestination
-        let auto = vistaPDF.autoScales, escala = vistaPDF.scaleFactor
-        hojas = [:]
-        vistaPDF.document = nil
-        vistaPDF.document = doc
-        pegatinas.montar(en: vistaPDF)
-        vistaPDF.autoScales = auto
-        if !auto { vistaPDF.scaleFactor = escala }
-        if let destino { vistaPDF.volver(a: destino) }
-        ponerMargenes()
-        actualizarGestos()
-    }
+    /// **El modo noche** (luna/sol de la barra).
+    func aplicarNoche() { ponerFondo() }
 
     // MARK: Anotar
 
@@ -1427,7 +1385,6 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
                 self.editores[i] = ed
                 self.aplicarHerramienta(ed)
                 self.leidos[i] = nil
-                self.adaptadas[i] = nil
                 let alDia = self.alDia
                 cola.async { alDia.apuntar(i, visto) }
                 self.hojas[i]?.repintar()
@@ -1746,7 +1703,6 @@ extension ControladorLectorIPad {
             // La tinta abierta era de la ruta de antes: se vuelve a abrir.
             editores = [:]
             leidos = [:]
-            adaptadas = [:]
             usadas = []
             let alDia = self.alDia
             colaGuardar.async { alDia.olvidar() }
@@ -1890,11 +1846,11 @@ private struct CuerpoLectorIPad: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            // De noche, el mismo gris que alrededor de las hojas (`ponerFondo`).
-            Color(uiColor: noche.activo ? TonoDelVisor.mesaOscura : TonoDelVisor.papel)
+            Color(uiColor: noche.activo ? TonoDelVisor.oscuro : TonoDelVisor.papel)
                 .ignoresSafeArea()
             // De borde a borde: la pastilla y el reloj van encima.
             VistaPDFIPad(controlador: c, pastilla: modelo.completa ? 0 : arriba + barraDeTinta)
+                .modifier(NocheDeLasHojas(activa: noche.activo))
                 .ignoresSafeArea(edges: .vertical)
                 // Solo el texto, como un libro: encima de las hojas.
                 .overlay {
@@ -1998,6 +1954,7 @@ private struct CuerpoLectorIPad: View {
                 }
                 if modelo.miniaturas, !modelo.completa {
                     MiniaturasPDFIPad(controlador: c)
+                        .modifier(NocheDeLasHojas(activa: noche.activo))
                         .frame(height: 76)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                         .padding(.horizontal, 12)

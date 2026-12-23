@@ -32,7 +32,7 @@ import UIKit
 struct EncimaPapel {
     var cotas: [CotaPlano] = []
     /// El texto de una medida, con la unidad del plano.
-    var medida: (Double) -> String = { String(format: "%.3f", $0) }
+    var medida: (Double) -> String = { UnidadDeMedida.numero($0) }
     var tinta: LienzoLeido?
     var encaje: EncajePlano?
 }

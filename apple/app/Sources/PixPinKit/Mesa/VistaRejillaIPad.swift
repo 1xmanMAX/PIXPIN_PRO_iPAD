@@ -1,0 +1,242 @@
+// **La tabla como rejilla** (Windows 169182ed, Mac 674a8af0), en el iPad: la
+// vista Tabla sin agrupar, con sus columnas a la vista y cada celda editable
+// en su sitio: texto y numeros con el teclado, casillas con su interruptor y
+// opciones con su menu. Lo demas (fechas, personas, archivos, formulas) se ve
+// aqui y se edita en el documento de la fila, que se abre tocandolo o
+// tocando el titulo. Tocar el nombre de una columna la edita, la mueve o la
+// oculta. En el iPhone no caben las columnas: sigue la lista.
+
+import PixPinCore
+import SwiftUI
+
+struct VistaRejillaIPad: View {
+    let id: String
+    let t: TablaMac
+    @ObservedObject var m: ModeloMesa
+    let abrir: (_ fila: String) -> Void
+    let editar: (PropiedadMac) -> Void
+
+    private struct Columna: Identifiable {
+        let id: String
+        let indice: Int
+        let nombre: String
+        let propiedad: PropiedadMac?
+        var tipo: String { propiedad?.tipo ?? "" }
+        var ancho: CGFloat { tipo == "casilla" ? 100 : 150 }
+    }
+
+    private static let anchoTitulo: CGFloat = 230
+
+    private var columnas: [Columna] {
+        t.columnasIds.enumerated().map { i, c in
+            Columna(id: c, indice: i, nombre: i < t.columnas.count ? t.columnas[i] : "",
+                    propiedad: t.propiedades.first { $0.id == c })
+        }
+    }
+
+    var body: some View {
+        let cols = columnas
+        ScrollView(.horizontal) {
+            VStack(alignment: .leading, spacing: 0) {
+                cabecera(cols)
+                raya
+                ScrollView(.vertical) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(t.filas, id: \.id) { f in
+                            fila(f, cols)
+                            raya
+                        }
+                    }
+                }
+                .scrollDismissesKeyboard(.interactively)
+            }
+            .frame(width: cols.reduce(Self.anchoTitulo) { $0 + $1.ancho })
+            .padding(.horizontal, 16)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var raya: some View { Paleta.v2.linea.frame(height: 1) }
+
+    // MARK: La cabecera
+
+    private func cabecera(_ cols: [Columna]) -> some View {
+        HStack(spacing: 0) {
+            rotulo(Lengua.t("col-prop-nombre")).frame(width: Self.anchoTitulo, alignment: .leading)
+            ForEach(cols) { c in
+                Group {
+                    if t.soloLectura { rotulo(c.nombre) } else { menuDe(c, ultima: c.indice == cols.count - 1) }
+                }
+                .frame(width: c.ancho, alignment: .leading)
+            }
+        }
+        .frame(height: 36)
+    }
+
+    private func rotulo(_ s: String) -> some View {
+        Text(s).font(.system(size: 13, weight: .semibold)).foregroundStyle(Paleta.v2.gris).lineLimit(1)
+    }
+
+    private func menuDe(_ c: Columna, ultima: Bool) -> some View {
+        Menu {
+            if let p = c.propiedad {
+                Button { editar(p) } label: { Label(Lengua.t("col-editar-propiedad"), systemImage: "pencil") }
+            }
+            MoverColumna(columna: c.id, primera: c.indice == 0, ultima: ultima, m: m)
+            Button { m.alternarVisible(c.id) } label: { Label(Lengua.t("col-ocultar"), systemImage: "eye.slash") }
+        } label: {
+            rotulo(c.nombre).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).contentShape(Rectangle())
+        }
+    }
+
+    // MARK: Las filas
+
+    private func fila(_ f: FilaMac, _ cols: [Columna]) -> some View {
+        HStack(spacing: 0) {
+            Button { abrir(f.id) } label: {
+                Text(f.titulo.isEmpty ? Lengua.t("col-fmt-sin-titulo") : f.titulo)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(f.titulo.isEmpty ? Paleta.v2.gris : Paleta.v2.texto)
+                    .lineLimit(renglones)
+                    .multilineTextAlignment(.leading)
+                    .padding(.trailing, 10)
+                    .frame(width: Self.anchoTitulo, alignment: .leading)
+                    .frame(minHeight: 40)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(t.soloLectura)
+            .contextMenu {
+                if !t.soloLectura { AccionesDeFila(fila: f.id, titulo: f.titulo, m: m) }
+            }
+            ForEach(cols) { c in
+                celda(f, c)
+                    .font(.system(size: 14))
+                    .foregroundStyle(Paleta.v2.cuerpo)
+                    .padding(.trailing, 10)
+                    .frame(width: c.ancho, alignment: .leading)
+                    .frame(minHeight: 40)
+                    .accessibilityLabel("\(c.nombre): \(valor(f, c))")
+            }
+        }
+    }
+
+    private var renglones: Int? { t.ajustarTexto == true ? nil : 1 }
+
+    private func valor(_ f: FilaMac, _ c: Columna) -> String {
+        f.valores.indices.contains(c.indice) ? f.valores[c.indice] : ""
+    }
+
+    @ViewBuilder
+    private func celda(_ f: FilaMac, _ c: Columna) -> some View {
+        let v = valor(f, c)
+        if t.soloLectura {
+            Text(v).lineLimit(renglones)
+        } else {
+            switch c.tipo {
+            case "casilla":
+                let puesta = f.marcadas.indices.contains(c.indice) && f.marcadas[c.indice]
+                Toggle(c.nombre, isOn: Binding(get: { puesta }, set: { nuevo in
+                    m.cambiar { m.mesa.ponerCasillaDeFila(id: $0, fila: f.id, prop: c.id, valor: nuevo) }
+                }))
+                .labelsHidden()
+            case "seleccion", "estado", "multi":
+                menuDeOpciones(f, c, v)
+            case "texto", "numero", "url", "correo", "telefono":
+                CeldaDeTexto(texto: v, tipo: c.tipo, ajustar: t.ajustarTexto == true) { nuevo in
+                    m.cambiar { m.mesa.ponerValorDeFila(id: $0, fila: f.id, prop: c.id, texto: nuevo) }
+                }
+                .id("\(f.id)#\(c.id)")
+            default:
+                Button { abrir(f.id) } label: {
+                    Text(v.isEmpty ? " " : v).lineLimit(renglones)
+                        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func menuDeOpciones(_ f: FilaMac, _ c: Columna, _ v: String) -> some View {
+        let todas = c.propiedad?.opciones ?? []
+        let nombres = v.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        // Una con una coma dentro del nombre tambien es la puesta.
+        let puestas = todas.filter { $0.nombre == v || nombres.contains($0.nombre) }.map(\.id)
+        return Menu {
+            ForEach(todas, id: \.id) { o in
+                let puesta = puestas.contains(o.id)
+                Button {
+                    // Tocar la que esta puesta la quita.
+                    let nuevas = puesta ? puestas.filter { $0 != o.id } : (c.tipo == "multi" ? puestas + [o.id] : [o.id])
+                    m.cambiar { m.mesa.ponerOpcionesDeFila(id: $0, fila: f.id, prop: c.id, opciones: nuevas) }
+                } label: {
+                    if puesta { Label(o.nombre, systemImage: "checkmark") } else { Text(o.nombre) }
+                }
+            }
+        } label: {
+            Text(v.isEmpty ? " " : v).lineLimit(renglones).multilineTextAlignment(.leading)
+                .foregroundStyle(Paleta.v2.cuerpo)
+                .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+    }
+}
+
+/// «Mover a la izquierda / a la derecha» una columna de la tabla.
+struct MoverColumna: View {
+    let columna: String
+    let primera: Bool
+    let ultima: Bool
+    let m: ModeloMesa
+
+    var body: some View {
+        Button { m.moverColumna(columna, -1) } label: {
+            Label(Lengua.t("col-tabla-mover-izq"), systemImage: "arrow.left")
+        }
+        .disabled(primera)
+        Button { m.moverColumna(columna, 1) } label: {
+            Label(Lengua.t("col-tabla-mover-der"), systemImage: "arrow.right")
+        }
+        .disabled(ultima)
+    }
+}
+
+/// Un valor que se escribe en su celda: se guarda con Intro o al dejarlo.
+private struct CeldaDeTexto: View {
+    let texto: String
+    let tipo: String
+    let ajustar: Bool
+    let guardar: (String) -> Void
+    @State private var borrador: String?
+    @FocusState private var foco: Bool
+
+    var body: some View {
+        TextField("", text: Binding(get: { borrador ?? texto }, set: { borrador = $0 }),
+                  axis: ajustar ? .vertical : .horizontal)
+            .textFieldStyle(.plain)
+            .keyboardType(teclado)
+            .submitLabel(.done)
+            .focused($foco)
+            .onSubmit(enviar)
+            .onChange(of: foco) { _, ahora in if !ahora { enviar() } }
+            .onDisappear(perform: enviar)
+            .frame(minHeight: 40)
+    }
+
+    private var teclado: UIKeyboardType {
+        switch tipo {
+        case "numero": .numbersAndPunctuation
+        case "url": .URL
+        case "correo": .emailAddress
+        case "telefono": .phonePad
+        default: .default
+        }
+    }
+
+    private func enviar() {
+        guard let b = borrador else { return }
+        borrador = nil
+        if b != texto { guardar(b) }
+    }
+}

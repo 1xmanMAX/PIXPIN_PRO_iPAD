@@ -449,9 +449,6 @@ final class PDFViewLectorIPad: PDFView {
         return pastilla + MargenDelReloj.arriba(de: self)
     }
 
-    /// Volver a un sitio tal cual, sin bajarlo de la pastilla.
-    func volver(a destino: PDFDestination) { super.go(to: destino) }
-
     var hojas: UIScrollView? { Self.desplazador(en: self) }
 
     private static func desplazador(en v: UIView) -> UIScrollView? {
@@ -467,15 +464,16 @@ final class PDFViewLectorIPad: PDFView {
     }
 
     /// **La primera hoja empieza debajo de la pastilla**: al colocarse (o al
-    /// cambiar de ancho), PDFKit la deja a veces arriba del todo, detras de
-    /// ella. Se mira unas cuantas veces, si nadie la ha movido.
-    func empezarArriba(_ veces: Int = 4) {
+    /// cambiar de ancho), PDFKit la deja a veces arriba del todo o unos puntos
+    /// mas abajo, detras de ella. Se mira unas cuantas veces, si nadie la ha
+    /// movido.
+    func empezarArriba(_ veces: Int = 8) {
         ponerElHueco()
         guard let d = hojas, !d.isTracking, !d.isDragging, !d.isDecelerating, !d.isZooming else { return }
         let arriba = tapado
         // Mas abajo del principio, es que se esta leyendo por otro sitio.
-        guard d.contentOffset.y <= 1 else { return }
-        if d.contentOffset.y > 0.5 - arriba { d.contentOffset.y = -arriba }
+        guard d.contentOffset.y < max(arriba, 1) else { return }
+        if abs(d.contentOffset.y + arriba) > 0.5 { d.contentOffset.y = -arriba }
         guard veces > 1 else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             MainActor.assumeIsolated { self?.empezarArriba(veces - 1) }

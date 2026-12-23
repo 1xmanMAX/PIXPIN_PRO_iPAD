@@ -3,16 +3,16 @@
 //
 // - Arriba, flotando en cristal: a la izquierda el interruptor
 //   Chat · Funciones (`InterruptorChatFunciones`), y a la derecha la lupa
-//   (solo en Chat), Ajustes y Sincronizar (el que gira,
-//   `Sincro/GiroDeSincronizar.swift`). Sin titulo «Proyectos».
+//   (solo en Chat) y «⋯». Sin titulo «Proyectos».
 // - La lupa abre debajo el buscador con sus pestanas (Todo, Fotos,
 //   Videos...: `BuscadorPrincipal.swift`): en Todo filtra los chats y debajo
 //   salen los mensajes de todos los chats (`Chat/BuscarEnTodosLosChats.swift`);
 //   en otra pestana, las cosas de esa clase de todos los chats.
 // - Debajo, la lista de chats (todos: los archivados al final) o, con
 //   Funciones puesta, la rejilla (`FuncionesDeLaLista.swift`).
-// - Abajo en el centro, el «+» redondo de cristal con el menu de chat nuevo
-//   (normal, compartido, unirse con un codigo: `MenuDeChatNuevo` de
+// - Abajo, la barra con Chats, dos huecos, Sincronizar y Ajustes
+//   (`BarraInferiorIPad.swift`) y, encima a la derecha, el «+» redondo de
+//   cristal con el menu de chat nuevo (normal, compartido, unirse con un codigo: `MenuDeChatNuevo` de
 //   Android) y, mientras un PC del grupo graba una clase, la camara a su
 //   izquierda (`Raiz/CamaraDelPc.swift`).
 //
@@ -48,6 +48,8 @@ public struct VistaProyectos: View {
     @State private var pestana: SeccionFicha = .todo
     /// «Elegir varios» en la lista: sin el «+» debajo de su barra.
     @State private var marcando = false
+    /// La barra de abajo a la vista: se esconde bajando por la lista.
+    @State private var conBarra = true
     /// El chat nuevo: su nombre, y si es compartido.
     @State private var creando = false
     @State private var nuevo = ""
@@ -82,10 +84,11 @@ public struct VistaProyectos: View {
         principal
             .safeAreaInset(edge: .top, spacing: 0) { cabecera }
             .overlay(alignment: .bottom) {
-                if !marcando, conChats { botonesDeAbajo }
+                // Buscando, el sitio es del teclado y de lo encontrado.
+                if !marcando, nav.enFunciones || !nav.buscando { abajo }
             }
             .overlay(alignment: .bottom) {
-                if let aviso { AvisoDelChat(texto: aviso).padding(.bottom, 90) }
+                if let aviso { AvisoDelChat(texto: aviso).padding(.bottom, 150) }
             }
             .animation(.easeOut(duration: 0.15), value: aviso)
             .animation(.easeOut(duration: 0.2), value: nav.buscando)
@@ -121,6 +124,7 @@ public struct VistaProyectos: View {
                 if !si { nav.enFunciones = true; nav.buscando = false }
             }
             .onChange(of: nav.enFunciones) { _, f in
+                conBarra = true
                 if !f, !conChats { nav.enFunciones = true }
             }
             .onReceive(nav.$chatPedido) { _ in atenderChatPedido() }
@@ -141,7 +145,7 @@ public struct VistaProyectos: View {
                     Text(error).font(.caption).padding(8)
                         .background(.red.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
                         .padding()
-                        .padding(.bottom, 70)
+                        .padding(.bottom, 140)
                         .onTapGesture { almacen.ponerError(nil) }
                 }
             }
@@ -166,12 +170,12 @@ public struct VistaProyectos: View {
     @ViewBuilder private var principal: some View {
         if nav.enFunciones {
             FuncionesDeLaLista(almacen: almacen, abierto: nav.chatAbierto) { nav.enFunciones = false }
-                .padding(.bottom, 80)
+                .padding(.bottom, 84)
         } else if nav.buscando, pestana != .todo {
             ResultadosDePestana(almacen: almacen, seccion: pestana, buscado: filtro)
         } else {
             ListaProyectos(almacen: almacen, elegido: marcado, filtro: nav.buscando ? filtro : "",
-                           marcando: $marcando, abrir: { nav.irAlChat($0) }) { chat in
+                           marcando: $marcando, conBarra: $conBarra, abrir: { nav.irAlChat($0) }) { chat in
                 menuDeFila(chat)
             }
         }
@@ -229,57 +233,22 @@ public struct VistaProyectos: View {
 
     // MARK: La cabecera
 
-    /// Los botones de la derecha de la cabecera. `plegados`: el Asistente,
-    /// los widgets y Ajustes van al «⋯» (`menuMas`).
-    @ViewBuilder
-    private func botonesDeLaCabecera(plegados: Bool) -> some View {
-        if !nav.enFunciones, conChats {
-            BotonDeCristal(nav.buscando ? "xmark" : "magnifyingglass",
-                           ayuda: nav.buscando ? "Cerrar la búsqueda" : "Buscar") {
-                nav.buscando.toggle()
-            }
-        }
-        if !plegados {
+    /// El «⋯» de la cabecera: lo que se usa de vez en cuando. Sincronizar,
+    /// Ajustes y la cuenta van en la barra de abajo.
+    private var menuMas: some View {
+        Menu {
             // El agente en todas las pantallas (Windows a5204aeb, Mac ed3ec1d).
             if Disponible.ve(Disponible.asistente) {
-                BotonDeCristal("sparkles", ayuda: Lengua.t("agente-invitacion")) {
-                    AgenteGlobal.compartido.abrir()
+                Button { AgenteGlobal.compartido.abrir() } label: {
+                    Label(Lengua.t("agente-invitacion"), systemImage: "sparkles")
                 }
-            }
-        }
-        // «Iniciar sesión» a la vista (Windows 882481cc, Mac cd70d92):
-        // entrar es opcional.
-        PastillaCuenta(compacta: plegados || clase == .compact) { nav.seccion = .ajustes }
-        if plegados {
-            menuMas(conBuscar: false)
-        } else {
-            BotonDeCristal("gearshape", ayuda: "Ajustes") { nav.seccion = .ajustes }
-        }
-        if Disponible.ve(Disponible.sincronizar) {
-            BotonSincronizar { nav.seccion = .aparatos }
-        }
-    }
-
-    /// El «⋯» de la cabecera estrecha: lo que no cabe a la vista.
-    private func menuMas(conBuscar: Bool) -> some View {
-        Menu {
-            if conBuscar, !nav.enFunciones, conChats {
-                Button { nav.buscando.toggle() } label: {
-                    Label(nav.buscando ? "Cerrar la búsqueda" : "Buscar",
-                          systemImage: nav.buscando ? "xmark" : "magnifyingglass")
-                }
-            }
-            if Disponible.ve(Disponible.asistente) {
-                Button { AgenteGlobal.compartido.abrir() } label: { Label("Asistente", systemImage: "sparkles") }
             }
             // La bandeja temporal (Windows 0.25.21, Mac 7a8fe903; ⌃⌥B).
             Button { BandejaTemporal.compartida.abierta = true } label: {
                 Label(Lengua.t("btemp-titulo"), systemImage: "tray.full")
             }
-            Button { nav.seccion = .ajustes } label: { Label("Ajustes", systemImage: "gearshape") }
-            if conBuscar, Disponible.ve(Disponible.sincronizar) {
-                Button { nav.seccion = .aparatos } label: { Label(Lengua.t("sinc-titulo"), systemImage: "arrow.triangle.2.circlepath") }
-            }
+            Divider()
+            PersonalizarLaBarra()
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 40 * 0.42, weight: .semibold))
@@ -301,14 +270,13 @@ public struct VistaProyectos: View {
                         InterruptorChatFunciones(funciones: Binding(get: { nav.enFunciones }, set: { nav.enFunciones = $0 }))
                     }
                     Spacer(minLength: 4)
-                    // Los botones de la derecha: todos si caben; si no (el
-                    // movil estrecho), los menos usados van al «⋯» y nada se
-                    // sale de la pantalla.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 8) { botonesDeLaCabecera(plegados: false) }
-                        HStack(spacing: 8) { botonesDeLaCabecera(plegados: true) }
-                        HStack(spacing: 6) { PastillaCuenta(compacta: true) { nav.seccion = .ajustes }; menuMas(conBuscar: true) }
+                    if !nav.enFunciones, conChats {
+                        BotonDeCristal(nav.buscando ? "xmark" : "magnifyingglass",
+                                       ayuda: nav.buscando ? "Cerrar la búsqueda" : "Buscar") {
+                            nav.buscando.toggle()
+                        }
                     }
+                    menuMas
                 }
             }
             if nav.buscando, !nav.enFunciones {
@@ -330,7 +298,21 @@ public struct VistaProyectos: View {
         }
     }
 
-    // MARK: Abajo: el «+» y la camara
+    // MARK: Abajo: la barra y, encima, el «+» y la camara
+
+    private var abajo: some View {
+        VStack(alignment: .trailing, spacing: 12) {
+            if conChats, !nav.enFunciones { botonesDeAbajo.padding(.trailing, 16) }
+            if conBarra {
+                BarraInferiorIPad(almacen: almacen)
+                    .frame(maxWidth: .infinity)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.bottom, 6)
+        .animation(.spring(duration: 0.3), value: conBarra)
+    }
 
     private var botonesDeAbajo: some View {
         GrupoDeCristal(espacio: 16) {
@@ -349,7 +331,6 @@ public struct VistaProyectos: View {
                     unirse: { uniendose = true })
             }
         }
-        .padding(.bottom, 14)
         .animation(.spring(duration: 0.3), value: camara.grabando)
     }
 
@@ -612,6 +593,11 @@ struct ListaProyectos<MenuFila: View>: View {
     /// Lo escrito en la lupa (vacio sin ella).
     let filtro: String
     @Binding var marcando: Bool
+    /// La barra de abajo a la vista (la mueve el desplazamiento).
+    @Binding var conBarra: Bool
+    @State private var seguidor = SeguidorDeLaBarra()
+    @ObservedObject private var huecos = HuecosDeLaBarra.compartidos
+    @ObservedObject private var nav = Navegacion.compartida
     let abrir: (String) -> Void
     /// Lo que va en el menu de cada fila (lo pone la pantalla principal).
     @ViewBuilder let menu: (FichaChat) -> MenuFila
@@ -641,14 +627,32 @@ struct ListaProyectos<MenuFila: View>: View {
         return chatPasaElFiltro(nombre: c.nombre, resumen: c.resumen, aguja: f)
     }
 
-    private var visibles: [FichaChat] { almacen.chats.filter { !$0.archivado && casa($0) } }
+    /// Con el Asistente en la barra de abajo, su chat no sale tambien aqui
+    /// (Windows 6e5054f3); buscando, si.
+    private func repetido(_ c: FichaChat) -> Bool {
+        c.esAsistente && huecos.conAsistente && filtro.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    private var visibles: [FichaChat] { almacen.chats.filter { !$0.archivado && casa($0) && !repetido($0) } }
     private var archivados: [FichaChat] { almacen.chats.filter { $0.archivado && casa($0) } }
     /// Buscando, los archivados salen sin plegar (como Android: todos).
     private var archivadosAbiertos: Bool { verArchivados || !filtro.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
+        ScrollViewReader { lector in
+            lista
+                .onChange(of: nav.subirArriba) { _, _ in
+                    withAnimation { lector.scrollTo(Self.arriba, anchor: .top) }
+                }
+        }
+    }
+
+    private static var arriba: String { "arriba-del-todo" }
+
+    private var lista: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
+                Color.clear.frame(height: 1).id(Self.arriba)
                 ForEach(visibles, id: \.id) { chat in fila(chat) }
                 if !archivados.isEmpty || hayComprimidos { filaArchivados }
                 if archivadosAbiertos {
@@ -673,11 +677,17 @@ struct ListaProyectos<MenuFila: View>: View {
                         .foregroundStyle(Paleta.proyectos.apagado)
                         .padding(.top, 18)
                 }
-                // Que el ultimo no quede debajo del «+».
-                Color.clear.frame(height: 96)
+                // Que el ultimo no quede debajo de la barra ni del «+».
+                Color.clear.frame(height: 150)
             }
         }
         .scrollDismissesKeyboard(.interactively)
+        .onScrollGeometryChange(for: SeguidorDeLaBarra.Sitio.self) { g in
+            SeguidorDeLaBarra.Sitio(y: g.contentOffset.y + g.contentInsets.top,
+                                    tope: g.contentSize.height + g.contentInsets.top + g.contentInsets.bottom - g.containerSize.height)
+        } action: { _, sitio in
+            if let v = seguidor.seVe(sitio), v != conBarra { conBarra = v }
+        }
         .refreshable { await almacen.cargarChats() }
         // Con el tema Cosmos, el cielo detras de la lista (`Sistema/CieloCosmos.swift`).
         .fondoCosmos(Paleta.proyectos.lista.ignoresSafeArea())

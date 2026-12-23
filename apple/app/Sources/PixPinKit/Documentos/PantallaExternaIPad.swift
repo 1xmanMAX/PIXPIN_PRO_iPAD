@@ -125,7 +125,9 @@ enum NocheRecordada {
     static func activar() {
         Arranque.apuntar { entorno in
             guard let nucleo = entorno.almacen?.nucleo, vigia == nil else { return }
-            if let o = nucleo.lectoresOscuros(), ModoNoche.compartido.activo != o {
+            // Con `-pixpin.modoNoche` al arrancar (las fotos), manda eso.
+            let pedido = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["pixpin.modoNoche"] != nil
+            if !pedido, let o = nucleo.lectoresOscuros(), ModoNoche.compartido.activo != o {
                 ModoNoche.compartido.activo = o
             }
             vigia = ModoNoche.compartido.$activo

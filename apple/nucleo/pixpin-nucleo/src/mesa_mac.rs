@@ -68,6 +68,8 @@ pub struct FilaMac {
     pub valores: Vec<String>,
     /// La etiqueta de su grupo si la vista agrupa («» si no).
     pub grupo: String,
+    /// Por columna, si es una casilla marcada (la rejilla, Windows 169182ed).
+    pub marcadas: Vec<bool>,
 }
 
 /// Una vista de la coleccion (sus pestanas).
@@ -131,6 +133,8 @@ pub struct CondicionMac {
     pub prop: String,
     pub op: String,
     pub valor: String,
+    /// 0: del filtro; k: del k-esimo grupo (`FiltroMac::grupos`).
+    pub grupo: u32,
 }
 
 /// **El filtro de la vista** (§6): todas o alguna de sus condiciones. Uno
@@ -139,6 +143,8 @@ pub struct CondicionMac {
 pub struct FiltroMac {
     pub todas: bool,
     pub condiciones: Vec<CondicionMac>,
+    /// Los grupos (un nivel, Windows e2cdd250): «todas» de cada uno.
+    pub grupos: Vec<bool>,
     pub editable: bool,
 }
 
@@ -152,34 +158,47 @@ fn nombre_de_clase(c: ClaseDeOperando) -> &'static str {
     }
 }
 
-/// El filtro de la vista para la pantalla.
+/// El filtro de la vista para la pantalla: sus condiciones y un nivel de
+/// grupos; uno mas hondo (de otro aparato) solo se ve.
 fn filtro_mac(f: Option<&Filtro>) -> FiltroMac {
     let (todas, hijos) = match f {
         Some(Filtro::Grupo { todas, hijos }) => (*todas, hijos.as_slice()),
         _ => (true, &[][..]),
     };
-    let mut editable = Filtro::profundidad(f) <= 1;
-    let condiciones = hijos
-        .iter()
-        .filter_map(|h| match h {
-            Filtro::Condicion { ruta, op, valor } => Some(CondicionMac {
-                prop: ruta.prop.0.clone(),
-                op: op.nombre().to_string(),
-                valor: match valor {
-                    Some(Operando::Texto(t)) => t.clone(),
-                    Some(Operando::Lit(Valor::Texto(t))) => t.clone(),
-                    Some(Operando::Lit(Valor::Numero(n))) => n.canonico().texto_plano(),
-                    Some(Operando::Lit(Valor::Opcion(o))) => o.0.clone(),
-                    _ => String::new(),
-                },
-            }),
-            Filtro::Grupo { .. } => {
-                editable = false;
-                None
+    let mut editable = Filtro::profundidad(f) <= 2;
+    let condicion = |h: &Filtro, grupo: u32| match h {
+        Filtro::Condicion { ruta, op, valor } => Some(CondicionMac {
+            prop: ruta.prop.0.clone(),
+            op: op.nombre().to_string(),
+            valor: match valor {
+                Some(Operando::Texto(t)) => t.clone(),
+                Some(Operando::Lit(Valor::Texto(t))) => t.clone(),
+                Some(Operando::Lit(Valor::Numero(n))) => n.canonico().texto_plano(),
+                Some(Operando::Lit(Valor::Opcion(o))) => o.0.clone(),
+                _ => String::new(),
+            },
+            grupo,
+        }),
+        Filtro::Grupo { .. } => None,
+    };
+    let mut condiciones = Vec::new();
+    let mut grupos = Vec::new();
+    for h in hijos {
+        match h {
+            Filtro::Grupo { todas, hijos } => {
+                grupos.push(*todas);
+                let k = grupos.len() as u32;
+                for x in hijos {
+                    match condicion(x, k) {
+                        Some(c) => condiciones.push(c),
+                        None => editable = false,
+                    }
+                }
             }
-        })
-        .collect();
-    FiltroMac { todas, condiciones, editable }
+            c => condiciones.extend(condicion(c, 0)),
+        }
+    }
+    FiltroMac { todas, condiciones, grupos, editable }
 }
 
 /// **La coleccion para pintar**: las propiedades visibles (sin el titulo) y
@@ -205,6 +224,10 @@ pub struct TablaMac {
     pub vista_puesta: Option<String>,
     pub tipos_nuevos: Vec<String>,
     pub filtro: FiltroMac,
+    /// «Ver › Diseño»: «Ajustar texto» de una tabla (nada si no es tabla).
+    pub ajustar_texto: Option<bool>,
+    /// Los ids de `columnas`, en su orden (la rejilla).
+    pub columnas_ids: Vec<String>,
 }
 
 /// Lo de dentro del cerrojo: el repositorio compartido (`Rc<RefCell>`) y el
@@ -538,6 +561,7 @@ impl MesaMac {
                     .iter()
                     .map(|p| f.valores.get(&p.id).map(|v| conversion::texto(p, v, &ctx)).unwrap_or_default())
                     .collect(),
+                marcadas: columnas.iter().map(|p| matches!(f.valores.get(&p.id), Some(Valor::Casilla(true)))).collect(),
             })
             .collect();
         Some(TablaMac {
@@ -564,7 +588,68 @@ impl MesaMac {
                 .filter(|t| vistas::opciones_por_defecto(**t, &base, None, None).is_some())
                 .map(|t| t.nombre().to_string())
                 .collect(),
+            columnas_ids: columnas.iter().map(|p| p.id.0.clone()).collect(),
+            ajustar_texto: match vista.as_ref().map(|v| &v.opciones) {
+                Some(pindesk_bases::modelo::OpcionesVista::Tabla { ajustar_texto, .. }) => Some(*ajustar_texto),
+                _ => None,
+            },
         })
+    }
+
+    /// **«Ver › Diseño»** (Windows e2cdd250, `SubVer::Diseno`): la vista
+    /// puesta pasa a ser de `tipo`, con las opciones que le tocan (un
+    /// tablero sin agrupar agrupa por sus columnas). Un paso de deshacer.
+    pub fn cambiar_tipo_de_vista(&self, id: String, tipo: String) -> bool {
+        use pindesk_bases::modelo::OpcionesVista;
+        let Some(tipo) = TipoVista::de_nombre(&tipo) else { return false };
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let (Some(mut v), Some(b)) = (e.vista().cloned(), e.base().cloned()) else { return false };
+        if v.tipo == tipo {
+            return false;
+        }
+        let Some(o) = vistas::opciones_por_defecto(tipo, &b, None, Some(&v.opciones)) else { return false };
+        if let OpcionesVista::Tablero { columnas_por, .. } = &o
+            && v.agrupar.is_none()
+        {
+            v.agrupar = Some(Agrupacion::de(columnas_por.clone()));
+        }
+        v.tipo = tipo;
+        v.opciones = o;
+        e.cambiar_vista(v)
+    }
+
+    /// **Mover una columna** de la vista puesta (`delta` -1 o +1; Windows
+    /// 169182ed). Sin columnas elegidas, primero todas.
+    pub fn mover_columna(&self, id: String, prop: String, delta: i32) -> bool {
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(e) = d.abrir(&id) else { return false };
+        let prop = IdProp::new(prop);
+        if e.vista().is_some_and(|v| v.visibles.is_empty()) {
+            let (Some(mut v), Some(b)) = (e.vista().cloned(), e.base().cloned()) else { return false };
+            v.visibles = b
+                .vivas()
+                .into_iter()
+                .filter(|p| p.tipo != TipoProp::Titulo)
+                .map(|p| pindesk_bases::modelo::ColumnaVisible::de(p.id.clone()))
+                .collect();
+            if !e.cambiar_vista(v) {
+                return false;
+            }
+        }
+        e.mover_columna(&prop, delta)
+    }
+
+    /// «Ver › Diseño › Ajustar texto» de una tabla.
+    pub fn alternar_ajustar_texto(&self, id: String) -> bool {
+        use pindesk_bases::modelo::OpcionesVista;
+        let mut hecho = false;
+        self.con_vista(&id, |v| {
+            if let OpcionesVista::Tabla { ajustar_texto, .. } = &mut v.opciones {
+                *ajustar_texto = !*ajustar_texto;
+                hecho = true;
+            }
+        }) && hecho
     }
 
     /// **«+ Nueva»**: una fila con `titulo` en la coleccion `id`.
@@ -611,10 +696,17 @@ impl MesaMac {
     /// sin filtro. Una condicion con una propiedad u operador que no esta
     /// se salta; el valor se lee segun lo que pide el operador.
     pub fn poner_filtro(&self, id: String, todas: bool, condiciones: Vec<CondicionMac>) -> bool {
+        self.poner_filtro_con_grupos(id, todas, Vec::new(), condiciones)
+    }
+
+    /// Igual, con grupos (Windows e2cdd250): las condiciones con `grupo` k
+    /// van en el k-esimo, que es «todas» o «alguna» segun `grupos[k-1]`. Un
+    /// grupo vacio no se guarda.
+    pub fn poner_filtro_con_grupos(&self, id: String, todas: bool, grupos: Vec<bool>, condiciones: Vec<CondicionMac>) -> bool {
         let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
         let Some(e) = d.abrir(&id) else { return false };
         let Some(base) = e.base().cloned() else { return false };
-        let hijos: Vec<Filtro> = condiciones
+        let hijos: Vec<(u32, Filtro)> = condiciones
             .iter()
             .take(Filtro::CONDICIONES_MAXIMAS)
             .filter_map(|c| {
@@ -631,11 +723,18 @@ impl MesaMac {
                     ClaseDeOperando::Opcion if !t.is_empty() => Some(Operando::Lit(Valor::Opcion(IdOpcion::new(t)))),
                     _ => arbol_de_filtro::operando_por_defecto(p, op, None),
                 };
-                Some(Filtro::Condicion { ruta: RutaProp::de(p.id.clone()), op, valor })
+                Some((c.grupo, Filtro::Condicion { ruta: RutaProp::de(p.id.clone()), op, valor }))
             })
             .collect();
+        let mut raiz: Vec<Filtro> = hijos.iter().filter(|(g, _)| *g == 0).map(|(_, f)| f.clone()).collect();
+        for (k, t) in grupos.iter().enumerate() {
+            let de: Vec<Filtro> = hijos.iter().filter(|(g, _)| *g as usize == k + 1).map(|(_, f)| f.clone()).collect();
+            if !de.is_empty() {
+                raiz.push(Filtro::Grupo { todas: *t, hijos: de });
+            }
+        }
         let Some(mut v) = e.vista().cloned() else { return false };
-        v.filtro = arbol_de_filtro::para_guardar(&Filtro::Grupo { todas, hijos });
+        v.filtro = arbol_de_filtro::para_guardar(&Filtro::Grupo { todas, hijos: raiz });
         e.cambiar_vista(v)
     }
 
@@ -3156,6 +3255,31 @@ impl MesaMac {
     /// sus datos; el archivo sigue en su chat). Devuelve el aviso
     /// («3 añadidos a Obra») o nada si no se pudo.
     pub fn anadir_a_base(&self, base: String, uids: Vec<String>, locale: String) -> Option<String> {
+        self.anadir_a(base, None, uids, locale)
+    }
+
+    /// **«A una fila existente»** (Windows eb5e36ec, `a_una_base.rs`): lo
+    /// elegido se enlaza en la primera propiedad de archivos de `fila` (si no
+    /// hay, se crea). «Ya estaban» si no habia nada nuevo.
+    pub fn anadir_a_fila(&self, base: String, fila: String, uids: Vec<String>, locale: String) -> Option<String> {
+        self.anadir_a(base, Some(fila), uids, locale)
+    }
+
+    /// Las filas de `base` para «A una fila existente» (id y titulo).
+    pub fn filas_para_anadir(&self, base: String) -> Vec<FilaEnlazadaMac> {
+        let d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let r = d.repo.borrow();
+        let id = IdBase::new(base);
+        let Some(b) = r.base(&id) else { return Vec::new() };
+        r.filas(&id)
+            .filas()
+            .map(|f| FilaEnlazadaMac { id: f.id.0.clone(), titulo: pindesk_bases::interfaz::enlaces::titulo_de_fila(&b, f) })
+            .collect()
+    }
+}
+
+impl MesaMac {
+    fn anadir_a(&self, base: String, fila: Option<String>, uids: Vec<String>, locale: String) -> Option<String> {
         use pindesk_bases::interfaz::enlaces::{self, AEnlazar, PropiedadNueva};
         let cat = catalogo(&locale);
         let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
@@ -3188,7 +3312,17 @@ impl MesaMac {
             nombre: cat.t("mesa-b-prop-archivos"),
             id: IdProp::new(pindesk_proyecto::codigos::nuevo()),
         };
-        let Some(op) = enlaces::filas_nuevas(&b, &l, &nueva) else {
+        let base_nombre = if b.nombre.trim().is_empty() { cat.t("col-sin-nombre") } else { b.nombre.clone() };
+        let (op, donde) = match &fila {
+            Some(f) => {
+                let filas = d.repo.borrow().filas(&id);
+                let f = filas.fila(&IdFila::new(f.clone()))?;
+                let titulo = enlaces::titulo_de_fila(&b, f);
+                (enlaces::enlazar(&b, f, &l, None, &nueva), if titulo.trim().is_empty() { base_nombre.clone() } else { titulo })
+            }
+            None => (enlaces::filas_nuevas(&b, &l, &nueva), base_nombre.clone()),
+        };
+        let Some(op) = op else {
             return Some(cat.t("mesa-b-ya-estaban"));
         };
         let hecho = d.repo.borrow_mut().aplicar(&op).is_ok();
@@ -3200,10 +3334,9 @@ impl MesaMac {
             d.estado = None;
             d.clave.clear();
         }
-        let nombre = if b.nombre.trim().is_empty() { cat.t("col-sin-nombre") } else { b.nombre.clone() };
         let mut a = fluent_bundle::FluentArgs::new();
         a.set("d1", enlaces::sin_repetir(&l).len() as i64);
-        a.set("d2", nombre);
+        a.set("d2", donde);
         Some(cat.t_args("mesa-anadidos-a", &a))
     }
 }
@@ -4238,6 +4371,40 @@ mod pruebas {
             assert!(o.a_la_papelera(copia.id.clone(), true));
             assert!(o.borrar_para_siempre(copia.id));
         }
+        // «Ver › Diseño» (Windows e2cdd250).
+        {
+            let o = mesa_en(&dir, "es");
+            let pedidos = o.colecciones().into_iter().find(|c| c.nombre == "Pedidos").unwrap().id;
+            let copia = o.duplicar_base(pedidos, "es".into()).unwrap().id;
+            let t = o.tabla(copia.clone(), String::new()).unwrap();
+            assert_eq!(t.ajustar_texto, Some(false), "una tabla");
+            assert!(o.alternar_ajustar_texto(copia.clone()));
+            assert_eq!(o.tabla(copia.clone(), String::new()).unwrap().ajustar_texto, Some(true));
+            assert!(!o.cambiar_tipo_de_vista(copia.clone(), "tabla".into()), "ya lo es");
+            // Mover columnas (Windows 169182ed).
+            assert!(o.guardar_propiedad(copia.clone(), None, "A".into(), "texto".into(), vec![], vec![], "es".into()));
+            assert!(o.guardar_propiedad(copia.clone(), None, "B".into(), "casilla".into(), vec![], vec![], "es".into()));
+            let t = o.tabla(copia.clone(), String::new()).unwrap();
+            let n = t.columnas_ids.len();
+            assert_eq!(t.columnas[n - 2..], ["A".to_string(), "B".to_string()]);
+            assert!(t.filas.iter().all(|f| f.marcadas.len() == n && f.valores.len() == n));
+            let b = t.columnas_ids[n - 1].clone();
+            assert!(o.mover_columna(copia.clone(), b.clone(), -1));
+            assert!(!o.mover_columna(copia.clone(), b.clone(), -(n as i32)), "fuera");
+            let t = o.tabla(copia.clone(), String::new()).unwrap();
+            assert_eq!(t.columnas[n - 2..], ["B".to_string(), "A".to_string()]);
+            let f = t.filas[0].id.clone();
+            assert!(o.poner_casilla_de_fila(copia.clone(), f.clone(), b, true));
+            let t = o.tabla(copia.clone(), String::new()).unwrap();
+            assert!(t.filas.iter().find(|x| x.id == f).unwrap().marcadas[n - 2]);
+            assert!(o.cambiar_tipo_de_vista(copia.clone(), "lista".into()));
+            let t = o.tabla(copia.clone(), String::new()).unwrap();
+            assert_eq!(t.vistas.iter().find(|v| Some(&v.id) == t.vista_puesta.as_ref()).unwrap().tipo, "lista");
+            assert_eq!(t.ajustar_texto, None);
+            assert!(!o.alternar_ajustar_texto(copia.clone()), "solo en tablas");
+            assert!(o.a_la_papelera(copia.clone(), true));
+            assert!(o.borrar_para_siempre(copia));
+        }
         // El editor de propiedad (Windows e2cdd250).
         {
             let o = mesa_en(&dir, "es");
@@ -4300,7 +4467,7 @@ mod pruebas {
                 .into_iter()
                 .find(|x| arbol_de_filtro::clase(titulo.tipo, *x) == ClaseDeOperando::Ninguno)
                 .unwrap();
-            let cond = CondicionMac { prop: titulo.id.0.clone(), op: op.nombre().to_string(), valor: String::new() };
+            let cond = CondicionMac { prop: titulo.id.0.clone(), op: op.nombre().to_string(), valor: String::new(), grupo: 0 };
             assert!(o.poner_filtro(token.clone(), true, vec![cond.clone()]));
             assert!(o.guardar_filtro_de_enlazada());
             assert!(!o.guardar_filtro_de_enlazada(), "una sola vez");
@@ -4375,7 +4542,16 @@ mod pruebas {
         let sin = m.inbox("sin-clasificar".into(), None, String::new(), true, 0, "es".into());
         assert_eq!(sin.total, 0, "ya estan en una base");
         assert_eq!(m.portada("es".into(), 8).bases.len(), 1);
-        assert!(m.anadir_a_base("no-esta".into(), todos, "es".into()).is_none());
+        assert!(m.anadir_a_base("no-esta".into(), todos.clone(), "es".into()).is_none());
+        // «A una fila existente»: todo en la primera fila; la segunda vez, «ya estaban».
+        let filas = m.filas_para_anadir(base.clone());
+        assert_eq!(filas.len(), 2);
+        let aviso = m.anadir_a_fila(base.clone(), filas[0].id.clone(), todos.clone(), "es".into()).unwrap();
+        assert!(aviso.contains(&filas[0].titulo), "{aviso}");
+        let otra = m.anadir_a_fila(base.clone(), filas[0].id.clone(), todos.clone(), "es".into()).unwrap();
+        assert_ne!(otra, aviso, "ya estaban");
+        assert_eq!(m.tabla(base.clone(), String::new()).unwrap().filas.len(), 2, "sin filas nuevas");
+        assert!(m.anadir_a_fila(base.clone(), "no-esta".into(), todos, "es".into()).is_none());
         assert!(MesaMac::nueva().inbox("todo".into(), None, String::new(), true, 0, "es".into()).dias.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -4807,16 +4983,24 @@ mod pruebas {
         let total = tt.filas.len();
         let sel = tt.propiedades.iter().find(|p| p.operadores.iter().any(|o| o.clase == "opcion") && !p.opciones.is_empty()).unwrap();
         let op = sel.operadores.iter().find(|o| o.clase == "opcion").unwrap().nombre.clone();
-        let c = CondicionMac { prop: sel.id.clone(), op, valor: sel.opciones[0].id.clone() };
+        let c = CondicionMac { prop: sel.id.clone(), op, valor: sel.opciones[0].id.clone(), grupo: 0 };
         assert!(m.poner_filtro(id.clone(), true, vec![c.clone()]));
         let fl = m.tabla(id.clone(), String::new()).unwrap();
         assert_eq!(fl.filtro.condiciones, vec![c.clone()]);
         assert!(fl.filtro.editable && fl.filtro.todas);
         assert!(fl.filas.len() < total, "{} de {}", fl.filas.len(), total);
         // Una que no existe se salta; sin condiciones, sin filtro.
-        let mala = CondicionMac { prop: "no-esta".into(), op: "es".into(), valor: String::new() };
-        assert!(m.poner_filtro(id.clone(), false, vec![c, mala]));
+        let mala = CondicionMac { prop: "no-esta".into(), op: "es".into(), valor: String::new(), grupo: 0 };
+        assert!(m.poner_filtro(id.clone(), false, vec![c.clone(), mala]));
         assert_eq!(m.tabla(id.clone(), String::new()).unwrap().filtro.condiciones.len(), 1);
+        // Un grupo (Windows e2cdd250): «alguna» de dos, dentro de «todas».
+        let otra = CondicionMac { grupo: 1, valor: sel.opciones.last().unwrap().id.clone(), ..c.clone() };
+        let en_grupo = CondicionMac { grupo: 1, ..c.clone() };
+        assert!(m.poner_filtro_con_grupos(id.clone(), true, vec![false, true], vec![en_grupo.clone(), otra.clone()]));
+        let fg = m.tabla(id.clone(), String::new()).unwrap().filtro;
+        assert!(fg.editable, "{fg:?}");
+        assert_eq!(fg.grupos, vec![false], "el vacio no se guarda");
+        assert_eq!(fg.condiciones, vec![en_grupo, otra]);
         assert!(m.poner_filtro(id.clone(), true, Vec::new()));
         assert_eq!(m.tabla(id.clone(), String::new()).unwrap().filas.len(), total);
         // Calculos al pie: contar en una columna.

@@ -301,7 +301,7 @@ final class VisorPlano: ObservableObject {
         let sep = Lengua.t("civil-separador-decimal")
         func n(_ v: Double, _ d: Int) -> String { String(format: "%.\(d)f", v).replacingOccurrences(of: ".", with: sep) }
         if let x = extras, let s = x.sistema,
-           let g = geograficasDelPlano(sistema: s, datum: x.datum, unidades: x.unidades, x: p.x, y: p.y), g.count == 2 {
+           let g = geograficasDelPlano(sistema: s, datum: x.datum, unidades: unidadesDelMapa, x: p.x, y: p.y), g.count == 2 {
             coordenadas = "\(n(g[0], 6)), \(n(g[1], 6))"
         } else {
             coordenadas = "X \(n(p.x, 3))  Y \(n(p.y, 3))"
@@ -329,7 +329,7 @@ final class VisorPlano: ObservableObject {
         if verSatelite {
             if let v = vista, let x = extras,
                let motivo = motivoSinSateliteEnPlano(x: v.camara.centroX, y: v.camara.centroY, sistema: x.sistema,
-                                                     datum: x.datum, unidades: x.unidades, textos: Lengua.catalogo) {
+                                                     datum: x.datum, unidades: unidadesDelMapa, textos: Lengua.catalogo) {
                 avisoSatelite = motivo
                 verSatelite = false
                 return
@@ -437,6 +437,14 @@ final class VisorPlano: ObservableObject {
 
     /// Las unidades que dice el plano (`$INSUNITS`).
     var unidadesDelPlano: UInt32 { datos?.resumen.unidades ?? 0 }
+
+    /// Las de situarlo en el mapa: las que se dijeron para este plano o las
+    /// suyas. En una presentacion (papel), las del modelo.
+    var unidadesDelMapa: Int32 {
+        if let u = MedidasDePlanos.compartidas.dibujado(ruta) { return Int32(u.insunits) }
+        let delModelo = extras?.unidades ?? 0
+        return presentacion == nil && unidadesDelPlano > 0 ? Int32(unidadesDelPlano) : delModelo
+    }
 
     /// De unidades del dibujo a la unidad elegida.
     var conversor: ConversorDeMedida { MedidasDePlanos.compartidas.conversor(ruta: ruta, unidades: unidadesDelPlano) }
@@ -1055,7 +1063,7 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
     private func pintarSatelite(_ x: ExtrasDelPlano, oscuro: Bool, en enc: MTLRenderCommandEncoder) {
         let v = VistaDelPlanoSatelite(ancho: UInt32(max(anchoPx, 1)), alto: UInt32(max(altoPx, 1)),
                                       centroX: camara.centroX, centroY: camara.centroY, px: camara.px,
-                                      sistema: x.sistema, datum: x.datum, unidades: x.unidades)
+                                      sistema: x.sistema, datum: x.datum, unidades: visor.unidadesDelMapa)
         let f = visor.satelite.capa.fondoDelPlano(v: v)
         do {
             for c in f.cuadros {

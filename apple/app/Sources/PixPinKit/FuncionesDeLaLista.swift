@@ -331,7 +331,7 @@ struct FuncionesDeLaLista: View {
         let accedido = url.startAccessingSecurityScopedResource()
         Task {
             defer { if accedido { url.stopAccessingSecurityScopedResource() } }
-            guard let chat = await destino() else { return }
+            guard let chat = await HacerFuncion.destino(almacen, abierto) else { return }
             await AbrirFicheroDeFuera.abrir(url, en: chat, almacen: almacen)
         }
     }
@@ -348,17 +348,27 @@ struct FuncionesDeLaLista: View {
         }
     }
 
+    private func hacer(_ f: FuncionDeLaLista) {
+        // Un archivo de Archivos en su visor (el selector de siempre).
+        if f == .abrir { abriendo = true } else { HacerFuncion.hacer(f, almacen: almacen, abierto: abierto) }
+    }
+}
+
+/// **Lo que hace cada funcion**, desde la rejilla y desde la barra de abajo.
+@MainActor
+enum HacerFuncion {
     /// **Hace la funcion**: cada una a su seccion o a su hoja, como hacian
     /// los botones de la cabecera de la lista; el chat sigue a lo suyo.
-    private func hacer(_ f: FuncionDeLaLista) {
+    /// `abierto`: el chat abierto (sin ninguno, «Mensajes guardados»).
+    static func hacer(_ f: FuncionDeLaLista, almacen: Almacen, abierto: String?) {
         let nav = Navegacion.compartida
         switch f {
         case .grabar:
             _ = Task<Void, Never> {
-                guard let chat = await destino() else { return }
+                guard let chat = await destino(almacen, abierto) else { return }
                 GrabarClase.abrir(chat: chat, almacen: almacen)
             }
-        case .lienzo: _ = Task<Void, Never> { await nuevoLienzo() }
+        case .lienzo: _ = Task<Void, Never> { await nuevoLienzo(almacen, abierto) }
         case .tareas: nav.abrirFuncion(.tareas)
         // Con las Lecciones dentro (su pestana), como el PC; en Android el
         // mosaico Timeline abre las lecciones.
@@ -369,16 +379,16 @@ struct FuncionesDeLaLista: View {
         // Todos los cuadernos de todos los chats (Windows cef497e9).
         case .cuadernos: VistaCuadernos.abrir(almacen: almacen)
         // Un lienzo en hojas A4 de cuaderno (Windows 0d291f7b).
-        case .cuadernoDelLienzo: _ = Task<Void, Never> { await nuevoLienzo(cuaderno: true) }
-        // Un archivo de Archivos en su visor (el selector de siempre).
-        case .abrir: abriendo = true
+        case .cuadernoDelLienzo: _ = Task<Void, Never> { await nuevoLienzo(almacen, abierto, cuaderno: true) }
+        // El selector lo ensena la rejilla.
+        case .abrir: break
         // Ajustes › Apariencia, «¿Qué color de tema quieres?».
         case .color: nav.abrirFuncion(.ajustes)
         }
     }
 
     /// El chat abierto o, sin ninguno, «Mensajes guardados».
-    private func destino() async -> String? {
+    static func destino(_ almacen: Almacen, _ abierto: String?) async -> String? {
         if let abierto { return abierto }
         if let g = almacen.chats.first(where: \.esGuardados) { return g.id }
         let nucleo = almacen.nucleo
@@ -388,8 +398,8 @@ struct FuncionesDeLaLista: View {
     /// **Nuevo lienzo**: uno en blanco en el chat abierto (sale en su
     /// conversacion, como el «Lienzo» del clip) o, sin chat abierto, en
     /// «Mensajes guardados»; y se abre al momento a pantalla completa.
-    private func nuevoLienzo(cuaderno: Bool = false) async {
-        guard let chat = await destino() else {
+    private static func nuevoLienzo(_ almacen: Almacen, _ abierto: String?, cuaderno: Bool = false) async {
+        guard let chat = await destino(almacen, abierto) else {
             return almacen.ponerError("No se pudo crear el lienzo")
         }
         let creado: MensajeChat?

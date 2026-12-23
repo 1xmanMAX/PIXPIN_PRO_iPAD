@@ -161,6 +161,7 @@ pub mod editar_fuera;
 pub mod ejemplos;
 pub mod figuras_del_servidor;
 pub mod figuras_propias;
+pub mod barra_inferior;
 pub mod funciones_que_uso;
 pub mod horario;
 pub mod informe_de_fallo;

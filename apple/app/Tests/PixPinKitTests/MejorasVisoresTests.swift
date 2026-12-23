@@ -9,19 +9,22 @@ import XCTest
 
 final class MedidasTests: XCTestCase {
     func testCadaUnidadEscribeSuMedida() {
-        XCTAssertEqual(UnidadDeMedida.metros.texto(mm: 3250), "3.250 m")
+        XCTAssertEqual(UnidadDeMedida.metros.texto(mm: 3250), "3.25 m")
         XCTAssertEqual(UnidadDeMedida.centimetros.texto(mm: 3250), "325.00 cm")
-        XCTAssertEqual(UnidadDeMedida.milimetros.texto(mm: 3250), "3250.0 mm")
-        XCTAssertEqual(UnidadDeMedida.pulgadas.texto(mm: 254), "10.000 in")
-        XCTAssertEqual(UnidadDeMedida.pies.texto(mm: 304.8), "1.000 ft")
+        XCTAssertEqual(UnidadDeMedida.milimetros.texto(mm: 3250), "3250.00 mm")
+        XCTAssertEqual(UnidadDeMedida.pulgadas.texto(mm: 254), "10.00 in")
+        XCTAssertEqual(UnidadDeMedida.pies.texto(mm: 304.8), "1.00 ft")
         XCTAssertEqual(UnidadDeMedida.piesYPulgadas.texto(mm: 304.8 * 12 + 25.4 * 3.5), "12'-3 1/2\"")
         XCTAssertEqual(UnidadDeMedida.piesYPulgadas.texto(mm: 12.7), "1/2\"")
         XCTAssertEqual(UnidadDeMedida.piesYPulgadas.texto(mm: 304.8), "1'-0\"")
     }
 
     func testUnPlanoSinUnidadesNoSeInventaNinguna() {
-        XCTAssertEqual(ConversorDeMedida(mmPorUnidad: nil, unidad: .metros).texto(2.5), "2.500")
-        XCTAssertEqual(ConversorDeMedida(mmPorUnidad: 1, unidad: .metros).texto(2500), "2.500 m")
+        XCTAssertEqual(ConversorDeMedida(mmPorUnidad: nil, unidad: .metros).texto(2.5), "2.50")
+        XCTAssertEqual(ConversorDeMedida(mmPorUnidad: 1, unidad: .metros).texto(2500), "2.50 m")
+        // Un muro de 4 m dibujado en metros.
+        XCTAssertEqual(ConversorDeMedida(mmPorUnidad: 1000, unidad: .metros).texto(4), "4.00 m")
+        XCTAssertEqual(ConversorDeMedida(mmPorUnidad: 1000, unidad: .centimetros).texto(4), "400.00 cm")
     }
 
     @MainActor

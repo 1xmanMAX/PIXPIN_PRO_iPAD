@@ -368,8 +368,10 @@ struct ElegidosDelInbox: Identifiable {
     let uids: [String]
 }
 
-/// **«Añadir a una base»**: tocar una base los pone, una fila por archivo; o
-/// se escribe el nombre de una nueva. Los archivos siguen en su chat.
+/// **«Añadir a una base»**: tocando una se elige si van en filas nuevas, una
+/// por archivo, o todos a una fila que ya esta (Windows eb5e36ec, Mac
+/// 9e13b1a2); o se escribe el nombre de una nueva. Los archivos siguen en su
+/// chat.
 private struct HojaAUnaBase: View {
     @ObservedObject var m: ModeloMesa
     let uids: [String]
@@ -396,16 +398,15 @@ private struct HojaAUnaBase: View {
                 if !bases.isEmpty {
                     Section(Lengua.t("mesa-tus-bases")) {
                         ForEach(bases, id: \.id) { b in
-                            Button { anadir(b.id) } label: {
+                            NavigationLink {
+                                FilasDeLaBase(titulo: Self.nombre(b), cuantos: uids.count,
+                                              leer: { m.mesa.filasParaAnadir(base: b.id) }) { anadir(b.id, fila: $0) }
+                            } label: {
                                 HStack(spacing: 10) {
                                     IconoDeColeccion(icono: b.icono)
-                                    Text(verbatim: b.nombre.isEmpty ? Lengua.t("col-sin-nombre") : b.nombre)
-                                        .foregroundStyle(Paleta.v2.texto).lineLimit(1)
-                                    Spacer(minLength: 0)
+                                    Text(verbatim: Self.nombre(b)).foregroundStyle(Paleta.v2.texto).lineLimit(1)
                                 }
-                                .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -422,16 +423,71 @@ private struct HojaAUnaBase: View {
 
     private func crear() {
         guard !limpio.isEmpty else { return }
-        anadir(m.mesa.baseEnBlanco(nombre: limpio, locale: Lengua.catalogo.etiqueta()))
+        anadir(m.mesa.baseEnBlanco(nombre: limpio, locale: Lengua.catalogo.etiqueta()), fila: nil)
     }
 
-    private func anadir(_ base: String) {
-        let aviso = m.mesa.anadirABase(base: base, uids: uids, locale: Lengua.catalogo.etiqueta())
+    private static func nombre(_ b: ColeccionMac) -> String { b.nombre.isEmpty ? Lengua.t("col-sin-nombre") : b.nombre }
+
+    /// `fila`: una que ya esta; nada, una nueva por archivo.
+    private func anadir(_ base: String, fila: String?) {
+        let locale = Lengua.catalogo.etiqueta()
+        let aviso: String?
+        if let fila {
+            aviso = m.mesa.anadirAFila(base: base, fila: fila, uids: uids, locale: locale)
+        } else {
+            aviso = m.mesa.anadirABase(base: base, uids: uids, locale: locale)
+        }
         UINotificationFeedbackGenerator().notificationOccurred(aviso == nil ? .error : .success)
         m.releer()
         cerrar()
         m.avisar(aviso ?? Lengua.t("mesa-no-se-pudo-anadir"))
         if aviso != nil { hecho() }
+    }
+}
+
+/// Elegida la base: filas nuevas o una de las suyas.
+private struct FilasDeLaBase: View {
+    let titulo: String
+    let cuantos: Int
+    let leer: () -> [FilaEnlazadaMac]
+    /// La fila elegida; nada, filas nuevas.
+    let elegir: (String?) -> Void
+    @State private var filas: [FilaEnlazadaMac] = []
+    @State private var buscado = ""
+
+    private var vistas: [FilaEnlazadaMac] {
+        let q = buscado.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return filas }
+        return filas.filter { $0.titulo.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+    }
+
+    var body: some View {
+        List {
+            if buscado.isEmpty {
+                Section {
+                    Button { elegir(nil) } label: {
+                        Label(Lengua.t("mesa-n-filas-nuevas", ["d1": cuantos]), systemImage: "plus")
+                    }
+                } footer: { Text(Lengua.t("mesa-explica-filas-nuevas")) }
+            }
+            if !vistas.isEmpty {
+                Section {
+                    ForEach(vistas, id: \.id) { f in
+                        Button { elegir(f.id) } label: {
+                            Text(verbatim: f.titulo.isEmpty ? Lengua.t("col-sin-nombre") : f.titulo)
+                                .foregroundStyle(Paleta.v2.texto).lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } header: { Text(Lengua.t("mesa-a-fila-existente")) } footer: { Text(Lengua.t("mesa-explica-fila-existente")) }
+            }
+        }
+        .navigationTitle(titulo)
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $buscado, prompt: Lengua.t("col-buscar"))
+        .onAppear { filas = leer() }
     }
 }
 

@@ -3,7 +3,8 @@
 // pulgadas. Se elige midiendo (el menu de la pastilla de abajo) o en Ajustes.
 //
 // Un plano dice sus unidades (`$INSUNITS`), pero muchos lo dicen mal (la
-// plantilla en milimetros y dibujado en metros): en el mismo menu se puede
+// plantilla en milimetros y dibujado en metros): el nucleo corrige las que
+// no pueden ser (`unidades_creibles`) y, si fallara, en el mismo menu se puede
 // decir en que esta dibujado este plano, y se recuerda para el.
 
 import PixPinCore
@@ -45,10 +46,18 @@ enum UnidadDeMedida: String, CaseIterable, Identifiable, Sendable {
         return "\(Self.numero(mm / milimetros)) \(rawValue)"
     }
 
-    /// Con los decimales de siempre (`pindesk_cad::enganche::medida`): uno
-    /// desde 1000, dos desde 100 y tres por debajo.
-    static func numero(_ d: Double) -> String {
-        String(format: abs(d) >= 1000 ? "%.1f" : (abs(d) >= 100 ? "%.2f" : "%.3f"), d)
+    /// Siempre con dos decimales, y un punto delante de ellos.
+    static func numero(_ d: Double) -> String { String(format: "%.2f", d) }
+
+    /// La que dice `$INSUNITS` con ese numero (pies y pulgadas: pies).
+    var insunits: UInt32 {
+        switch self {
+        case .metros: 6
+        case .centimetros: 5
+        case .milimetros: 4
+        case .pulgadas: 1
+        case .pies, .piesYPulgadas: 2
+        }
     }
 
     /// Como se escribe en Norteamerica: `12'-3 1/2"`, al dieciseisavo.
@@ -132,7 +141,7 @@ struct MenuDeUnidad: View {
                 let dicho = CuentasLamina.unidad(plano.unidades)
                 Picker(selection: Binding(get: { medidas.dibujado(plano.ruta) },
                                           set: { medidas.ponerDibujado($0, ruta: plano.ruta) })) {
-                    Text(dicho.isEmpty ? "Lo que diga el plano" : "Lo que diga el plano (\(dicho))").tag(UnidadDeMedida?.none)
+                    Text(dicho.isEmpty ? "Automático" : "Automático (\(dicho))").tag(UnidadDeMedida?.none)
                     ForEach([UnidadDeMedida.metros, .centimetros, .milimetros, .pulgadas, .pies]) { u in
                         Text(u.nombre).tag(UnidadDeMedida?.some(u))
                     }

@@ -242,6 +242,9 @@ public final class Navegacion: ObservableObject {
     /// La lupa de la pantalla principal abierta (el buscador con sus
     /// pestanas debajo de la cabecera).
     @Published public var buscando = false
+    /// Sube cada vez que «Chats» de la barra de abajo pide la lista arriba
+    /// del todo.
+    @Published var subirArriba = 0
     /// Un chat que abrir en cuanto la lista este cargada (el arranque, el
     /// Asistente); lo atiende y lo baja la pantalla principal.
     @Published public var chatPedido: ChatPedido?
