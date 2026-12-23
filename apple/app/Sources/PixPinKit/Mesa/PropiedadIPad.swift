@@ -22,6 +22,9 @@ struct HojaDePropiedad: View {
     @State private var quitar = Set<String>()
     @State private var opcion = ""
     @State private var borrando = false
+    /// La base de una relacion o el rollup que se va eligiendo (Windows
+    /// 5f723fa8, Mac 3e81406a).
+    @State private var enlace = EnlaceDePropiedadMac(destino: nil, relacion: nil, propiedad: nil, funcion: nil)
     @Environment(\.dismiss) private var cerrar
 
     init(p: PropiedadMac?, m: ModeloMesa) {
@@ -43,6 +46,7 @@ struct HojaDePropiedad: View {
                     // El titulo es siempre el titulo.
                     if !esTitulo { tipos }
                 }
+                if let o = deRelacion { relacion(o) }
                 if conOpciones { opciones }
                 if let p, !esTitulo { acciones(p) }
             }
@@ -66,6 +70,57 @@ struct HojaDePropiedad: View {
             ForEach(m.mesa.tiposDePropiedad().filter { $0 != "boton" || p?.tipo == "boton" }, id: \.self) { t in
                 Text(Lengua.t("col-tipo-" + t.replacingOccurrences(of: "_", with: "-"))).tag(t)
             }
+        }
+    }
+
+    // MARK: Relacion y rollup
+
+    /// Lo que se ofrece, segun lo ya elegido.
+    private var deRelacion: OpcionesDeRelacionMac? {
+        guard tipo == "relacion" || tipo == "resumen", let id = m.elegida else { return nil }
+        return m.mesa.opcionesDeRelacion(id: id, prop: p?.tipo == tipo ? p?.id : nil, elegido: enlace,
+                                         locale: Lengua.catalogo.etiqueta())
+    }
+
+    /// Lo que se guarda: lo elegido y lo que ya venia puesto.
+    private var enlacePuesto: EnlaceDePropiedadMac? {
+        guard let o = deRelacion else { return nil }
+        return EnlaceDePropiedadMac(destino: o.seEligeLaBase ? (enlace.destino ?? o.destino ?? m.elegida) : nil,
+                                    relacion: o.relacion, propiedad: o.propiedad, funcion: o.funcion)
+    }
+
+    @ViewBuilder private func relacion(_ o: OpcionesDeRelacionMac) -> some View {
+        if tipo == "relacion" {
+            Section {
+                elegir("col-rel-con", o.bases, enlace.destino ?? o.destino ?? m.elegida ?? "") { enlace.destino = $0 }
+                    .disabled(!o.seEligeLaBase)
+            } footer: {
+                if !o.seEligeLaBase { Text(Lengua.t("col-rel-fija")) }
+            }
+        } else if o.relaciones.isEmpty {
+            // Sin una relacion en esta base no hay nada que resumir.
+            Section { LabeledContent(Lengua.t("col-tipo-relacion"), value: "—") }
+        } else {
+            Section {
+                elegir("col-tipo-relacion", o.relaciones, o.relacion ?? "") {
+                    enlace = EnlaceDePropiedadMac(destino: nil, relacion: $0, propiedad: nil, funcion: nil)
+                }
+                elegir("col-rollup-propiedad", o.propiedades, o.propiedad ?? "", nada: Lengua.t("col-rollup-filas")) {
+                    enlace = EnlaceDePropiedadMac(destino: nil, relacion: o.relacion, propiedad: $0.isEmpty ? nil : $0,
+                                                  funcion: nil)
+                }
+                elegir("col-rollup-calculo", o.funciones, o.funcion ?? "") {
+                    enlace = EnlaceDePropiedadMac(destino: nil, relacion: o.relacion, propiedad: o.propiedad, funcion: $0)
+                }
+            }
+        }
+    }
+
+    private func elegir(_ clave: String, _ cosas: [OpcionMac], _ puesta: String, nada: String? = nil,
+                        _ poner: @escaping (String) -> Void) -> some View {
+        Picker(Lengua.t(clave), selection: Binding(get: { puesta }, set: { poner($0) })) {
+            if let nada { Text(nada).tag("") }
+            ForEach(cosas, id: \.id) { c in Text(c.nombre).tag(c.id) }
         }
     }
 
@@ -135,6 +190,8 @@ struct HojaDePropiedad: View {
         // Lo escrito sin tocar «+» tambien cuenta.
         if conOpciones { anadir() }
         let puestas = conOpciones ? nuevas : []
-        if m.guardarPropiedad(p, nombre: nombre, tipo: tipo, nuevas: puestas, quitar: Array(quitar)) { cerrar() }
+        if m.guardarPropiedad(p, nombre: nombre, tipo: tipo, nuevas: puestas, quitar: Array(quitar), enlace: enlacePuesto) {
+            cerrar()
+        }
     }
 }

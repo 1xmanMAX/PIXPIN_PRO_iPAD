@@ -61,6 +61,55 @@ fn coleccion_mac(b: pindesk_bases::servicios::ResumenBase) -> ColeccionMac {
 
 /// Una fila de la coleccion: su titulo y sus valores, en el orden de las
 /// columnas ([`TablaMac::columnas`]).
+/// La base de una RELACION nueva o el rollup que se guarda con la propiedad
+/// (Windows 5f723fa8): `destino` para una relacion; `relacion`, `propiedad`
+/// (nada: las filas) y `funcion` (`contar`, `suma`...) para un rollup.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct EnlaceDePropiedadMac {
+    pub destino: Option<String>,
+    pub relacion: Option<String>,
+    pub propiedad: Option<String>,
+    pub funcion: Option<String>,
+}
+
+/// Lo que ofrece el editor para una relacion o un rollup de `prop` (nada:
+/// una nueva): las bases con que relacionar, si aun se puede elegir, las
+/// relaciones de esta base, las propiedades resumibles de la otra y los
+/// calculos que les valen; y lo puesto.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct OpcionesDeRelacionMac {
+    pub bases: Vec<OpcionMac>,
+    pub se_elige_la_base: bool,
+    pub destino: Option<String>,
+    pub relaciones: Vec<OpcionMac>,
+    pub relacion: Option<String>,
+    pub propiedades: Vec<OpcionMac>,
+    pub propiedad: Option<String>,
+    pub funciones: Vec<OpcionMac>,
+    pub funcion: Option<String>,
+}
+
+fn clave_de_funcion(f: pindesk_bases::modelo::FuncionResumen) -> &'static str {
+    use pindesk_bases::modelo::FuncionResumen as F;
+    match f {
+        F::Contar => "col-calc-contar",
+        F::ContarValores => "col-calc-contar-valores",
+        F::ContarVacias => "col-calc-contar-vacias",
+        F::Distintos => "col-calc-distintos",
+        F::Suma => "col-calc-suma",
+        F::Media => "col-calc-media",
+        F::Mediana => "col-calc-mediana",
+        F::Min => "col-calc-min",
+        F::Max => "col-calc-max",
+        F::RangoFechas => "col-calc-rango",
+        F::Marcadas => "col-calc-marcadas",
+        F::PctMarcadas => "col-calc-pct-marcadas",
+        F::PctGrupoHecho => "col-calc-pct-hecho",
+        F::Mostrar => "col-rollup-mostrar",
+        F::MasReciente => "col-calc-mas-tardia",
+    }
+}
+
 /// Lo que paso al pulsar un boton: `que` es «nada», «no» (con `texto`, por
 /// que), «preguntar» (`boton` es el titulo y `texto` la pregunta), «fallo» o
 /// «hecho» (con los `enlaces` que abrir).
@@ -844,7 +893,26 @@ impl MesaMac {
         quitar_opciones: Vec<String>,
         locale: String,
     ) -> bool {
-        use pindesk_bases::modelo::{ConfigProp, GrupoEstado, Orden, Propiedad};
+        self.guardar_propiedad_con(id, prop, nombre, tipo, opciones_nuevas, quitar_opciones, None, locale)
+    }
+
+    /// Lo mismo, con la base de una RELACION nueva o el rollup (Windows
+    /// 5f723fa8, `mesa/relaciones.rs`). La base de una relacion guardada no
+    /// cambia: sus filas son de la de antes.
+    #[allow(clippy::too_many_arguments)]
+    pub fn guardar_propiedad_con(
+        &self,
+        id: String,
+        prop: Option<String>,
+        nombre: String,
+        tipo: String,
+        opciones_nuevas: Vec<String>,
+        quitar_opciones: Vec<String>,
+        enlace: Option<EnlaceDePropiedadMac>,
+        locale: String,
+    ) -> bool {
+        use pindesk_bases::interfaz::editor_de_relaciones as rel;
+        use pindesk_bases::modelo::{ConfigProp, FuncionResumen, GrupoEstado, Orden, Propiedad};
         let cat = catalogo(&locale);
         let nombre = nombre.trim().to_string();
         let Some(tipo) = TipoProp::de_nombre(&tipo) else { return false };
@@ -865,18 +933,61 @@ impl MesaMac {
                     return false;
                 }
                 let mut ids = || e.nuevo_id();
-                let Some(config) = vistas::config_por_defecto(tipo, &base, false, &grupo, &mut ids) else { return false };
+                let config = match vistas::config_por_defecto(tipo, &base, false, &grupo, &mut ids) {
+                    Some(c) => c,
+                    None => match enlace.as_ref().and_then(|x| x.relacion.clone()) {
+                        Some(r) if tipo == TipoProp::Resumen => rel::rollup_de(&IdProp::new(r)),
+                        _ => return false,
+                    },
+                };
                 Propiedad::nueva(IdProp::new(e.nuevo_id()), &nombre, tipo, config, Orden::new("m"))
             }
         };
+        // Si aun se puede elegir la base de la relacion: nueva o no lo era.
+        let sin_guardar = prop.as_ref().and_then(|x| base.propiedad(&IdProp::new(x.clone()))).is_none_or(|x| x.tipo != TipoProp::Relacion);
         if p.tipo != tipo {
             if p.tipo == TipoProp::Titulo {
                 return false;
             }
             let mut ids = || e.nuevo_id();
-            let Some(config) = vistas::config_por_defecto(tipo, &base, true, &grupo, &mut ids) else { return false };
+            let config = match vistas::config_por_defecto(tipo, &base, true, &grupo, &mut ids) {
+                Some(c) => c,
+                None => match enlace.as_ref().and_then(|x| x.relacion.clone()) {
+                    Some(r) if tipo == TipoProp::Resumen => rel::rollup_de(&IdProp::new(r)),
+                    _ => return false,
+                },
+            };
             p.tipo = tipo;
             p.config = config;
+        }
+        if let Some(x) = &enlace {
+            if tipo == TipoProp::Relacion
+                && sin_guardar
+                && let Some(d) = &x.destino
+            {
+                p.config = rel::con_destino(&p.config, &IdBase::new(d.clone()));
+            }
+            if tipo == TipoProp::Resumen {
+                if let Some(r) = &x.relacion
+                    && !matches!(&p.config, ConfigProp::Resumen { relacion, .. } if relacion.0 == *r)
+                {
+                    p.config = rel::rollup_de(&IdProp::new(r.clone()));
+                }
+                let destino = match &p.config {
+                    ConfigProp::Resumen { relacion, .. } => match base.propiedad(relacion).map(|r| &r.config) {
+                        Some(ConfigProp::Relacion { destino, .. }) => e.repo().borrow().base(destino),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let otra = x.propiedad.as_ref().and_then(|q| destino.as_ref()?.propiedad(&IdProp::new(q.clone())).cloned());
+                p.config = rel::con_propiedad(&p.config, otra.as_ref());
+                if let Some(f) = x.funcion.as_deref().and_then(FuncionResumen::de_nombre)
+                    && rel::funciones(otra.as_ref().map(|o| o.tipo)).contains(&f)
+                {
+                    p.config = rel::con_funcion(&p.config, f);
+                }
+            }
         }
         if !nombre.is_empty() {
             p.nombre = nombre;
@@ -2354,6 +2465,72 @@ impl MesaMac {
             e.olvidar_error();
         }
         hecho
+    }
+
+    /// **Lo que ofrece el editor de propiedad** para una relacion o un
+    /// rollup (Windows 5f723fa8). `prop`: la editada (nada, una nueva);
+    /// `elegido`: lo que se va eligiendo (manda sobre lo guardado).
+    pub fn opciones_de_relacion(&self, id: String, prop: Option<String>, elegido: Option<EnlaceDePropiedadMac>, locale: String) -> Option<OpcionesDeRelacionMac> {
+        use pindesk_bases::interfaz::editor_de_relaciones as rel;
+        use pindesk_bases::modelo::ConfigProp;
+        let cat = catalogo(&locale);
+        let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
+        let e = d.abrir(&id)?;
+        let base = e.base()?.clone();
+        let repo = e.repo().clone();
+        let repo = repo.borrow();
+        let guardada = prop.as_ref().and_then(|p| base.propiedad(&IdProp::new(p.clone())));
+        let op = |id: &str, nombre: String| OpcionMac { id: id.to_string(), nombre };
+        // Las bases: ni las de la papelera ni las del sistema; esta primero.
+        let mut bases = vec![op(&base.id.0, cat.t("col-rel-esta-base"))];
+        for b in repo.bases() {
+            if b.id != base.id && !b.id.es_del_sistema() && b.en_papelera.is_none() {
+                bases.push(op(&b.id.0, b.nombre.clone()));
+            }
+        }
+        let se_elige_la_base = guardada.is_none_or(|p| p.tipo != TipoProp::Relacion);
+        let destino = elegido.as_ref().and_then(|x| x.destino.clone()).filter(|_| se_elige_la_base).or_else(|| match guardada.map(|p| &p.config) {
+            Some(ConfigProp::Relacion { destino, .. }) => Some(destino.0.clone()),
+            _ => None,
+        });
+        let relaciones: Vec<OpcionMac> = rel::relaciones(&base).into_iter().map(|p| op(&p.id.0, p.nombre.clone())).collect();
+        let (mut relacion, mut propiedad, mut funcion) = match guardada.map(|p| &p.config) {
+            Some(ConfigProp::Resumen { relacion, propiedad, funcion, .. }) => (Some(relacion.0.clone()), propiedad.as_ref().map(|p| p.0.clone()), Some(*funcion)),
+            _ => (None, None, None),
+        };
+        if let Some(x) = &elegido {
+            if x.relacion.is_some() && x.relacion != relacion {
+                relacion = x.relacion.clone();
+                propiedad = None;
+                funcion = None;
+            }
+            if x.propiedad != propiedad && (x.propiedad.is_some() || x.relacion.is_some()) {
+                propiedad = x.propiedad.clone();
+            }
+            if let Some(f) = x.funcion.as_deref().and_then(pindesk_bases::modelo::FuncionResumen::de_nombre) {
+                funcion = Some(f);
+            }
+        }
+        let relacion = relacion.or_else(|| relaciones.first().map(|r| r.id.clone()));
+        let otra = relacion.as_ref().and_then(|r| match base.propiedad(&IdProp::new(r.clone())).map(|p| &p.config) {
+            Some(ConfigProp::Relacion { destino, .. }) => repo.base(destino),
+            _ => None,
+        });
+        let propiedades: Vec<OpcionMac> = otra.as_ref().map(|o| rel::resumibles(o).into_iter().map(|p| op(&p.id.0, p.nombre.clone())).collect()).unwrap_or_default();
+        let tipo = propiedad.as_ref().and_then(|p| otra.as_ref()?.propiedad(&IdProp::new(p.clone())).map(|p| p.tipo));
+        let validas = rel::funciones(tipo);
+        let funcion = funcion.filter(|f| validas.contains(f)).or_else(|| validas.first().copied());
+        Some(OpcionesDeRelacionMac {
+            bases,
+            se_elige_la_base,
+            destino,
+            relaciones,
+            relacion,
+            propiedades,
+            propiedad,
+            funciones: validas.iter().map(|f| op(f.nombre(), cat.t(clave_de_funcion(*f)))).collect(),
+            funcion: funcion.map(|f| f.nombre().to_string()),
+        })
     }
 
     /// **Pulsar un botón** (Windows 045e1991, `mesa/boton.rs`) de la fila,
@@ -4674,6 +4851,45 @@ fn nombre_de_archivo(a: &pindesk_bases::modelo::RefArchivo) -> String {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn una_relacion_con_otra_base_y_un_rollup_que_cuenta_sus_filas() {
+        let m = MesaMac::nueva();
+        let id = m.colecciones()[0].id.clone();
+        let otra = m.crear_coleccion("Proveedores".into(), "Nombre".into(), "tabla".into());
+        let es = || "es".to_string();
+        // La base se elige: esta primero, y la otra.
+        let o = m.opciones_de_relacion(id.clone(), None, None, es()).unwrap();
+        assert!(o.se_elige_la_base);
+        assert_eq!(o.bases[0].id, id);
+        assert!(o.bases.iter().any(|b| b.id == otra));
+        let enlace = |destino: Option<String>, relacion: Option<String>, funcion: Option<&str>| EnlaceDePropiedadMac {
+            destino,
+            relacion,
+            propiedad: None,
+            funcion: funcion.map(str::to_string),
+        };
+        assert!(m.guardar_propiedad_con(id.clone(), None, "Proveedor".into(), "relacion".into(), vec![], vec![], Some(enlace(Some(otra.clone()), None, None)), es()));
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        let r = t.propiedades.iter().find(|p| p.nombre == "Proveedor").unwrap().id.clone();
+        // Guardada, su base ya no cambia.
+        let o = m.opciones_de_relacion(id.clone(), Some(r.clone()), Some(enlace(Some(id.clone()), None, None)), es()).unwrap();
+        assert!(!o.se_elige_la_base);
+        assert_eq!(o.destino.as_deref(), Some(otra.as_str()));
+        // Un rollup por esa relacion: cuenta las filas.
+        let o = m.opciones_de_relacion(id.clone(), None, None, es()).unwrap();
+        assert_eq!(o.relacion.as_deref(), Some(r.as_str()));
+        assert!(o.propiedades.iter().any(|p| p.nombre == "Nombre"), "{o:?}");
+        assert_eq!(o.funcion.as_deref(), Some("contar"));
+        assert!(o.funciones.iter().all(|f| !f.nombre.starts_with("col-")), "{o:?}");
+        assert!(m.guardar_propiedad_con(id.clone(), None, "Cuántos".into(), "resumen".into(), vec![], vec![], Some(enlace(None, Some(r.clone()), Some("contar"))), es()));
+        let t = m.tabla(id.clone(), String::new()).unwrap();
+        let c = t.propiedades.iter().find(|p| p.nombre == "Cuántos").unwrap();
+        assert_eq!(c.tipo, "resumen");
+        let o = m.opciones_de_relacion(id.clone(), Some(c.id.clone()), None, es()).unwrap();
+        assert_eq!(o.relacion.as_deref(), Some(r.as_str()));
+        assert_eq!(o.funcion.as_deref(), Some("contar"));
+    }
 
     #[test]
     fn un_lugar_se_lee_con_su_punto_su_enlace_o_lo_que_se_busca() {

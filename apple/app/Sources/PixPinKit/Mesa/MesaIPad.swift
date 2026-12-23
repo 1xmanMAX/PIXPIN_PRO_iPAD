@@ -377,11 +377,12 @@ final class ModeloMesa: ObservableObject {
     func cambiarTipoDeVista(_ tipo: String) { cambiar { mesa.cambiarTipoDeVista(id: $0, tipo: tipo) } }
     func alternarAjustarTexto() { cambiar { mesa.alternarAjustarTexto(id: $0) } }
     /// El editor de propiedad: si se pudo.
-    func guardarPropiedad(_ p: PropiedadMac?, nombre: String, tipo: String, nuevas: [String], quitar: [String]) -> Bool {
+    func guardarPropiedad(_ p: PropiedadMac?, nombre: String, tipo: String, nuevas: [String], quitar: [String],
+                          enlace: EnlaceDePropiedadMac? = nil) -> Bool {
         var hecho = false
         cambiar { id in
-            hecho = mesa.guardarPropiedad(id: id, prop: p?.id, nombre: nombre, tipo: tipo, opcionesNuevas: nuevas,
-                                          quitarOpciones: quitar, locale: Lengua.catalogo.etiqueta())
+            hecho = mesa.guardarPropiedadCon(id: id, prop: p?.id, nombre: nombre, tipo: tipo, opcionesNuevas: nuevas,
+                                             quitarOpciones: quitar, enlace: enlace, locale: Lengua.catalogo.etiqueta())
             return hecho
         }
         return hecho
