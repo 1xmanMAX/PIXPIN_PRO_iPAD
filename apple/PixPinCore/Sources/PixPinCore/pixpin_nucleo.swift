@@ -10014,6 +10014,13 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func tiposDePropiedad()  -> [String]
     
     /**
+     * **«Selecciona el tipo» con su buscador** (Windows 045e1991,
+     * `selector_de_tipo::visibles`): sin nada escrito, los tres grupos; si
+     * no, los que lo llevan en su nombre (sin acentos), juntos.
+     */
+    func tiposVisibles(busca: String, locale: String)  -> [[String]]
+    
+    /**
      * **«Ver todas»** de una vista enlazada (Windows 58b4a3ea): el id con
      * que se abre su coleccion sobre la vista prestada del bloque.
      */
@@ -11889,6 +11896,22 @@ open func tiposDePropiedad() -> [String]  {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_mesamac_tipos_de_propiedad(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **«Selecciona el tipo» con su buscador** (Windows 045e1991,
+     * `selector_de_tipo::visibles`): sin nada escrito, los tres grupos; si
+     * no, los que lo llevan en su nombre (sin acentos), juntos.
+     */
+open func tiposVisibles(busca: String, locale: String) -> [[String]]  {
+    return try!  FfiConverterSequenceSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_tipos_visibles(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(busca),
+        FfiConverterString.lower(locale),uniffiCallStatus
     )
 })
 }
@@ -101864,6 +101887,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_tipos_de_propiedad() != 17885) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_tipos_visibles() != 46959) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_ver_todas() != 65038) {
