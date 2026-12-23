@@ -2542,7 +2542,12 @@ impl MesaMac {
                     prop: p.id.0.clone(),
                     nombre: p.nombre.clone(),
                     tipo: p.tipo.nombre().into(),
-                    texto: v.map(|v| conversion::texto(p, v, &ctx)).unwrap_or_default(),
+                    // Un boton no tiene valor: su texto (Windows 045e1991).
+                    texto: if p.tipo == TipoProp::Boton {
+                        pindesk_bases::botones::texto_del_boton(p).to_string()
+                    } else {
+                        v.map(|v| conversion::texto(p, v, &ctx)).unwrap_or_default()
+                    },
                     para_editar: e.texto_para_editar(p, v),
                     opciones: p
                         .opciones()
