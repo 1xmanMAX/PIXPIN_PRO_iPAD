@@ -2130,7 +2130,7 @@ private struct CuerpoReflujoIPad: View {
         .pantallaCompleta(!aLaVista)
         .onAppear { c.abrir() }
         .onDisappear { c.cerrar() }
-        .onChange(of: noche.activo) { _, _ in c.aplicarTono() }
+        .onChange(of: noche.tono) { _, _ in c.aplicarTono() }
         .onChange(of: marcos.lista.count) { _, _ in c.pagina.setNeedsDisplay() }
         .alert("Cambiar el nombre", isPresented: $modelo.renombrando) {
             TextField("Nombre", text: $modelo.nombreNuevo)

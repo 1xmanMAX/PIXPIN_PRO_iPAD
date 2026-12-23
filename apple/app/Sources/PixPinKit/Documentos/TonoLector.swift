@@ -24,7 +24,9 @@ public struct TonoHojas: Equatable, Sendable {
     }
 
     /// Lo blanco del documento en oscuro (`oscuro::PAPEL` de Windows).
-    static let papelOscuro = ColorLienzo(r: 0x1F / 255, g: 0x1F / 255, b: 0x22 / 255, a: 1)
+    static var papelOscuro: ColorLienzo {
+        NegroPuro.activo ? ColorLienzo(r: 0, g: 0, b: 0, a: 1) : ColorLienzo(r: 0x1F / 255, g: 0x1F / 255, b: 0x22 / 255, a: 1)
+    }
 }
 
 /// **De noche, la vista entera del documento**. Con el contraste negativo se
@@ -32,12 +34,18 @@ public struct TonoHojas: Equatable, Sendable {
 /// giro de 180 grados devuelve el tono a cada color. De dia no hace nada.
 struct NocheDeLasHojas: ViewModifier {
     let activa: Bool
-    static let contraste = 2 * Double(TonoHojas.papelOscuro.r) - 1
+    private let contraste: Double
+    static var contraste: Double { 2 * Double(TonoHojas.papelOscuro.r) - 1 }
+
+    init(activa: Bool) {
+        self.activa = activa
+        contraste = Self.contraste
+    }
 
     func body(content: Content) -> some View {
         content
             .hueRotation(.degrees(activa ? 180 : 0))
-            .contrast(activa ? Self.contraste : 1)
+            .contrast(activa ? contraste : 1)
     }
 
     /// Lo que no tiene que cambiar (una pegatina), pintado al reves para que

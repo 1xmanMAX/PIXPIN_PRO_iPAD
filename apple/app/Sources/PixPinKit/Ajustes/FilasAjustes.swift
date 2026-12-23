@@ -478,6 +478,18 @@ public enum FilasAjustes {
                              set: { m, i in m.tema = Tema.allCases[i] }))
         tema.cambiada = { $0.tema != .sistema }
         tema.restablecerOtro = { $0.tema = .sistema }
+        var negro = FilaAjuste(
+            id: "negro-puro", seccion: .apariencia, grupo: Lengua.t("ajustes2-g-tema"), titulo: "Negro puro de noche",
+            ayuda: "De noche, los fondos a negro del todo: la app, los PDF y los demás documentos, los planos y los lienzos. En una pantalla OLED son píxeles apagados y gastan menos batería. También en el «⋯» de cualquier visor con el modo noche puesto. Es de este \(esteAparato).",
+            control: .interruptor(get: { _ in ModoNoche.compartido.negro }, set: { m, v in
+                ModoNoche.compartido.negro = v
+                m.objectWillChange.send()
+            }))
+        negro.cambiada = { _ in ModoNoche.compartido.negro }
+        negro.restablecerOtro = { m in
+            ModoNoche.compartido.negro = false
+            m.objectWillChange.send()
+        }
         // El estilo de color (Windows 1dd16971, Android 0.220): en
         // pindesk.toml, el mismo que Windows; vale al momento.
         let opciones = [(Lengua.t("ajustes2-estilo-clasico"), "clasico"), (Lengua.t("ajustes2-estilo-aurora"), "aurora")]
@@ -501,7 +513,7 @@ public enum FilasAjustes {
             .vista { m in AnyView(MuestrasDeColorDelTema(modelo: m, get: get, set: set)) }
         }
         color.cambiada = { $0.valores.colorTema != "de-siempre" }
-        return [tema, estilo, color]
+        return [tema, negro, estilo, color]
     }
 
     static var avanzado: [FilaAjuste] {

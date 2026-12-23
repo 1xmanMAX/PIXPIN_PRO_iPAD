@@ -174,6 +174,65 @@ final class PantallaCompletaTests: XCTestCase {
         }
     }
 
+    /// «Negro puro»: el papel de noche y los fondos de la app, apagados.
+    @MainActor func testElNegroPuroApagaLosFondos() throws {
+        let antes = ModoNoche.compartido.negro
+        defer { ModoNoche.compartido.negro = antes }
+        ModoNoche.compartido.negro = false
+        XCTAssertEqual(NegroPuro.deNoche(0x1C1C1E), 0x1C1C1E)
+        XCTAssertGreaterThan(TonoHojas.papelOscuro.r, 0.1)
+        ModoNoche.compartido.negro = true
+        XCTAssertEqual(NegroPuro.deNoche(0x1C1C1E), 0)
+        XCTAssertEqual(NegroPuro.deNoche(0xF5F5F7), 0xF5F5F7)
+        XCTAssertEqual(TonoHojas.papelOscuro.r, 0)
+        // El blanco de un PDF pasa a negro exacto, y el negro a blanco.
+        XCTAssertEqual(NocheDeLasHojas.contraste, -1)
+        let fondo = UIColor(Paleta.v2.fondo).resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
+        var blanco: CGFloat = 1, alfa: CGFloat = 0
+        XCTAssertTrue(fondo.getWhite(&blanco, alpha: &alfa))
+        XCTAssertEqual(blanco, 0, accuracy: 0.001)
+    }
+
+    // MARK: El zoom, sujeto a los dedos
+
+    /// Al acercar los puntos, lo de debajo de los dedos no se mueve.
+    @MainActor func testElZoomDeLosPuntosSeQuedaBajoLosDedos() throws {
+        let raiz = FileManager.default.temporaryDirectory.appendingPathComponent("zoom-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: raiz, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let nucleo = try Nucleo.abrir(raiz: raiz.path, nombreDelAparato: "iPhone")
+        let url = raiz.appendingPathComponent("puntos.csv")
+        try "1,1000.0,2000.0,100.0,EJ\n2,1008.0,2001.5,100.2,BC\n3,1016.0,2003.0,100.4,TN\n"
+            .write(to: url, atomically: true, encoding: .utf8)
+        let m = ModeloReplanteo(r: try nucleo.abrirReplanteo(ruta: url.path, nombre: "puntos.csv"), nombre: "puntos.csv",
+                                url: url, nucleo: nucleo)
+        defer { m.cerrar() }
+        let t = CGSize(width: 375, height: 700)
+        m.encuadrar(t)
+        let dedos = CGPoint(x: 90, y: 510)
+        let antes = m.aTerreno(dedos, t)
+        m.acercarElPlano(2.5, en: dedos, t)
+        let luego = m.aTerreno(dedos, t)
+        XCTAssertEqual(antes.0, luego.0, accuracy: 1e-6)
+        XCTAssertEqual(antes.1, luego.1, accuracy: 1e-6)
+        // Y si los dedos se van, el terreno va con ellos.
+        m.moverElPlano(CGSize(width: 40, height: -25))
+        let movido = m.aTerreno(CGPoint(x: dedos.x + 40, y: dedos.y - 25), t)
+        XCTAssertEqual(antes.0, movido.0, accuracy: 1e-6)
+        XCTAssertEqual(antes.1, movido.1, accuracy: 1e-6)
+        // En 3D, lo mismo con el punto que quede bajo los dedos.
+        func donde() throws -> CGPoint {
+            let v = m.r.vista3d(c: m.camara3D, ancho: 375, alto: 700, exageracion: 1, porCota: false)
+            let p = try XCTUnwrap(v.puntos.first { $0.nombre == "1" })
+            return CGPoint(x: CGFloat(p.x), y: CGFloat(p.y))
+        }
+        let sitio = try donde()
+        m.acercar3D(1.8, en: sitio, t)
+        let despues = try donde()
+        XCTAssertEqual(sitio.x, despues.x, accuracy: 0.5)
+        XCTAssertEqual(sitio.y, despues.y, accuracy: 0.5)
+    }
+
     // MARK: Las tintas sobre un documento
 
     func testLaBarraDelDocumentoLlevaLasHerramientasDelLienzo() {

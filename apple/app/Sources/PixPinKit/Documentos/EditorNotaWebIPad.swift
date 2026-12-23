@@ -13,6 +13,7 @@
 // Si la nota no se puede abrir aqui, o se pide «el editor anterior», va el
 // editor nativo (`EditorNotaIPad`).
 
+import Combine
 import PixPinCore
 import SwiftUI
 import UIKit
@@ -116,6 +117,8 @@ final class ControladorNotaWebIPad: NSObject, ObservableObject, WKNavigationDele
         config.userContentController.add(puente, name: "pixpin")
         config.userContentController.addUserScript(WKUserScript(source: Self.aPantallaCompleta,
                                                                 injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        config.userContentController.addUserScript(WKUserScript(source: Self.negroPuro(NegroPuro.activo),
+                                                                injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         web = WKWebView(frame: .zero, configuration: config)
         web.isOpaque = false
         web.backgroundColor = TonoDelVisor.papel
@@ -125,6 +128,9 @@ final class ControladorNotaWebIPad: NSObject, ObservableObject, WKNavigationDele
         dedos.poner(en: web, quietud)
         quietud.alCambiar = { [weak self] m in
             self?.web.evaluateJavaScript("document.body.classList.toggle('moviendo',\(m))", completionHandler: nil)
+        }
+        vigiaDelNegro = ModoNoche.compartido.$negro.dropFirst().sink { [weak self] negro in
+            self?.web.evaluateJavaScript(Self.negroPuro(negro), completionHandler: nil)
         }
         puente.destino = self
         web.navigationDelegate = self
@@ -136,6 +142,16 @@ final class ControladorNotaWebIPad: NSObject, ObservableObject, WKNavigationDele
     }
 
     // MARK: La pagina
+
+    private var vigiaDelNegro: AnyCancellable?
+
+    /// El papel de noche de la nota, apagado del todo (`NegroPuro`).
+    private static func negroPuro(_ si: Bool) -> String {
+        """
+        (()=>{let s=document.getElementById('pixpin-negro');if(!s){s=document.createElement('style');s.id='pixpin-negro';document.head.appendChild(s)}
+        s.textContent=\(si)?'@media (prefers-color-scheme:dark){:root{--papel:#000!important;--cabecera:#000!important}}':'';})();
+        """
+    }
 
     /// Un mensaje de la pagina: Rust decide (en su cola, en orden: guardar es
     /// bloqueante) y aqui se hace lo que diga.

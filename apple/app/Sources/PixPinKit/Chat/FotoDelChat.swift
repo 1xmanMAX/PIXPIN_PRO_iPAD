@@ -342,8 +342,6 @@ enum MedidasFoto {
 struct HojaFotoDelChat: View {
     @StateObject private var modelo: ModeloFotoDelChat
     let cerrar: () -> Void
-    @State private var arrastre: CGSize = .zero
-    @State private var pellizco: CGFloat = 1
     /// Elegir imagen: de Fotos o de Archivos.
     @State private var enFotos = false
     @State private var elegidas: [PhotosPickerItem] = []
@@ -512,26 +510,17 @@ struct HojaFotoDelChat: View {
             .frame(width: lado, height: lado, alignment: .topLeading)
             .clipShape(Circle())
             .contentShape(Circle())
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { g in
-                    let (dx, dy) = (g.translation.width - arrastre.width, g.translation.height - arrastre.height)
-                    arrastre = g.translation
-                    modelo.cambiarRecorte {
-                        recorteMovido(recorte: $0, ancho: $1, alto: $2, lado: Float(lado), dx: Float(dx), dy: Float(dy))
-                    }
+            .moverYAcercar { d, _ in
+                modelo.cambiarRecorte {
+                    recorteMovido(recorte: $0, ancho: $1, alto: $2, lado: Float(lado),
+                                  dx: Float(d.width), dy: Float(d.height))
                 }
-                .onEnded { _ in arrastre = .zero })
-            .simultaneousGesture(MagnifyGesture()
-                .onChanged { g in
-                    let factor = g.magnification / pellizco
-                    pellizco = g.magnification
-                    let punto = g.startAnchor
-                    modelo.cambiarRecorte {
-                        recorteAcercado(recorte: $0, ancho: $1, alto: $2, factor: Float(factor),
-                                        px: Float(punto.x), py: Float(punto.y))
-                    }
+            } acercar: { f, q in
+                modelo.cambiarRecorte {
+                    recorteAcercado(recorte: $0, ancho: $1, alto: $2, factor: Float(f),
+                                    px: Float(q.x / lado), py: Float(q.y / lado))
                 }
-                .onEnded { _ in pellizco = 1 })
+            }
         } else {
             CirculoDelChat(id: modelo.chat, nombre: modelo.nombre, lado: lado, foto: modelo.vistaPrevia)
         }

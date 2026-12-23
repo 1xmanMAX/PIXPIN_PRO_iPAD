@@ -1056,7 +1056,7 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
 
     // MARK: Pintar
 
-    private var texturaDelVelo: (MTLTexture, Bool)?
+    private var texturaDelVelo: (MTLTexture, Bool, Bool)?
 
     /// El satelite, debajo de todo: cada cuadro con su trozo de tesela y,
     /// encima, el velo del color del fondo para que se lean las rayas.
@@ -1087,13 +1087,14 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
 
     /// Un pixel del color del fondo (claro u oscuro), para el velo.
     private func velo(_ oscuro: Bool) -> MTLTexture? {
-        if let (t, o) = texturaDelVelo, o == oscuro { return t }
+        let negro = oscuro && NegroPuro.activo
+        if let (t, o, n) = texturaDelVelo, o == oscuro, n == negro { return t }
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: 1, height: 1, mipmapped: false)
         d.usage = .shaderRead
         guard let t = motor.dispositivo.makeTexture(descriptor: d) else { return nil }
-        var p: [UInt8] = oscuro ? [31, 31, 34, 255] : [255, 255, 255, 255]
+        var p: [UInt8] = negro ? [0, 0, 0, 255] : oscuro ? [31, 31, 34, 255] : [255, 255, 255, 255]
         t.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &p, bytesPerRow: 4)
-        texturaDelVelo = (t, oscuro)
+        texturaDelVelo = (t, oscuro, negro)
         return t
     }
 
@@ -2108,7 +2109,7 @@ public struct VisorPlanoIPad: View {
             visor.pedir(p)
         }
         .onDisappear { if visor.anotando { visor.terminarDeAnotar() } }
-        .onChange(of: noche.activo) { _, _ in visor.vista?.repintar() }
+        .onChange(of: noche.tono) { _, _ in visor.vista?.repintar() }
         .onChange(of: medidas.unidad) { _, _ in visor.cambioDeUnidad() }
         .onChange(of: medidas.dibujados) { _, _ in visor.cambioDeUnidad() }
         // Un aviso que se va solo, no otra fila bajo la barra.

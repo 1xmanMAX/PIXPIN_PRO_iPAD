@@ -21,8 +21,6 @@ private func metros(_ v: Double) -> String { UnidadDeMedida.numero(v) }
 struct Vista3DDePuntos: View {
     @ObservedObject var m: ModeloReplanteo
     @ObservedObject var quietud: QuietudDelVisor
-    @State private var ultimo: CGSize = .zero
-    @State private var pellizco: CGFloat = 1
     @Environment(\.colorScheme) private var esquema
 
     var body: some View {
@@ -77,18 +75,17 @@ struct Vista3DDePuntos: View {
                 }
             }
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 2)
-                    .onChanged { d in
-                        let dx = Float(d.translation.width - ultimo.width), dy = Float(d.translation.height - ultimo.height)
-                        ultimo = d.translation
-                        quietud.movido()
-                        m.camara3D = m.mover3D
-                            ? camaraDePuntosMovida(c: m.camara3D, dx: dx, dy: dy)
-                            : camaraDePuntosGirada(c: m.camara3D, dx: dx, dy: dy)
-                    }
-                    .onEnded { _ in ultimo = .zero }
-            )
+            // Un dedo gira; dos la llevan y la acercan hacia ellos.
+            .moverYAcercar { d, dedos in
+                let dx = Float(d.width), dy = Float(d.height)
+                quietud.movido()
+                m.camara3D = m.mover3D || dedos > 1
+                    ? camaraDePuntosMovida(c: m.camara3D, dx: dx, dy: dy)
+                    : camaraDePuntosGirada(c: m.camara3D, dx: dx, dy: dy)
+            } acercar: { f, q in
+                quietud.movido()
+                m.acercar3D(Double(f), en: CGPoint(x: q.x, y: q.y - arriba), CGSize(width: ancho, height: alto))
+            }
             .simultaneousGesture(
                 SpatialTapGesture().onEnded { t in
                     let q = CGPoint(x: t.location.x, y: t.location.y - arriba)
@@ -100,16 +97,6 @@ struct Vista3DDePuntos: View {
                         m.tocarEnVista(c.nombre)
                     }
                 }
-            )
-            .simultaneousGesture(
-                MagnificationGesture()
-                    .onChanged { v in
-                        let f = Double(v / pellizco)
-                        pellizco = v
-                        quietud.movido()
-                        m.camara3D = camaraDePuntosAcercada(c: m.camara3D, factor: f)
-                    }
-                    .onEnded { _ in pellizco = 1 }
             )
             .overlay(alignment: .bottomTrailing) {
                 HStack(spacing: 8) {

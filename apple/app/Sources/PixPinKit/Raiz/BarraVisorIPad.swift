@@ -21,9 +21,25 @@ public final class ModoNoche: ObservableObject {
     @Published public var activo: Bool {
         didSet { UserDefaults.standard.set(activo, forKey: "pixpin.modoNoche") }
     }
+    /// De noche, los fondos a negro del todo (`NegroPuro`).
+    @Published public var negro: Bool {
+        didSet {
+            guard negro != oldValue else { return }
+            NegroPuro.activo = negro
+            UserDefaults.standard.set(negro, forKey: NegroPuro.clave)
+            // Los que miran la noche (los lienzos) se repintan, y la app.
+            if activo { activo = true }
+            EstiloAurora.repintar()
+        }
+    }
+
+    /// Para repintar al cambiar cualquiera de los dos: 0, de dia; 1, de
+    /// noche; 2, en negro.
+    var tono: Int { activo ? (negro ? 2 : 1) : 0 }
 
     private init() {
         activo = UserDefaults.standard.bool(forKey: "pixpin.modoNoche")
+        negro = NegroPuro.activo
     }
 }
 
@@ -32,11 +48,15 @@ public final class ModoNoche: ObservableObject {
 /// un PDF y detras de un modelo 3D, que en blanco no se distinguiria) y, de
 /// noche, el papel oscuro de los lectores.
 enum TonoDelVisor {
-    static let oscuro = UIColor(cgColor: TonoHojas.papelOscuro.cg)
+    static var oscuro: UIColor { UIColor(cgColor: TonoHojas.papelOscuro.cg) }
     static let papel = UIColor { $0.userInterfaceStyle == .dark ? oscuro : .white }
     static let mesaClara = UIColor(red: 0.949, green: 0.949, blue: 0.969, alpha: 1)
     /// De noche, un punto mas oscura que las hojas, que si no se juntan.
-    static let mesaOscura = UIColor(red: 0.09, green: 0.09, blue: 0.1, alpha: 1)
+    static var mesaOscura: UIColor { NegroPuro.activo ? .black : UIColor(red: 0.09, green: 0.09, blue: 0.1, alpha: 1) }
+    /// El fondo del plano de los puntos: el gris suave del sistema, o negro.
+    static let puntos = UIColor {
+        $0.userInterfaceStyle == .dark && NegroPuro.activo ? .black : UIColor.secondarySystemBackground.resolvedColor(with: $0)
+    }
 
     static func fondo(noche: Bool) -> Color { Color(uiColor: noche ? oscuro : papel) }
 
@@ -227,6 +247,9 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
         if nocheEnMas {
             Button { noche.activo.toggle() } label: {
                 Label(noche.activo ? "Modo día" : "Modo noche", systemImage: noche.activo ? "sun.max" : "moon")
+            }
+            if noche.activo {
+                Toggle(isOn: $noche.negro) { Label("Negro puro", systemImage: "moon.stars") }
             }
         }
         if let alFijar {

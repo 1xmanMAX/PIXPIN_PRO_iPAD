@@ -1207,9 +1207,6 @@ private struct ColumnaDelMedio: View {
     var compacto = false
     /// Lo que se lleva en compacto lo de debajo de lo que se ve.
     static let restoCompacto: CGFloat = 8 + 32 + 18 + 8 + 44
-    /// Lo ya llevado de este arrastre y lo ya acercado de este pellizco.
-    @State private var llevado = CGSize.zero
-    @State private var acercado: CGFloat = 1
 
     var body: some View {
         GeometryReader { geo in
@@ -1257,8 +1254,12 @@ private struct ColumnaDelMedio: View {
                     // Con los dedos, como en un lienzo: un toque reproduce o
                     // para, el doble toque encaja, el pellizco acerca hacia
                     // los dedos y arrastrar la lleva.
-                    .gesture(arrastrar)
-                    .simultaneousGesture(pellizco)
+                    // En el video, un dedo es del brillo, el volumen y saltar.
+                    .moverYAcercar(conDos: m.veVideo) { d, _ in
+                        m.mover(d.width, d.height)
+                    } acercar: { f, q in
+                        m.acercar(Float(f), en: q)
+                    }
                     .onTapGesture(count: 2) { m.encajar() }
                     .onTapGesture { m.alternar() }
             }
@@ -1291,25 +1292,6 @@ private struct ColumnaDelMedio: View {
                 .padding(10)
             }
         }
-    }
-
-    private var arrastrar: some Gesture {
-        DragGesture(minimumDistance: 8)
-            .onChanged { v in
-                m.mover(v.translation.width - llevado.width, v.translation.height - llevado.height)
-                llevado = v.translation
-            }
-            .onEnded { _ in llevado = .zero }
-    }
-
-    private var pellizco: some Gesture {
-        MagnifyGesture()
-            .onChanged { v in
-                let factor = v.magnification / max(acercado, 0.01)
-                acercado = v.magnification
-                m.acercar(Float(max(0.2, factor)), en: v.startLocation)
-            }
-            .onEnded { _ in acercado = 1 }
     }
 
     /// Lo que se ve, en el sitio que dice el encuadre (encajado, lo de
