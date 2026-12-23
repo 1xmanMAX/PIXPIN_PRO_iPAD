@@ -4,8 +4,8 @@
 // `LectorDocumento.swift` del Mac (y `lector_pdf.rs` de Windows) con UIKit:
 //
 // - Las hojas las pinta **PDFKit** (`PDFView`): desplazar, pellizcar,
-//   buscar (el buscador del sistema, `UIFindInteraction`), miniaturas
-//   (`PDFThumbnailView`) y elegir texto son suyos. Un Word o un PowerPoint se
+//   buscar (el buscador del sistema, `UIFindInteraction`) y elegir texto
+//   son suyos. Un Word o un PowerPoint se
 //   maquetan en Rust (`DocumentoOffice`) y cada hoja se pinta en un PDF de una
 //   pagina (`PintorOffice`), que se va anadiendo mientras se maqueta el resto.
 // - La tinta de cada hoja es un `EditorLienzo` de Rust abierto con
@@ -261,7 +261,6 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     let vistaPDF = PDFViewLectorIPad()
     /// El modo «solo el texto» (se hace la primera vez que se entra).
     private(set) lazy var vistaSoloTexto = SoloTextoLectorIPad()
-    let miniaturas = PDFThumbnailView()
     private let gesto = GestoTintaIPad(target: nil, action: nil)
     /// Un toque ensena la pastilla (Android).
     private let toqueBarras = ToqueQueEnsena()
@@ -388,10 +387,6 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         let lapiz = UIPencilInteraction()
         lapiz.delegate = self
         vistaPDF.addInteraction(lapiz)
-        miniaturas.pdfView = vistaPDF
-        miniaturas.layoutMode = .horizontal
-        miniaturas.thumbnailSize = CGSize(width: 44, height: 60)
-        miniaturas.backgroundColor = .secondarySystemBackground
         voz.vistaPDF = vistaPDF
         voz.alParar = { [weak self] pagina, altura in self?.ponerMarcaDeVoz(pagina: pagina, altura: altura) }
         goma.frame = vistaPDF.bounds
@@ -884,7 +879,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     /// (`NocheDeLasHojas`), con todo lo que PDFKit pone en ella.
     private func ponerFondo() {
         let noche = ModoNoche.compartido.activo
-        for v in [vistaPDF, miniaturas] as [UIView] { v.overrideUserInterfaceStyle = noche ? .light : .unspecified }
+        vistaPDF.overrideUserInterfaceStyle = noche ? .light : .unspecified
         vistaPDF.backgroundColor = noche
             ? (NegroPuro.activo ? .white : TonoDelVisor.mesaClara)
             : TonoDelVisor.mesa
@@ -1606,12 +1601,53 @@ extension ControladorLectorIPad {
     /// **El PDF con la tinta quemada** (en una carpeta temporal).
     func pdfConTinta() -> URL? {
         guard let doc = vistaPDF.document else { return nil }
-        let (nucleo, ruta) = (self.nucleo, url.path)
-        return SalidaDocumentoIPad.pdfConTinta(doc, nombre: url.deletingPathExtension().lastPathComponent) { i, p in
-            let ed = self.editores[i] ?? (self.conTinta.contains(i)
-                ? try? nucleo.anotarHoja(documento: ruta, pagina: UInt32(i), alto: self.alto(p)) : nil)
-            return ed.flatMap { try? leerLienzo($0.plano()) }
+        return SalidaDocumentoIPad.pdfConTinta(doc, nombre: url.deletingPathExtension().lastPathComponent) { i, _ in
+            self.tintaDeLaHoja(i)
         }
+    }
+
+    /// Lo anotado en la hoja `i`, si hay.
+    func tintaDeLaHoja(_ i: Int) -> LienzoLeido? {
+        guard let p = vistaPDF.document?.page(at: i) else { return nil }
+        let ed = editores[i] ?? (conTinta.contains(i)
+            ? try? nucleo.anotarHoja(documento: url.path, pagina: UInt32(i), alto: alto(p)) : nil)
+        return ed.flatMap { try? leerLienzo($0.plano()) }
+    }
+
+    /// **Las hojas en otro orden, en un PDF nuevo** con lo anotado de cada
+    /// una; se abre en lugar de este, que se queda como esta.
+    func guardarReorganizado(_ orden: [Int], chat: String?) async -> Bool {
+        guard !ConClave.noDeja(url), let doc = vistaPDF.document,
+              let salida = GuardarHojas.temporal((modelo.nombre as NSString).deletingPathExtension) else { return false }
+        // Lo ultimo anotado, en el disco antes de copiarlo.
+        guardadoPendiente?.cancel()
+        let pares = editores.map { ($0.key, $0.value) }
+        let (ruta, alDia, nucleo, cola) = (url.path, self.alDia, self.nucleo, colaGuardar)
+        await withCheckedContinuation { cont in
+            cola.async {
+                _ = ControladorLectorIPad.guardarTinta(pares, ruta: ruta, alDia: alDia)
+                cont.resume()
+            }
+        }
+        guardarLectura()
+        await withCheckedContinuation { cont in cola.async { cont.resume() } }
+        let esPdf = TiposDeDocumento.clase(de: url) == .pdf
+        guard await GuardarHojas.escribir(doc, pdf: esPdf ? url : nil, orden: orden, en: salida),
+              let (u, m) = await GuardarHojas.colocar(salida, junto: url, chat: chat) else { return false }
+        let altos = self.altos()
+        let o = orden.map(UInt32.init)
+        _ = await Task.detached(priority: .userInitiated) {
+            try? nucleo.llevarLoAnotado(documento: ruta, destino: u.path, orden: o, altos: altos)
+        }.value
+        if !marcos.lista.isEmpty {
+            let tam = (0 ..< doc.pageCount).map { doc.page(at: $0)?.bounds(for: vistaPDF.displayBox).size ?? .zero }
+            MarcosDoc(documento: u, nucleo: nucleo).reponer(GuardarHojas.marcos(
+                marcos.lista, de: HojasDelLector(tamanos: tam), a: HojasDelLector(tamanos: orden.map { tam[$0] }), orden: orden))
+        }
+        let fuera = HojasSinImprimir.leer(url, de: doc.pageCount)
+        HojasSinImprimir.guardar(u, Set(orden.indices.filter { fuera.contains(orden[$0]) }), de: orden.count)
+        GuardarHojas.abrir(u, chat: chat, mensaje: m)
+        return true
     }
 
     /// ⇧⌘S: el original y, si tiene tinta, «<nombre> (anotado).pdf».
@@ -1635,6 +1671,16 @@ extension ControladorLectorIPad {
         if !marcos.lista.isEmpty {
             let fuente = anotado.flatMap { PDFDocument(url: $0) } ?? doc
             guard let d = PintarMarcos.pdf(marcos.lista, documento: fuente) else { return }
+            SalidaDocumentoIPad.imprimir(d, titulo: titulo, desde: vistaPDF)
+            return
+        }
+        // Las hojas marcadas «no imprimir», fuera.
+        let fuera = HojasSinImprimir.leer(url, de: doc.pageCount)
+        if !fuera.isEmpty {
+            let entero = anotado.flatMap { PDFDocument(url: $0) } ?? doc.dataRepresentation().flatMap { PDFDocument(data: $0) }
+            guard let d = entero.flatMap({ HojasSinImprimir.sinEllas($0, fuera) })?.dataRepresentation() else {
+                return avisar("Todas las hojas están marcadas para no imprimir")
+            }
             SalidaDocumentoIPad.imprimir(d, titulo: titulo, desde: vistaPDF)
             return
         }
@@ -1780,25 +1826,21 @@ struct VistaPDFIPad: UIViewRepresentable {
     func updateUIView(_ v: PDFView, context: Context) { controlador.vistaPDF.pastilla = pastilla }
 }
 
-/// La tira de miniaturas (abajo).
-struct MiniaturasPDFIPad: UIViewRepresentable {
-    let controlador: ControladorLectorIPad
-
-    func makeUIView(context: Context) -> PDFThumbnailView { controlador.miniaturas }
-    func updateUIView(_ v: PDFThumbnailView, context: Context) {}
-}
-
 /// **El lector entero**: el documento, la barra comun arriba y el riel a la
 /// derecha, como el pin del lector de Windows.
 struct LectorPDFIPad: View {
     @StateObject private var c: ControladorLectorIPad
 
-    init(url: URL, titulo: String, nucleo: Nucleo) {
+    private let chat: String?
+
+    /// `chat`: el del documento, si es de uno (alli va el PDF reorganizado).
+    init(url: URL, titulo: String, nucleo: Nucleo, chat: String? = nil) {
+        self.chat = chat
         _c = StateObject(wrappedValue: ControladorLectorIPad(url: url, nucleo: nucleo, titulo: titulo))
     }
 
     var body: some View {
-        CuerpoLectorIPad(c: c, modelo: c.modelo, voz: c.voz, marcos: c.marcos, avance: c.avance, marcar: c.marcar)
+        CuerpoLectorIPad(c: c, modelo: c.modelo, voz: c.voz, marcos: c.marcos, avance: c.avance, marcar: c.marcar, chat: chat)
     }
 }
 
@@ -1810,6 +1852,7 @@ private struct CuerpoLectorIPad: View {
     @ObservedObject var avance: AvanceLectorIPad
     /// La barrita de marcar el texto leyendo.
     @ObservedObject var marcar: ModeloMarcar
+    let chat: String?
     @ObservedObject private var noche = ModoNoche.compartido
     /// Presentando el PowerPoint a pantalla completa.
     @State private var presentando = false
@@ -1948,13 +1991,6 @@ private struct CuerpoLectorIPad: View {
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .cristal(Capsule())
                 }
-                if modelo.miniaturas, !modelo.completa {
-                    MiniaturasPDFIPad(controlador: c)
-                        .modifier(NocheDeLasHojas(activa: noche.activo))
-                        .frame(height: 76)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                        .padding(.horizontal, 12)
-                }
                 // En el iPhone la barrita de marcar va abajo (no cabe encima).
                 if compacto { BarritaMarcarAbajo(modelo: marcar) }
                 if compacto, !marcar.visible { abajoCompacto }
@@ -1970,7 +2006,7 @@ private struct CuerpoLectorIPad: View {
                 }
             }
             .padding(.leading, 14)
-            .padding(.bottom, (modelo.miniaturas && !modelo.completa ? 88 : 2) + BarrasDeTinta.abajo(compacto: compacto, anotando: modelo.anotando))
+            .padding(.bottom, 2 + BarrasDeTinta.abajo(compacto: compacto, anotando: modelo.anotando))
             .seVaAlMoverse(!aLaVista)
         }
         .pantallaCompleta(modelo.completa || !aLaVista)
@@ -1983,7 +2019,18 @@ private struct CuerpoLectorIPad: View {
         .sheet(isPresented: $modelo.viendoIndice) {
             HojaIndiceIPad(entradas: c.indice, actual: modelo.pagina, ir: { c.ir(a: $0) })
         }
-        .onAppear { c.abrir() }
+        .sheet(isPresented: $modelo.miniaturas) {
+            if let doc = c.vistaPDF.document {
+                HojasDelDocumento(documento: c.url, doc: doc, actual: modelo.pagina, tinta: { c.tintaDeLaHoja($0) },
+                                  ir: { c.irAPagina("\($0 + 1)") }, guardar: { await c.guardarReorganizado($0, chat: chat) })
+            }
+        }
+        .onAppear {
+            c.abrir()
+            if UserDefaults.standard.string(forKey: "PixPinModo") == "hojas" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { modelo.miniaturas = true }
+            }
+        }
         .onDisappear { c.cerrar() }
         .onChange(of: noche.tono) { _, _ in c.aplicarNoche() }
         .alert("Ir a la página", isPresented: $modelo.pidiendoPagina) {
@@ -2007,7 +2054,7 @@ private struct CuerpoLectorIPad: View {
     /// **Abajo en el iPhone** (como Android), leyendo: los mandos de los
     /// lados (espacio a la izquierda y a la derecha).
     @ViewBuilder private var abajoCompacto: some View {
-        if !modelo.completa, !modelo.anotando, !avance.activo, !modelo.poniendoMarca, !marcos.activo, !voz.vivo, !modelo.miniaturas {
+        if !modelo.completa, !modelo.anotando, !avance.activo, !modelo.poniendoMarca, !marcos.activo, !voz.vivo {
             MandosDeLados(pasosIzq: Int(modelo.espacios & 1), pasosDer: Int((modelo.espacios >> 1) & 1), tope: 1,
                           cambiar: { izquierda, mas in
                               let lado: UInt8 = izquierda ? 1 : 2
@@ -2082,10 +2129,6 @@ private struct CuerpoLectorIPad: View {
         Button { c.buscar() } label: { IconoDeBarra("magnifyingglass") }
             .keyboardShortcut("f", modifiers: .command)
             .help("Buscar")
-        Button { modelo.miniaturas.toggle() } label: {
-            IconoDeBarra(modelo.miniaturas ? "square.grid.2x2.fill" : "square.grid.2x2")
-        }
-        .help("Miniaturas")
         Button {
             modelo.paginaPedida = "\(modelo.pagina + 1)"
             modelo.pidiendoPagina = true
@@ -2108,14 +2151,14 @@ private struct CuerpoLectorIPad: View {
                 modelo.paginaPedida = "\(modelo.pagina + 1)"
                 modelo.pidiendoPagina = true
             } label: { Label("Ir a la página", systemImage: "number") }
-            Button { modelo.miniaturas.toggle() } label: {
-                Label(modelo.miniaturas ? "Quitar las miniaturas" : "Miniaturas",
-                      systemImage: modelo.miniaturas ? "square.grid.2x2.fill" : "square.grid.2x2")
-            }
             Button { modelo.completa = true } label: {
                 Label("Pantalla completa", systemImage: "arrow.up.left.and.arrow.down.right")
             }
             Divider()
+        }
+        // Todas las hojas: ir a una, moverlas, quitarlas o no imprimirlas.
+        if !modelo.maquetando, modelo.paginas > 0 {
+            Button { modelo.miniaturas = true } label: { Label("Miniaturas", systemImage: "square.grid.2x2") }
         }
         if esPresentacion {
             Button { c.escuchar() } label: {

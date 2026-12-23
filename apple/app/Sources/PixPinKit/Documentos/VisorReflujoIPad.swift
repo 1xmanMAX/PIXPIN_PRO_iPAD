@@ -35,6 +35,7 @@
 import Combine
 import CoreText
 import ImageIO
+import PDFKit
 import PixPinCore
 import SwiftUI
 import UIKit
@@ -211,6 +212,8 @@ final class ModeloReflujoIPad: ObservableObject {
     @Published var marcas: [MarcadorReflujo] = []
     @Published var poniendoMarca = false
     @Published var viendoIndice = false
+    /// Las hojas de papel del documento, para «Miniaturas».
+    @Published var enHojas: DocumentoEnHojas?
     @Published var aviso: String?
     @Published var nota: String?
     /// Buscar: la caja puesta, lo escrito, cuantas y la actual.
@@ -1513,6 +1516,32 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
 
     // MARK: Compartir e imprimir
 
+    /// Donde empieza cada hoja del ultimo `pdf()`.
+    private var cortesDelPdf: [CGFloat] = []
+
+    /// **Miniaturas**: el documento en hojas de papel, con lo anotado.
+    func verHojas() {
+        guard !ConClave.noDeja(url), let u = pdf() else { return }
+        guard let doc = PDFDocument(url: u) else { return SalidaDocumentoIPad.olvidar(u) }
+        let y = (desplazar.contentOffset.y + desplazar.contentInset.top) / max(desplazar.zoomScale, 0.01)
+        modelo.enHojas = DocumentoEnHojas(pdf: u, doc: doc, actual: max(cortesDelPdf.lastIndex { $0 <= y + 1 } ?? 0, 0))
+    }
+
+    func ir(aHoja i: Int) {
+        if cortesDelPdf.indices.contains(i) { irA(y: cortesDelPdf[i]) }
+    }
+
+    /// Las hojas en otro orden, en un PDF nuevo (lo anotado ya va pintado).
+    func guardarReorganizado(_ h: DocumentoEnHojas, _ orden: [Int], chat: String?) async -> Bool {
+        guard let salida = GuardarHojas.temporal((modelo.nombre as NSString).deletingPathExtension),
+              await GuardarHojas.escribir(h.doc, pdf: h.pdf, orden: orden, en: salida),
+              let (u, m) = await GuardarHojas.colocar(salida, junto: url, chat: chat) else { return false }
+        let fuera = HojasSinImprimir.leer(url, de: h.doc.pageCount)
+        HojasSinImprimir.guardar(u, Set(orden.indices.filter { fuera.contains(orden[$0]) }), de: orden.count)
+        GuardarHojas.abrir(u, chat: chat, mensaje: m)
+        return true
+    }
+
     /// **El documento en hojas de papel**, con lo anotado: cada hoja corta
     /// entre dos bloques (sin partir renglones), en claro.
     func pdf() -> URL? {
@@ -1536,6 +1565,7 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
             cortes.append(corte)
             desde = corte
         }
+        cortesDelPdf = cortes
         let guardados = (colores, lineas, adaptada)
         colores = ColoresReflujo.de(TonoHojas())
         lineas = [:]
@@ -1582,8 +1612,18 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
             imprimirMarcos()
             return
         }
-        guard let hecho = pdf(), let d = try? Data(contentsOf: hecho) else { return }
+        guard let hecho = pdf(), var d = try? Data(contentsOf: hecho) else { return }
         SalidaDocumentoIPad.olvidar(hecho)
+        // Las hojas marcadas «no imprimir», fuera.
+        if let doc = PDFDocument(data: d) {
+            let fuera = HojasSinImprimir.leer(url, de: doc.pageCount)
+            if !fuera.isEmpty {
+                guard let otro = HojasSinImprimir.sinEllas(doc, fuera)?.dataRepresentation() else {
+                    return avisar("Todas las hojas están marcadas para no imprimir")
+                }
+                d = otro
+            }
+        }
         SalidaDocumentoIPad.imprimir(d, titulo: (modelo.nombre as NSString).deletingPathExtension, desde: desplazar)
     }
 
@@ -1992,8 +2032,11 @@ struct VisorReflujoIPad: View {
     var alPaginar: (() -> Void)?
     /// Pasar a escribir (un Markdown o un texto).
     var alEscribir: (() -> Void)?
+    private let chat: String?
 
-    init(url: URL, titulo: String, nucleo: Nucleo, alPaginar: (() -> Void)? = nil, alEscribir: (() -> Void)? = nil) {
+    init(url: URL, titulo: String, nucleo: Nucleo, alPaginar: (() -> Void)? = nil, alEscribir: (() -> Void)? = nil,
+         chat: String? = nil) {
+        self.chat = chat
         _c = StateObject(wrappedValue: ControladorReflujoIPad(url: url, nucleo: nucleo, titulo: titulo))
         self.alPaginar = alPaginar
         self.alEscribir = alEscribir
@@ -2001,7 +2044,7 @@ struct VisorReflujoIPad: View {
 
     var body: some View {
         CuerpoReflujoIPad(c: c, modelo: c.modelo, avance: c.avance, voz: LeerEnVoz.compartida, marcos: c.marcos,
-                          marcar: c.marcar, alPaginar: alPaginar, alEscribir: alEscribir)
+                          marcar: c.marcar, alPaginar: alPaginar, alEscribir: alEscribir, chat: chat)
     }
 }
 
@@ -2015,6 +2058,7 @@ private struct CuerpoReflujoIPad: View {
     @ObservedObject var marcar: ModeloMarcar
     var alPaginar: (() -> Void)?
     var alEscribir: (() -> Void)?
+    let chat: String?
     @ObservedObject private var noche = ModoNoche.compartido
     @FocusState private var enBuscar: Bool
     @Environment(\.horizontalSizeClass) private var clase
@@ -2137,6 +2181,11 @@ private struct CuerpoReflujoIPad: View {
             Button("Guardar") { c.confirmarNombre(modelo.nombreNuevo) }
             Button("Cancelar", role: .cancel) {}
         }
+        .sheet(item: $modelo.enHojas) { h in
+            HojasDelDocumento(documento: c.url, doc: h.doc, actual: h.actual, ir: { c.ir(aHoja: $0) },
+                              guardar: { await c.guardarReorganizado(h, $0, chat: chat) })
+                .onDisappear { SalidaDocumentoIPad.olvidar(h.pdf) }
+        }
         .sheet(isPresented: $modelo.viendoIndice) {
             HojaIndiceIPad(entradas: c.entradasDelIndice, actual: c.bloqueDeArriba, rotulo: nil,
                            ir: { c.ir(aBloque: UInt32($0.destino)) })
@@ -2245,6 +2294,7 @@ private struct CuerpoReflujoIPad: View {
                 }
                 Divider()
             }
+            Button { c.verHojas() } label: { Label("Miniaturas", systemImage: "square.grid.2x2") }
             Button { c.imprimir() } label: {
                 Label(marcos.lista.isEmpty ? "Imprimir…" : "Imprimir los marcos…", systemImage: "printer")
             }

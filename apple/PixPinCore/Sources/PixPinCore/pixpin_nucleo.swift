@@ -14880,6 +14880,14 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func rutaDeTintaDePagina(documento: String)  -> String
     
     /**
+     * **Lleva lo anotado de `documento` a `destino`**, cuya hoja `n` es la
+     * `orden[n]` de antes. `altos`: los de las hojas de antes, en unidades
+     * de la tinta. Lo de las hojas quitadas se queda en el de partida.
+     * Devuelve cuantas hojas llevaban tinta.
+     */
+    func llevarLoAnotado(documento: String, destino: String, orden: [UInt32], altos: [Float]) throws  -> UInt32
+    
+    /**
      * **Apunta** que el archivo `ruta` del mensaje `mensaje` del chat `chat`
      * se abrio en `app`, para traer lo que se guarde.
      */
@@ -19595,6 +19603,25 @@ open func rutaDeTintaDePagina(documento: String) -> String  {
     uniffi_pixpin_nucleo_fn_method_nucleo_ruta_de_tinta_de_pagina(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(documento),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Lleva lo anotado de `documento` a `destino`**, cuya hoja `n` es la
+     * `orden[n]` de antes. `altos`: los de las hojas de antes, en unidades
+     * de la tinta. Lo de las hojas quitadas se queda en el de partida.
+     * Devuelve cuantas hojas llevaban tinta.
+     */
+open func llevarLoAnotado(documento: String, destino: String, orden: [UInt32], altos: [Float])throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_llevar_lo_anotado(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(documento),
+        FfiConverterString.lower(destino),
+        FfiConverterSequenceUInt32.lower(orden),
+        FfiConverterSequenceFloat.lower(altos),uniffiCallStatus
     )
 })
 }
@@ -94755,6 +94782,21 @@ public func tamanoDeLetraVecino(actual: UInt32, mas: Bool) -> UInt32  {
 })
 }
 /**
+ * **Escribe en `destino` las hojas `orden`** (desde 0, sin repetir) del PDF
+ * `origen`, como paginas de verdad. `false` si no se puede (cifrado, roto):
+ * entonces lo intenta quien llama con PDFKit.
+ */
+public func reorganizarPdf(origen: String, destino: String, orden: [UInt32]) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_reorganizar_pdf(
+        FfiConverterString.lower(origen),
+        FfiConverterString.lower(destino),
+        FfiConverterSequenceUInt32.lower(orden),uniffiCallStatus
+    )
+})
+}
+/**
  * **Los colores del tema**, en el orden de las muestras de Windows.
  */
 public func coloresDelTema() -> [ColorDelTema]  {
@@ -99210,6 +99252,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_tamano_de_letra_vecino() != 64768) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_func_reorganizar_pdf() != 31604) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_func_colores_del_tema() != 47387) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -100729,6 +100774,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_ruta_de_tinta_de_pagina() != 1001) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_llevar_lo_anotado() != 6355) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_editar_fuera_apuntar() != 31409) {
