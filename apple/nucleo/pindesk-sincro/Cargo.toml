@@ -54,6 +54,12 @@ pindesk-bases = { path = "../pindesk-bases" }
 # `deflate`, como alli.
 zip = { version = "2.2", default-features = false, features = ["deflate"] }
 
+# El SHA-256 con las instrucciones de ARM: `sha2` 0.10 solo las usa con `asm`
+# (que trae `sha2-asm`, MIT). Solo en ARM: en x86 se detectan solas. Vale para
+# todo el nucleo, que comparte el mismo `sha2`. Ver `apple/.cargo/config.toml`.
+[target.'cfg(target_arch = "aarch64")'.dependencies]
+sha2 = { version = "0.10.9", features = ["asm"] }
+
 [features]
 # Un `Disco` con la carpeta `files` de Android, puerto directo de `Disco.kt`:
 # es el «movil» de las pruebas de sincronizar de verdad. No va en la app.
