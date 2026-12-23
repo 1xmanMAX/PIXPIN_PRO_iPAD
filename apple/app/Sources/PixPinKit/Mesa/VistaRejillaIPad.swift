@@ -238,7 +238,10 @@ extension ModeloMesa {
     func pegarEnlace(id: String, fila: String, prop: String, hecho: (() -> Void)? = nil) {
         if ArchivosCopiados.hay {
             let (urls, tirar) = ArchivosCopiados.ficheros()
-            guard !urls.isEmpty else { return CuadrosIPad.avisar(Lengua.t("mesa-no-se-pudo-anadir")) }
+            guard !urls.isEmpty else {
+                CuadrosIPad.avisar(Lengua.t("mesa-no-se-pudo-anadir"))
+                return
+            }
             return adjuntar(urls, a: CeldaDeArchivos(base: id, fila: fila, prop: prop), tirar: tirar) { [weak self] in
                 if let hecho { hecho() } else { self?.releer() }
             }
