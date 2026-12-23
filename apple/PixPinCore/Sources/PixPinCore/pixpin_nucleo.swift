@@ -9400,6 +9400,12 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func anadirABase(base: String, uids: [String], locale: String)  -> String?
     
     /**
+     * **«Elegir del Inbox»** desde una celda de archivos (Windows eb5e36ec,
+     * `adjuntar.rs`): lo elegido entra en esa propiedad de esa fila.
+     */
+    func anadirACelda(base: String, fila: String, prop: String, uids: [String], locale: String)  -> String?
+    
+    /**
      * **«A una fila existente»** (Windows eb5e36ec, `a_una_base.rs`): lo
      * elegido se enlaza en la primera propiedad de archivos de `fila` (si no
      * hay, se crea). «Ya estaban» si no habia nada nuevo.
@@ -10122,6 +10128,24 @@ open func anadirABase(base: String, uids: [String], locale: String) -> String?  
     uniffi_pixpin_nucleo_fn_method_mesamac_anadir_a_base(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(base),
+        FfiConverterSequenceString.lower(uids),
+        FfiConverterString.lower(locale),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **«Elegir del Inbox»** desde una celda de archivos (Windows eb5e36ec,
+     * `adjuntar.rs`): lo elegido entra en esa propiedad de esa fila.
+     */
+open func anadirACelda(base: String, fila: String, prop: String, uids: [String], locale: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_anadir_a_celda(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(base),
+        FfiConverterString.lower(fila),
+        FfiConverterString.lower(prop),
         FfiConverterSequenceString.lower(uids),
         FfiConverterString.lower(locale),uniffiCallStatus
     )
@@ -100030,6 +100054,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_anadir_a_base() != 63419) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_anadir_a_celda() != 58379) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_anadir_a_fila() != 14309) {

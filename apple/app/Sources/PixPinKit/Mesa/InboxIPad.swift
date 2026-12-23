@@ -445,6 +445,112 @@ private struct HojaAUnaBase: View {
     }
 }
 
+// MARK: - Del Inbox a una celda
+
+/// La celda de archivos a la que se adjunta.
+struct CeldaDeArchivos: Identifiable {
+    let base: String
+    let fila: String
+    let prop: String
+    var id: String { fila + "#" + prop }
+}
+
+/// Lo que se puede poner en una celda de archivos.
+struct AdjuntarEnLaCelda: View {
+    let elegir: () -> Void
+    let pegar: () -> Void
+
+    var body: some View {
+        Button(action: elegir) { Label(Lengua.t("mesa-b-elegir-inbox") + "…", systemImage: "tray.full") }
+        Button(action: pegar) { Label(Lengua.t("mesa-b-pegar-enlace"), systemImage: "link.badge.plus") }
+    }
+}
+
+/// **«Elegir del Inbox»** desde una celda de archivos (Windows eb5e36ec, Mac
+/// c578d9cb): el Inbox con su buscador, y lo marcado entra en esa celda.
+struct HojaElegirDelInbox: View {
+    @ObservedObject var m: ModeloMesa
+    let celda: CeldaDeArchivos
+    let hecho: () -> Void
+    @State private var busqueda = ""
+    @State private var elementos: [ElementoInboxMac]?
+    /// En el orden en que se marcaron.
+    @State private var elegidos: [String] = []
+    @Environment(\.dismiss) private var cerrar
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let elementos {
+                    if elementos.isEmpty {
+                        Text(Lengua.t(busqueda.isEmpty ? "mesa-inbox-vacio" : "mesa-inbox-nada"))
+                            .foregroundStyle(Paleta.v2.gris).multilineTextAlignment(.center).padding(32)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        List(elementos, id: \.uid) { e in fila(e) }.listStyle(.plain)
+                    }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .navigationTitle(Lengua.t("mesa-b-elegir-inbox"))
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $busqueda, placement: .navigationBarDrawer(displayMode: .always), prompt: Lengua.t("mesa-inbox-buscar"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(Lengua.t("col-win-cancelar")) { cerrar() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(Lengua.t("mesa-anadir-n", ["d1": elegidos.count]), action: anadir).disabled(elegidos.isEmpty)
+                }
+            }
+        }
+        .task(id: busqueda) { await consultar() }
+    }
+
+    private func fila(_ e: ElementoInboxMac) -> some View {
+        let puesta = elegidos.contains(e.uid)
+        return Button {
+            if let i = elegidos.firstIndex(of: e.uid) { elegidos.remove(at: i) } else { elegidos.append(e.uid) }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: puesta ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 20)).foregroundStyle(puesta ? Paleta.v2.acento : Paleta.v2.gris)
+                MiniaturaDelInbox(e: e, mesa: m.mesa, lado: 40)
+                    .frame(width: 40, height: 40)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: e.nombre).foregroundStyle(Paleta.v2.texto).lineLimit(1).truncationMode(.middle)
+                    Text(verbatim: e.origen).font(.footnote).foregroundStyle(Paleta.v2.gris).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(puesta ? .isSelected : [])
+    }
+
+    private func consultar() async {
+        let mesa = m.mesa, b = busqueda
+        let desfase = Int32(TimeZone.current.secondsFromGMT() / 60)
+        let locale = Lengua.catalogo.etiqueta()
+        let leido = await Task.detached(priority: .userInitiated) {
+            mesa.inbox(vista: "todo", chat: nil, busqueda: b, recientesPrimero: true, desfaseMin: desfase, locale: locale)
+        }.value
+        guard !Task.isCancelled else { return }
+        // Lo marcado se queda aunque se busque otra cosa.
+        elementos = leido.dias.flatMap(\.elementos)
+    }
+
+    private func anadir() {
+        let aviso = m.mesa.anadirACelda(base: celda.base, fila: celda.fila, prop: celda.prop, uids: elegidos,
+                                        locale: Lengua.catalogo.etiqueta())
+        UINotificationFeedbackGenerator().notificationOccurred(aviso == nil ? .error : .success)
+        hecho()
+        cerrar()
+        CuadrosIPad.avisar(aviso ?? Lengua.t("mesa-no-se-pudo-anadir"))
+    }
+}
+
 /// Elegida la base: filas nuevas o una de las suyas.
 private struct FilasDeLaBase: View {
     let titulo: String

@@ -3300,14 +3300,20 @@ impl MesaMac {
     /// sus datos; el archivo sigue en su chat). Devuelve el aviso
     /// («3 añadidos a Obra») o nada si no se pudo.
     pub fn anadir_a_base(&self, base: String, uids: Vec<String>, locale: String) -> Option<String> {
-        self.anadir_a(base, None, uids, locale)
+        self.anadir_a(base, None, None, uids, locale)
     }
 
     /// **«A una fila existente»** (Windows eb5e36ec, `a_una_base.rs`): lo
     /// elegido se enlaza en la primera propiedad de archivos de `fila` (si no
     /// hay, se crea). «Ya estaban» si no habia nada nuevo.
     pub fn anadir_a_fila(&self, base: String, fila: String, uids: Vec<String>, locale: String) -> Option<String> {
-        self.anadir_a(base, Some(fila), uids, locale)
+        self.anadir_a(base, Some(fila), None, uids, locale)
+    }
+
+    /// **«Elegir del Inbox»** desde una celda de archivos (Windows eb5e36ec,
+    /// `adjuntar.rs`): lo elegido entra en esa propiedad de esa fila.
+    pub fn anadir_a_celda(&self, base: String, fila: String, prop: String, uids: Vec<String>, locale: String) -> Option<String> {
+        self.anadir_a(base, Some(fila), Some(prop), uids, locale)
     }
 
     /// Las filas de `base` para «A una fila existente» (id y titulo).
@@ -3324,7 +3330,8 @@ impl MesaMac {
 }
 
 impl MesaMac {
-    fn anadir_a(&self, base: String, fila: Option<String>, uids: Vec<String>, locale: String) -> Option<String> {
+    fn anadir_a(&self, base: String, fila: Option<String>, prop: Option<String>, uids: Vec<String>, locale: String) -> Option<String> {
+        let prop = prop.map(IdProp::new);
         use pindesk_bases::interfaz::enlaces::{self, AEnlazar, PropiedadNueva};
         let cat = catalogo(&locale);
         let mut d = self.dentro.lock().unwrap_or_else(|e| e.into_inner());
@@ -3363,7 +3370,7 @@ impl MesaMac {
                 let filas = d.repo.borrow().filas(&id);
                 let f = filas.fila(&IdFila::new(f.clone()))?;
                 let titulo = enlaces::titulo_de_fila(&b, f);
-                (enlaces::enlazar(&b, f, &l, None, &nueva), if titulo.trim().is_empty() { base_nombre.clone() } else { titulo })
+                (enlaces::enlazar(&b, f, &l, prop.as_ref(), &nueva), if titulo.trim().is_empty() { base_nombre.clone() } else { titulo })
             }
             None => (enlaces::filas_nuevas(&b, &l, &nueva), base_nombre.clone()),
         };
@@ -4611,7 +4618,7 @@ mod pruebas {
         let otra = m.anadir_a_fila(base.clone(), filas[0].id.clone(), todos.clone(), "es".into()).unwrap();
         assert_ne!(otra, aviso, "ya estaban");
         assert_eq!(m.tabla(base.clone(), String::new()).unwrap().filas.len(), 2, "sin filas nuevas");
-        assert!(m.anadir_a_fila(base.clone(), "no-esta".into(), todos, "es".into()).is_none());
+        assert!(m.anadir_a_fila(base.clone(), "no-esta".into(), todos.clone(), "es".into()).is_none());
         // «Pegar un enlace» en esa propiedad de archivos.
         let doc = m.documento(base.clone(), filas[0].id.clone()).unwrap();
         let p = doc.propiedades.iter().find(|p| p.tipo == "archivos").unwrap().prop.clone();
@@ -4622,6 +4629,10 @@ mod pruebas {
         assert_ne!(pegar("dos palabras").unwrap(), hecho, "sin enlace");
         let t = m.tabla(base.clone(), String::new()).unwrap();
         let k = t.columnas_ids.iter().position(|c| *c == p).unwrap();
+        // «Elegir del Inbox» en la celda de la otra fila.
+        assert!(m.anadir_a_celda(base.clone(), filas[1].id.clone(), p.clone(), todos.clone(), "es".into()).unwrap().contains(&filas[1].titulo));
+        let t = m.tabla(base.clone(), String::new()).unwrap();
+        assert!(!t.filas.iter().find(|f| f.id == filas[1].id).unwrap().archivos[k].is_empty());
         assert!(t.filas.iter().find(|f| f.id == filas[0].id).unwrap().archivos[k].contains(&"plano.pdf".to_string()));
         assert!(MesaMac::nueva().inbox("todo".into(), None, String::new(), true, 0, "es".into()).dias.is_empty());
         let _ = std::fs::remove_dir_all(&dir);

@@ -56,7 +56,9 @@ struct EditorDePropiedad<Texto: View>: View {
     let ponerCasilla: (Bool) -> Void
     let ponerOpciones: ([String]) -> Void
     let elegirFecha: (FechaElegida) -> Void
-    /// «Pegar un enlace» en una de archivos (Windows eb5e36ec, Mac 10412260).
+    /// «Elegir del Inbox» y «Pegar un enlace» en una de archivos (Windows
+    /// eb5e36ec, Mac c578d9cb y 10412260).
+    let elegirDelInbox: () -> Void
     let pegarEnlace: () -> Void
     /// La linea de texto, que comparte el teclado y lo pendiente con la hoja.
     @ViewBuilder let texto: () -> Texto
@@ -70,7 +72,7 @@ struct EditorDePropiedad<Texto: View>: View {
     var body: some View {
         if p.tipo == "archivos", !soloLectura {
             Menu {
-                Button(action: pegarEnlace) { Label(Lengua.t("mesa-b-pegar-enlace"), systemImage: "link.badge.plus") }
+                AdjuntarEnLaCelda(elegir: elegirDelInbox, pegar: pegarEnlace)
             } label: { valor.frame(minHeight: 28) }
         } else if p.soloVer || soloLectura {
             valor.textSelection(.enabled)
