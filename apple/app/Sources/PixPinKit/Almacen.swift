@@ -229,6 +229,7 @@ public final class Almacen: ObservableObject {
             }.value
             // Si mientras tanto se cargo otra cosa (un salto), no se pega.
             guard desde[chat] == inicio else { return }
+            NotificationCenter.default.post(name: .pindeskEntranAntes, object: chat)
             mensajes[chat] = pagina.mensajes + (mensajes[chat] ?? [])
             desde[chat] = pagina.desde
             totales[chat] = pagina.total

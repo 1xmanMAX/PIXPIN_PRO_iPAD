@@ -104,6 +104,8 @@ public struct VistaChat: View {
 
     /// Lo que sale de la lista entera, contado una vez por lista.
     @State private var hechas = FilasHechas()
+    /// Sujeta lo que se lee cuando entra lo de antes.
+    @State private var ancla = AnclaDelChat()
     /// Lo que cambia lo trae otro aparato: a quien lee arriba no se le baja.
     @State private var trayendo = false
 
@@ -412,8 +414,12 @@ public struct VistaChat: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
+                .background { SujetarElChat(ancla: ancla) }
             }
             .defaultScrollAnchor(.bottom)
+            .onReceive(NotificationCenter.default.publisher(for: .pindeskEntranAntes)) { aviso in
+                if aviso.object as? String == chat { ancla.guardar() }
+            }
             .scrollDismissesKeyboard(.interactively)
             // Cuanto queda por debajo de lo que se ve (`al_final::se_ve`).
             .onScrollGeometryChange(for: Bool.self) { geo in

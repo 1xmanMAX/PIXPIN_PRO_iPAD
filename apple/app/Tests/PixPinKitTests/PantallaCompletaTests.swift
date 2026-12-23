@@ -223,11 +223,13 @@ final class PantallaCompletaTests: XCTestCase {
     @MainActor func testLoDeAntesNoMueveLoQueSeLee() throws {
         struct Chat: View {
             let n: [Int]
+            let ancla: AnclaDelChat
             var body: some View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(n, id: \.self) { i in Color(white: i % 2 == 0 ? 0 : 1).frame(height: 50).id(i) }
                     }
+                    .background { SujetarElChat(ancla: ancla) }
                 }
                 .defaultScrollAnchor(.bottom)
             }
@@ -235,7 +237,8 @@ final class PantallaCompletaTests: XCTestCase {
         func deslizable(_ v: UIView) -> UIScrollView? {
             (v as? UIScrollView) ?? v.subviews.lazy.compactMap { deslizable($0) }.first
         }
-        let pagina = UIHostingController(rootView: Chat(n: Array(1000 ..< 1060)))
+        let ancla = AnclaDelChat()
+        let pagina = UIHostingController(rootView: Chat(n: Array(1000 ..< 1060), ancla: ancla))
         let w = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 600))
         w.rootViewController = pagina
         w.isHidden = false
@@ -246,7 +249,8 @@ final class PantallaCompletaTests: XCTestCase {
         s.setContentOffset(CGPoint(x: 0, y: s.contentOffset.y - 800), animated: false)
         esperar()
         let antes = s.contentSize.height - s.contentOffset.y
-        pagina.rootView = Chat(n: Array(0 ..< 1060))
+        ancla.guardar()
+        pagina.rootView = Chat(n: Array(0 ..< 1060), ancla: ancla)
         for _ in 0 ..< 6 where s.contentSize.height < 20_000 {
             pagina.view.setNeedsLayout()
             esperar()
