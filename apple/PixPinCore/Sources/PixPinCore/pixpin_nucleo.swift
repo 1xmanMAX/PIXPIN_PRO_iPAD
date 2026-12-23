@@ -9880,6 +9880,14 @@ public protocol MesaMacProtocol: AnyObject, Sendable {
     func portada(locale: String, recientes: UInt32)  -> PortadaMac
     
     /**
+     * **Pulsar un botón** (Windows 045e1991, `mesa/boton.rs`) de la fila,
+     * en la tabla o en su página: un solo paso de deshacer aunque escriba en
+     * otra base; si se configuró, primero se pregunta (`confirmado`). Un
+     * doble clic cuenta una vez.
+     */
+    func pulsarBoton(id: String, fila: String, prop: String, confirmado: Bool, locale: String)  -> PulsadoMac
+    
+    /**
      * **«Recuperar este valor»**: el antes como una edicion nueva (que
      * tambien se apunta y se puede deshacer).
      */
@@ -11484,6 +11492,26 @@ open func portada(locale: String, recientes: UInt32) -> PortadaMac  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(locale),
         FfiConverterUInt32.lower(recientes),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Pulsar un botón** (Windows 045e1991, `mesa/boton.rs`) de la fila,
+     * en la tabla o en su página: un solo paso de deshacer aunque escriba en
+     * otra base; si se configuró, primero se pregunta (`confirmado`). Un
+     * doble clic cuenta una vez.
+     */
+open func pulsarBoton(id: String, fila: String, prop: String, confirmado: Bool, locale: String) -> PulsadoMac  {
+    return try!  FfiConverterTypePulsadoMac_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_mesamac_pulsar_boton(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(fila),
+        FfiConverterString.lower(prop),
+        FfiConverterBool.lower(confirmado),
+        FfiConverterString.lower(locale),uniffiCallStatus
     )
 })
 }
@@ -46356,10 +46384,6 @@ public func FfiConverterTypeFilaListaMac_lower(_ value: FilaListaMac) -> RustBuf
 }
 
 
-/**
- * Una fila de la coleccion: su titulo y sus valores, en el orden de las
- * columnas ([`TablaMac::columnas`]).
- */
 public struct FilaMac: Equatable, Hashable {
     public var id: String
     public var titulo: String
@@ -61680,6 +61704,75 @@ public func FfiConverterTypeProyectoBorrado_lift(_ buf: RustBuffer) throws -> Pr
 #endif
 public func FfiConverterTypeProyectoBorrado_lower(_ value: ProyectoBorrado) -> RustBuffer {
     return FfiConverterTypeProyectoBorrado.lower(value)
+}
+
+
+/**
+ * Una fila de la coleccion: su titulo y sus valores, en el orden de las
+ * columnas ([`TablaMac::columnas`]).
+ * Lo que paso al pulsar un boton: `que` es «nada», «no» (con `texto`, por
+ * que), «preguntar» (`boton` es el titulo y `texto` la pregunta), «fallo» o
+ * «hecho» (con los `enlaces` que abrir).
+ */
+public struct PulsadoMac: Equatable, Hashable {
+    public var que: String
+    public var texto: String?
+    public var boton: String?
+    public var enlaces: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(que: String, texto: String?, boton: String?, enlaces: [String]) {
+        self.que = que
+        self.texto = texto
+        self.boton = boton
+        self.enlaces = enlaces
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PulsadoMac: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePulsadoMac: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PulsadoMac {
+        return
+            try PulsadoMac(
+                que: FfiConverterString.read(from: &buf), 
+                texto: FfiConverterOptionString.read(from: &buf), 
+                boton: FfiConverterOptionString.read(from: &buf), 
+                enlaces: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PulsadoMac, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.que, into: &buf)
+        FfiConverterOptionString.write(value.texto, into: &buf)
+        FfiConverterOptionString.write(value.boton, into: &buf)
+        FfiConverterSequenceString.write(value.enlaces, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePulsadoMac_lift(_ buf: RustBuffer) throws -> PulsadoMac {
+    return try FfiConverterTypePulsadoMac.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePulsadoMac_lower(_ value: PulsadoMac) -> RustBuffer {
+    return FfiConverterTypePulsadoMac.lower(value)
 }
 
 
@@ -101082,6 +101175,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_portada() != 59423) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_mesamac_pulsar_boton() != 64076) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_mesamac_recuperar_del_historial() != 55549) {
