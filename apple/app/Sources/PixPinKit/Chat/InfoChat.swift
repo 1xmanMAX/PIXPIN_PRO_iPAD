@@ -1262,13 +1262,9 @@ private struct PreviaDeLaFicha: View {
             .overlay(alignment: .trailing) { flecha("chevron.right", 1) }
             .padding(MedidasFicha.margenPrevia)
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 30).onEnded { g in
-                    let dx = g.translation.width
-                    guard abs(dx) > abs(g.translation.height) else { return }
-                    ficha.mover(dx < 0 ? 1 : -1)
-                }
-            )
+            .gesture(PanDeLado(sentidos: .losDos) { _ in } alSoltar: { dx in
+                if abs(dx) > 30 { ficha.mover(dx < 0 ? 1 : -1) }
+            })
     }
 
     @ViewBuilder

@@ -1280,13 +1280,13 @@ struct FranjaDeEnviados: View {
 /// **Deslizar para responder** (Windows 9b09dccf, Mac 6366624, como
 /// Telegram): hacia la izquierda sobre un mensaje lo corre y asoma la
 /// flecha; soltando pasado el umbral (50 puntos, el de
-/// `pindesk_ui::deslizar`) se le contesta; antes, vuelve a su sitio. Si gana
-/// lo vertical, se desplaza como siempre.
+/// `pindesk_ui::deslizar`) se le contesta; antes, vuelve a su sitio.
+/// Con `PanDeLado` y no con un `DragGesture`: en cada fila, ese le quitaba
+/// el dedo a la lista y el chat no se desplazaba.
 struct DeslizarParaResponder: ViewModifier {
     let responder: () -> Void
     static let umbral: CGFloat = 50
     @State private var corrido: CGFloat = 0
-    @State private var deLado: Bool?
 
     func body(content: Content) -> some View {
         content
@@ -1303,23 +1303,14 @@ struct DeslizarParaResponder: ViewModifier {
                         .allowsHitTesting(false)
                 }
             }
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 14)
-                    .onChanged { v in
-                        if deLado == nil {
-                            deLado = abs(v.translation.width) > abs(v.translation.height) * 1.5
-                        }
-                        guard deLado == true else { return }
-                        corrido = min(max(-v.translation.width, 0), Self.umbral * 1.4)
-                    }
-                    .onEnded { _ in
-                        if deLado == true, corrido >= Self.umbral {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            responder()
-                        }
-                        withAnimation(.spring(duration: 0.25)) { corrido = 0 }
-                        deLado = nil
-                    }
-            )
+            .gesture(PanDeLado(sentidos: .izquierda) { dx in
+                corrido = min(max(-dx, 0), Self.umbral * 1.4)
+            } alSoltar: { dx in
+                if -dx >= Self.umbral {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    responder()
+                }
+                withAnimation(.spring(duration: 0.25)) { corrido = 0 }
+            })
     }
 }

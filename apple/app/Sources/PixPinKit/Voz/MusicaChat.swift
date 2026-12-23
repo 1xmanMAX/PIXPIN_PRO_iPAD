@@ -314,7 +314,10 @@ struct VistaKaraoke: View {
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 20)
                 }
-                .simultaneousGesture(DragGesture().onChanged { _ in aMano = Date().addingTimeInterval(6) })
+                // Sin un `DragGesture`, que le quitaria el dedo a la letra.
+                .onScrollPhaseChange { _, fase in
+                    if fase == .interacting || fase == .decelerating { aMano = Date().addingTimeInterval(6) }
+                }
                 .onChange(of: actual) { _, nueva in
                     guard conTiempos, Date() >= aMano else { return }
                     withAnimation(.easeInOut(duration: 0.35)) {

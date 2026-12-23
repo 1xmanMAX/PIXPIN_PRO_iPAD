@@ -34,6 +34,30 @@ final class PantallaCompletaTests: XCTestCase {
         XCTAssertFalse(q.moviendo)
     }
 
+    // MARK: Deslizar para responder sin quitarle el dedo a la lista
+
+    @MainActor func testSoloDeLadoSeDejaDeDesplazar() {
+        // De arriba abajo, y en diagonal, es de la lista.
+        XCTAssertFalse(PanDeLado.vaDeLado(CGPoint(x: 0, y: 400), .izquierda))
+        XCTAssertFalse(PanDeLado.vaDeLado(CGPoint(x: -300, y: -300), .izquierda))
+        XCTAssertFalse(PanDeLado.vaDeLado(CGPoint(x: -120, y: 100), .losDos))
+        XCTAssertFalse(PanDeLado.vaDeLado(.zero, .losDos))
+        // A la izquierda, responder; a la derecha, solo donde valen los dos.
+        XCTAssertTrue(PanDeLado.vaDeLado(CGPoint(x: -300, y: 40), .izquierda))
+        XCTAssertFalse(PanDeLado.vaDeLado(CGPoint(x: 300, y: 40), .izquierda))
+        XCTAssertTrue(PanDeLado.vaDeLado(CGPoint(x: 300, y: 40), .losDos))
+    }
+
+    @MainActor func testElGestoDeResponderEsperaALoQueSeDesplazaDeLado() {
+        let d = PanDeLado.Delegado(.izquierda)
+        let tabla = UIScrollView(frame: CGRect(x: 0, y: 0, width: 200, height: 100))
+        tabla.contentSize = CGSize(width: 600, height: 100)
+        XCTAssertTrue(d.gestureRecognizer(UIPanGestureRecognizer(), shouldRequireFailureOf: tabla.panGestureRecognizer))
+        let chat = UIScrollView(frame: CGRect(x: 0, y: 0, width: 200, height: 100))
+        chat.contentSize = CGSize(width: 200, height: 3000)
+        XCTAssertFalse(d.gestureRecognizer(UIPanGestureRecognizer(), shouldRequireFailureOf: chat.panGestureRecognizer))
+    }
+
     // MARK: La barra de abajo de la lista de chats
 
     func testLaBarraSeEscondeBajandoYVuelveSubiendo() {
