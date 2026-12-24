@@ -32,6 +32,26 @@ private func abrirPlanoDePrueba(_ carpeta: URL) throws -> (Nucleo, Plano, URL) {
 }
 
 final class PlanosDisposicionIPadTests: XCTestCase {
+    /// El paseo como en Minecraft: dos empujones seguidos hacia adelante
+    /// corren; la palanca va hacia donde esta el dedo.
+    func testLosMandosDelPaseo() {
+        var d = DobleAdelante()
+        XCTAssertFalse(d.empuje(adelante: true, ahora: 10))
+        XCTAssertFalse(d.empuje(adelante: true, ahora: 10.1), "seguir empujando no es otro empujon")
+        XCTAssertFalse(d.empuje(adelante: false, ahora: 10.15))
+        XCTAssertTrue(d.empuje(adelante: true, ahora: 10.3))
+        XCTAssertFalse(d.empuje(adelante: false, ahora: 10.4))
+        XCTAssertFalse(d.empuje(adelante: true, ahora: 10.5), "ya corriendo, el tercero empieza de nuevo")
+        XCTAssertFalse(d.empuje(adelante: false, ahora: 10.6))
+        XCTAssertFalse(d.empuje(adelante: true, ahora: 12), "tarde")
+        let c = CGPoint(x: 70, y: 70)
+        let arriba = PalancaPaseo.mando(CGPoint(x: 70, y: 0), centro: c, radio: 60)
+        XCTAssertEqual(arriba.dy, 1, accuracy: 1e-6)
+        XCTAssertEqual(arriba.dx, 0, accuracy: 1e-6)
+        XCTAssertEqual(PalancaPaseo.mando(CGPoint(x: 100, y: 70), centro: c, radio: 60).dx, 0.5, accuracy: 1e-6)
+        XCTAssertEqual(PalancaPaseo.mando(CGPoint(x: 73, y: 70), centro: c, radio: 60), .zero)
+    }
+
     func testLasEstructurasDeSwiftTienenElTamanoYLosDesplazamientosDeRust() {
         XCTAssertEqual(MemoryLayout<VerticeCAD>.stride, PasosCAD.vertice)
         XCTAssertEqual(MemoryLayout<VerticeCAD>.offset(of: \.color), 8)

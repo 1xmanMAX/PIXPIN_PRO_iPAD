@@ -72127,6 +72127,11 @@ public struct VistaPaseo: Equatable, Hashable {
     public var agachado: Bool
     public var corriendo: Bool
     /**
+     * Volando (el fantasma, siempre): subir y bajar en vez de saltar y
+     * agacharse.
+     */
+    public var volando: Bool
+    /**
      * Hacia donde se mira (unitaria): el rayo de la mira, para saber que
      * hay en ella.
      */
@@ -72163,6 +72168,10 @@ public struct VistaPaseo: Equatable, Hashable {
          * La planta en que se esta, si el modelo tiene niveles.
          */nivel: String?, agachado: Bool, corriendo: Bool, 
         /**
+         * Volando (el fantasma, siempre): subir y bajar en vez de saltar y
+         * agacharse.
+         */volando: Bool, 
+        /**
          * Hacia donde se mira (unitaria): el rayo de la mira, para saber que
          * hay en ella.
          */adelante: Punto3d, 
@@ -72181,6 +72190,7 @@ public struct VistaPaseo: Equatable, Hashable {
         self.nivel = nivel
         self.agachado = agachado
         self.corriendo = corriendo
+        self.volando = volando
         self.adelante = adelante
         self.curva = curva
     }
@@ -72212,6 +72222,7 @@ public struct FfiConverterTypeVistaPaseo: FfiConverterRustBuffer {
                 nivel: FfiConverterOptionString.read(from: &buf), 
                 agachado: FfiConverterBool.read(from: &buf), 
                 corriendo: FfiConverterBool.read(from: &buf), 
+                volando: FfiConverterBool.read(from: &buf), 
                 adelante: FfiConverterTypePunto3d.read(from: &buf), 
                 curva: FfiConverterSequenceFloat.read(from: &buf)
         )
@@ -72229,6 +72240,7 @@ public struct FfiConverterTypeVistaPaseo: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.nivel, into: &buf)
         FfiConverterBool.write(value.agachado, into: &buf)
         FfiConverterBool.write(value.corriendo, into: &buf)
+        FfiConverterBool.write(value.volando, into: &buf)
         FfiConverterTypePunto3d.write(value.adelante, into: &buf)
         FfiConverterSequenceFloat.write(value.curva, into: &buf)
     }

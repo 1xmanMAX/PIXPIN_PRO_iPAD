@@ -76,6 +76,8 @@ final class VisorModelo3D: ObservableObject {
     @Published private(set) var datos: ModeloEnTarjeta?
     /// El modo paseo (V): recorrerlo en primera persona (`Paseo3DIPad.swift`).
     let paseo = PaseoDelVisor()
+    /// Paseando no hay mas botones que los del paseo.
+    @Published var paseando = false
     @Published private(set) var error: String?
     @Published private(set) var niveles: [Nivel3d] = []
     @Published private(set) var categorias: [Categoria3d] = []
@@ -1232,7 +1234,6 @@ public struct Visor3DIPad: View {
         ZStack(alignment: .top) {
             Color(uiColor: noche.activo ? TonoDelVisor.oscuro : TonoDelVisor.mesaClara).ignoresSafeArea()
             contenido.ignoresSafeArea()
-                .overlay { MandosDelPaseoSiActivo(paseo: visor.paseo) }
             if visor.datos != nil {
                 CapaMarcos3DIPad(visor: visor, marcos: visor.marcos3d)
                     .ignoresSafeArea()
@@ -1246,11 +1247,12 @@ public struct Visor3DIPad: View {
                            alFijar: { GestorPinesIPad.compartido.pinearLoQueSeVe() },
                            masOpciones: masDeLaBarra) { botones }
                 .seVaAlMoverse(!barrasVisibles)
-            if visor.datos != nil {
+            MandosDelPaseoSiActivo(paseo: visor.paseo)
+            if visor.datos != nil, !visor.paseando {
                 riel
                 if visor.modeloAnotar == nil { abajoDelVisor.seVaAlMoverse(visor.moviendo) }
             }
-            if visor.verPanel && visor.datos != nil && clase != .compact {
+            if visor.verPanel && visor.datos != nil && clase != .compact && !visor.paseando {
                 PanelFlotantePlano(alto: 520) { panel }
                     .seVaAlMoverse(visor.moviendo)
             }
@@ -1271,6 +1273,10 @@ public struct Visor3DIPad: View {
         .sheet(isPresented: panelEnHoja) { hojaPanel }
         .onDisappear { if visor.modeloAnotar != nil { visor.terminarAnotar() } }
         .onChange(of: noche.tono) { _, _ in visor.vista?.repintar() }
+        .onChange(of: visor.datos == nil) { _, vacio in
+            // Las capturas (`-PixPinModo paseo`).
+            if !vacio, UserDefaults.standard.string(forKey: "PixPinModo") == "paseo" { visor.paseo.entrar() }
+        }
     }
 
     @ViewBuilder private var botones: some View {
@@ -1374,7 +1380,7 @@ public struct Visor3DIPad: View {
     /// Si se ven las barras: con el modelo quieto (un toque en el vacio las
     /// quita y las trae); al girarlo, a pantalla completa.
     private var barrasVisibles: Bool {
-        !visor.moviendo && BarrasALaVista.visibles(
+        !visor.paseando && !visor.moviendo && BarrasALaVista.visibles(
             aLaVista: visor.barrasALaVista,
             enModo: visor.midiendo || visor.modeloAnotar != nil || visor.marcos3d.activo || visor.eligiendoMarcador || visor.elegido != nil,
             cargando: visor.datos == nil || visor.error != nil)

@@ -74,6 +74,9 @@ pub struct VistaPaseo {
     pub nivel: Option<String>,
     pub agachado: bool,
     pub corriendo: bool,
+    /// Volando (el fantasma, siempre): subir y bajar en vez de saltar y
+    /// agacharse.
+    pub volando: bool,
     /// Hacia donde se mira (unitaria): el rayo de la mira, para saber que
     /// hay en ella.
     pub adelante: Punto3d,
@@ -333,6 +336,7 @@ impl Paseo3d {
             nivel: juego::nivel(&a.niveles, pies_m),
             agachado: a.cuerpo.agachado,
             corriendo: a.corriendo,
+            volando: a.cuerpo.volando,
             adelante: p3(f),
             curva: if a.ajustes.curvo {
                 Curva::para(ancho, alto).uniformes().to_vec()
@@ -482,5 +486,32 @@ mod pruebas {
         assert!(p.paso(quieto(), 800, 600, 15.0).ojos_cm > 170);
         p.otro_modo();
         assert_eq!(p.paso(quieto(), 800, 600, 15.0).modo, "fantasma");
+    }
+
+    /// Como en los juegos de bloques: arrastrar hacia abajo mira abajo y a la
+    /// derecha, a la derecha; y dos toques de saltar vuelan o aterrizan.
+    #[test]
+    fn se_mira_hacia_donde_va_el_dedo_y_dos_saltos_vuelan() {
+        let o = Punto3d {
+            x: 0.0,
+            y: 0.0,
+            z: 1.0,
+        };
+        let p = suelo().paseo(o, 0.0, None);
+        assert!(!p.paso(quieto(), 800, 600, 15.0).volando);
+        p.mirar(0.0, 50.0, 800, 600);
+        assert!(p.paso(quieto(), 800, 600, 15.0).adelante.z < -0.1);
+        p.mirar(0.0, -100.0, 800, 600);
+        assert!(p.paso(quieto(), 800, 600, 15.0).adelante.z > 0.1);
+        // A la derecha, visto desde arriba, es girar con el reloj.
+        let a = p.paso(quieto(), 800, 600, 15.0).adelante;
+        p.mirar(50.0, 0.0, 800, 600);
+        let b = p.paso(quieto(), 800, 600, 15.0).adelante;
+        assert!(a.x * b.y - a.y * b.x < -0.1);
+        for _ in 0..2 {
+            p.espacio(true);
+            p.espacio(false);
+        }
+        assert!(p.paso(quieto(), 800, 600, 15.0).volando);
     }
 }

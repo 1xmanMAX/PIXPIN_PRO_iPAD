@@ -4,13 +4,14 @@
 // camara) son del nucleo (`Paseo3d`); aqui, los mandos del iPad y el iPhone
 // y el reloj que pinta.
 //
-// - **Con los dedos** (como Android): el mando de la izquierda anda (o
-//   vuela); arrastrar en el resto de la pantalla mira; los botones de la
-//   derecha saltan (dos veces seguidas: volar o volver a andar; volando,
-//   subir), se agachan (volando, bajar), corren y cambian de modo
-//   (fantasma o creativo).
+// - **Con los dedos**, como el Minecraft del movil (el usuario, 24-dic): la
+//   palanca de la izquierda anda; arrastrar en el resto mira (hacia donde va
+//   el dedo); a la derecha, saltar (dos veces: volar, y otras dos, bajar a
+//   andar), agacharse y correr. Dos empujones seguidos hacia adelante
+//   tambien corren, hasta soltar la palanca. Volando, saltar sube y
+//   agacharse baja mientras se mantienen.
 // - **Con teclado** (como el Mac): W A S D o las flechas, Espacio, Ctrl o
-//   C, Mayus para correr, Tab para el modo, + y − la altura de los ojos.
+//   C, Mayus (o W dos veces) para correr, Tab para el modo, + y − la altura de los ojos.
 // - Salir: ✕, V o Esc, a la orbita de antes.
 //
 // Los ajustes (sensibilidad, campo de vision y balanceo) se recuerdan en
@@ -40,7 +41,11 @@ final class PaseoDelVisor: ObservableObject {
     /// Las teclas apretadas (las del teclado del iPad).
     private var teclas: Set<UIKeyboardHIDUsage> = []
     private var subirDedo = false
-    private var bajarDedo = false
+    /// Agachado (se queda) o bajando al volar (mientras se mantiene).
+    @Published private(set) var bajarDedo = false
+    private var bajandoAlVolar = false
+    @Published private(set) var volando = false
+    private var doble = DobleAdelante()
     @Published private(set) var correr = false
     private var control = false
     private var reloj: Timer?
@@ -57,6 +62,9 @@ final class PaseoDelVisor: ObservableObject {
     func entrar() {
         guard let v = vista, let d = v.visor.datos, !activo else { return }
         preparando = true
+        if v.visor.modeloAnotar != nil { v.visor.terminarAnotar() }
+        v.visor.verPanel = false
+        v.visor.paseando = true
         pista = Lengua.t("cad-paseo-preparando")
         let modelo = d.modelo
         let c = v.camara
@@ -73,11 +81,16 @@ final class PaseoDelVisor: ObservableObject {
             self.teclas = []
             self.vista?.becomeFirstResponder()
             self.vuelta()
+            // Lo que no se ve en los botones, dicho una vez.
+            self.pista = "Dos veces adelante: correr\nDos saltos: volar"
+            try? await Task.sleep(for: .seconds(6))
+            if self.andando { self.pista = "" }
         }
     }
 
     func salir() {
         preparando = false
+        vista?.visor.paseando = false
         andando = false
         paseo = nil
         ultima = nil
@@ -86,6 +99,8 @@ final class PaseoDelVisor: ObservableObject {
         palanca = .zero
         subirDedo = false
         bajarDedo = false
+        bajandoAlVolar = false
+        volando = false
         correr = false
         reloj?.invalidate()
         reloj = nil
@@ -117,6 +132,12 @@ final class PaseoDelVisor: ObservableObject {
         let m = mandos
         let r = p.paso(mandos: m, ancho: v.ancho, alto: v.alto, radio: v.radio)
         ultima = r
+        if r.volando != volando {
+            volando = r.volando
+            // Lo de agacharse no se arrastra al volar, ni al reves.
+            if volando { bajarDedo = false }
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        }
         let seguir = r.enMarcha || m.avance != 0 || m.lado != 0 || m.subir || m.bajar
         if seguir { mirado = nil } else if mirado == nil { mirar(r) }
         rotular(r)
@@ -141,23 +162,23 @@ final class PaseoDelVisor: ObservableObject {
     }
 
     private func rotular(_ r: VistaPaseo) {
-        let modo = r.modo == "fantasma" ? "cad-paseo-fantasma" : "cad-paseo-creativo"
-        var arriba = Lengua.t(modo, ["ojos": "\(r.ojosCm)"])
-        if r.sinChoques, r.modo == "creativo" { arriba += " · " + Lengua.t("cad-paseo-sin-choques") }
         let rumbos = Lengua.t("cad-paseo-rumbos").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         let rumbo = Int(r.rumbo) < rumbos.count ? rumbos[Int(r.rumbo)] : ""
         var partes = [Lengua.t("cad-paseo-brujula", ["rumbo": rumbo])]
         if let n = r.nivel { partes.append(n) }
         if let x = mirado, !x.isEmpty { partes.append("⌖ \(x)") }
-        if r.agachado { partes.append(Lengua.t("cad-paseo-agachado")) } else if r.corriendo { partes.append(Lengua.t("cad-paseo-corriendo")) }
-        letrero = partes.joined(separator: " · ")
-        pista = arriba
+        if r.sinChoques { partes.append(Lengua.t("cad-paseo-sin-choques")) }
+        let nuevo = partes.joined(separator: " · ")
+        if nuevo != letrero { letrero = nuevo }
     }
 
     // MARK: Los mandos de los dedos
 
     func moverPalanca(_ v: CGVector) {
         palanca = v
+        if doble.empuje(adelante: v.dy > 0.5, ahora: Date().timeIntervalSinceReferenceDate), !correr { alternarCorrer() }
+        // Al soltar la palanca se deja de correr.
+        if v == .zero, correr { correr = false }
         vuelta()
     }
 
@@ -167,15 +188,32 @@ final class PaseoDelVisor: ObservableObject {
         vuelta()
     }
 
-    func agacharse(_ si: Bool) {
-        bajarDedo = si
+    /// Andando, cada toque se agacha o se levanta; volando, baja mientras se
+    /// mantiene.
+    func agacharse(_ abajo: Bool) {
+        if abajo {
+            guard !bajandoAlVolar else { return }
+            bajandoAlVolar = volando
+            bajarDedo = volando ? true : !bajarDedo
+            if bajarDedo { correr = false }
+        } else if bajandoAlVolar {
+            bajandoAlVolar = false
+            bajarDedo = false
+        }
         vuelta()
     }
 
     func alternarCorrer() {
         correr.toggle()
+        if correr {
+            if !volando { bajarDedo = false }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
         vuelta()
     }
+
+    /// Si se atraviesan las paredes (el fantasma de Windows).
+    var fantasma: Bool { ultima?.modo == "fantasma" }
 
     func otroModo() {
         paseo?.otroModo()
@@ -193,7 +231,9 @@ final class PaseoDelVisor: ObservableObject {
     func arrastrar(_ p: CGPoint) {
         guard let paseo, let v = vista else { return }
         let m = mirando ?? p
-        let dx = Double(p.x - m.x) * v.escala, dy = -Double(p.y - m.y) * v.escala
+        // Como en Minecraft: el dedo abajo mira abajo (la vertical de iOS ya va
+        // hacia abajo; la del Mac, al reves).
+        let dx = Double(p.x - m.x) * v.escala, dy = Double(p.y - m.y) * v.escala
         paseo.mirar(dx: dx, dy: dy, ancho: v.ancho, alto: v.alto)
         mirando = p
         mirado = nil
@@ -218,7 +258,9 @@ final class PaseoDelVisor: ObservableObject {
         case .keyboardHyphen, .keypadHyphen: p.ojos(mas: false)
         default: break
         }
-        correr = k.modifierFlags.contains(.shift)
+        if k.modifierFlags.contains(.shift) { correr = true }
+        if k.keyCode == .keyboardW || k.keyCode == .keyboardUpArrow,
+           doble.empuje(adelante: true, ahora: Date().timeIntervalSinceReferenceDate) { correr = true }
         control = k.modifierFlags.contains(.control)
         teclas.insert(k.keyCode)
         vuelta()
@@ -230,6 +272,10 @@ final class PaseoDelVisor: ObservableObject {
         if k.keyCode == .keyboardSpacebar { paseo?.espacio(abajo: false) }
         if k.keyCode == .keyboardLeftShift || k.keyCode == .keyboardRightShift { correr = false }
         if k.keyCode == .keyboardLeftControl || k.keyCode == .keyboardRightControl { control = false }
+        if k.keyCode == .keyboardW || k.keyCode == .keyboardUpArrow {
+            _ = doble.empuje(adelante: false, ahora: Date().timeIntervalSinceReferenceDate)
+            correr = k.modifierFlags.contains(.shift)
+        }
         teclas.remove(k.keyCode)
         vuelta()
         return true
@@ -291,7 +337,7 @@ struct MandosPaseoIPad: View {
                     ajustes
                 }
                 Spacer()
-                if !paseo.pista.isEmpty { etiqueta(paseo.pista) }
+                if !paseo.pista.isEmpty { etiqueta(paseo.pista).padding(.bottom, 10).transition(.opacity) }
                 if paseo.andando {
                     HStack(alignment: .bottom) {
                         PalancaPaseo { paseo.moverPalanca($0) }
@@ -312,36 +358,23 @@ struct MandosPaseoIPad: View {
             .allowsHitTesting(false)
     }
 
+    /// Saltar en la esquina, al pulgar; correr a su lado y agacharse encima.
     private var botones: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 12) {
-                redondo("arrow.triangle.2.circlepath", Lengua.t("cad-paseo-ajustes")) { paseo.otroModo() }
-                redondo(paseo.correr ? "hare.fill" : "hare", Lengua.t("cad-paseo-corriendo")) { paseo.alternarCorrer() }
-            }
-            HStack(spacing: 12) {
-                mantener("arrow.down.to.line", Lengua.t("cad-paseo-agachado")) { paseo.agacharse($0) }
-                mantener("arrow.up.to.line", "Saltar") { paseo.espacio(abajo: $0) }
+        VStack(alignment: .trailing, spacing: 14) {
+            mando(paseo.volando ? "chevron.down" : "arrow.down.right.and.arrow.up.left", paseo.volando ? "Bajar" : "Agacharse",
+                  lado: 62, puesto: paseo.bajarDedo) { paseo.agacharse($0) }
+            HStack(alignment: .bottom, spacing: 14) {
+                mando("figure.run", "Correr", lado: 62, puesto: paseo.correr) { if $0 { paseo.alternarCorrer() } }
+                mando(paseo.volando ? "chevron.up" : "arrow.up", paseo.volando ? "Subir" : "Saltar", lado: 78, puesto: false) {
+                    paseo.espacio(abajo: $0)
+                }
             }
         }
     }
 
-    private func redondo(_ simbolo: String, _ ayuda: String, _ accion: @escaping () -> Void) -> some View {
-        Button(action: accion) {
-            Image(systemName: simbolo).font(.title3).foregroundStyle(.white)
-                .frame(width: 54, height: 54).background(Color.black.opacity(0.45), in: Circle())
-        }
-        .accessibilityLabel(ayuda)
-    }
-
-    /// Un boton que vale mientras se mantiene (saltar, agacharse).
-    private func mantener(_ simbolo: String, _ ayuda: String, _ accion: @escaping (Bool) -> Void) -> some View {
-        Image(systemName: simbolo).font(.title2).foregroundStyle(.white)
-            .frame(width: 64, height: 64).background(Color.black.opacity(0.45), in: Circle())
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { _ in accion(true) }
-                .onEnded { _ in accion(false) })
-            .accessibilityLabel(ayuda)
-            .accessibilityAddTraits(.isButton)
+    private func mando(_ simbolo: String, _ rotulo: String, lado: CGFloat, puesto: Bool,
+                       _ accion: @escaping (Bool) -> Void) -> some View {
+        MandoDePaseo(simbolo: simbolo, rotulo: rotulo, lado: lado, puesto: puesto, accion: accion)
     }
 
     private var ajustes: some View {
@@ -367,6 +400,7 @@ struct MandosPaseoIPad: View {
             Button { paseo.cambiar { $0.curvo.toggle() } } label: {
                 marcado(Lengua.t("cad-paseo-curvo"), PaseoDelVisor.ajustes.curvo)
             }
+            Button { paseo.otroModo() } label: { marcado("Atravesar paredes", paseo.fantasma) }
             Divider()
             Button { paseo.ojos(mas: true) } label: { Label("+", systemImage: "eye") }
             Button { paseo.ojos(mas: false) } label: { Label("−", systemImage: "eye") }
@@ -382,35 +416,106 @@ struct MandosPaseoIPad: View {
     }
 }
 
-/// **El mando de andar**: un circulo con su boton; arrastrar el boton da la
-/// direccion y la fuerza (de -1 a 1), y al soltar vuelve al centro.
+/// Un boton del paseo: avisa al bajar el dedo y al soltarlo, una vez cada.
+private struct MandoDePaseo: View {
+    let simbolo: String
+    let rotulo: String
+    let lado: CGFloat
+    let puesto: Bool
+    let accion: (Bool) -> Void
+    @State private var apretado = false
+
+    var body: some View {
+        let vivo = puesto || apretado
+        VStack(spacing: 3) {
+            Image(systemName: simbolo).font(.system(size: lado * 0.32, weight: .semibold))
+            Text(rotulo).font(.system(size: 10.5, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .foregroundStyle(vivo ? Color.black : Color.white)
+        .frame(width: lado, height: lado)
+        .background(vivo ? Color.white.opacity(0.85) : Color.black.opacity(0.42), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.35), lineWidth: 1) }
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { _ in
+                guard !apretado else { return }
+                apretado = true
+                accion(true)
+            }
+            .onEnded { _ in
+                apretado = false
+                accion(false)
+            })
+        .accessibilityElement()
+        .accessibilityLabel(rotulo)
+        .accessibilityAddTraits(puesto ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction {
+            accion(true)
+            accion(false)
+        }
+    }
+}
+
+/// **Dos empujones seguidos hacia adelante**: correr, como en Minecraft.
+struct DobleAdelante {
+    static let margen: TimeInterval = 0.4
+    private var antes: TimeInterval?
+    private var empujando = false
+
+    init() {}
+
+    /// Dice si este es el segundo.
+    mutating func empuje(adelante: Bool, ahora: TimeInterval) -> Bool {
+        defer { empujando = adelante }
+        guard adelante, !empujando else { return false }
+        let si = antes.map { ahora - $0 <= Self.margen } ?? false
+        antes = si ? nil : ahora
+        return si
+    }
+}
+
+/// **La palanca de andar**: hacia donde este el dedo desde su centro, y con
+/// esa fuerza (de -1 a 1); al soltar, quieto.
 struct PalancaPaseo: View {
     let mover: (CGVector) -> Void
     @State private var desvio = CGSize.zero
-    private let radio: CGFloat = 56
+    private static let radio: CGFloat = 62
+
+    /// Lo que manda el dedo en `p`, con el centro en `c`: a menos de una
+    /// decima, nada (el pulgar apoyado no anda solo).
+    static func mando(_ p: CGPoint, centro c: CGPoint, radio: CGFloat) -> CGVector {
+        let (x, y) = ((p.x - c.x) / radio, (p.y - c.y) / radio)
+        let largo = hypot(x, y)
+        guard largo > 0.12 else { return .zero }
+        let k = largo > 1 ? 1 / largo : 1
+        // Arriba en la pantalla es adelante.
+        return CGVector(dx: x * k, dy: -y * k)
+    }
 
     var body: some View {
+        let r = Self.radio
+        let zona = r * 2 + 28
         ZStack {
-            Circle().fill(Color.black.opacity(0.3)).frame(width: radio * 2, height: radio * 2)
-            Circle().strokeBorder(Color.white.opacity(0.5), lineWidth: 1.5).frame(width: radio * 2, height: radio * 2)
-            Circle().fill(Color.white.opacity(0.85)).frame(width: 46, height: 46)
-                .offset(desvio)
+            Circle().fill(Color.black.opacity(0.32)).frame(width: r * 2, height: r * 2)
+            Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 1.5).frame(width: r * 2, height: r * 2)
+            Image(systemName: "chevron.up").font(.system(size: 15, weight: .bold)).foregroundStyle(.white.opacity(0.7))
+                .offset(y: -r + 15)
+            Circle().fill(Color.white.opacity(0.85)).frame(width: 52, height: 52).offset(desvio)
         }
-        .contentShape(Circle())
+        .frame(width: zona, height: zona)
+        .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { g in
-                var d = g.translation
-                let largo = (d.width * d.width + d.height * d.height).squareRoot()
-                if largo > radio { d = CGSize(width: d.width / largo * radio, height: d.height / largo * radio) }
-                desvio = d
-                // Arriba en la pantalla es adelante.
-                mover(CGVector(dx: d.width / radio, dy: -d.height / radio))
+                let v = Self.mando(g.location, centro: CGPoint(x: zona / 2, y: zona / 2), radio: r)
+                desvio = CGSize(width: v.dx * r, height: -v.dy * r)
+                mover(v)
             }
             .onEnded { _ in
-                desvio = .zero
+                withAnimation(.spring(duration: 0.2)) { desvio = .zero }
                 mover(.zero)
             })
-        .accessibilityLabel(Lengua.t("cad-paseo"))
+        .padding(-14)
+        .accessibilityLabel("Andar")
     }
 }
 
