@@ -172,14 +172,16 @@ final class PreparadoCompartir {
     func compartible() -> Compartible {
         var dePaginas: [FormatoCompartir] = []
         if !piezas.isEmpty {
+            // Una imagen por pagina marcada; en un documento largo, de una en una.
+            let imagenes: CuantasPaginas = piezas.count <= Self.topeDeImagenes ? .varias : .una
             dePaginas = [
                 // La de una grabacion va entera (el reproductor y todo el
                 // texto), sin elegir paginas.
                 FormatoCompartir(id: IdFormato.web, nombre: "HTML", cuantas: paginaWeb == nil ? .varias : .ninguna,
                                  simbolo: "globe"),
                 FormatoCompartir(id: IdFormato.pdf, nombre: "PDF", cuantas: .varias, simbolo: "doc.richtext"),
-                FormatoCompartir(id: IdFormato.png, nombre: "PNG", cuantas: .una, simbolo: "photo"),
-                FormatoCompartir(id: IdFormato.jpg, nombre: "JPG", cuantas: .una, simbolo: "photo.fill"),
+                FormatoCompartir(id: IdFormato.png, nombre: "PNG", cuantas: imagenes, simbolo: "photo"),
+                FormatoCompartir(id: IdFormato.jpg, nombre: "JPG", cuantas: imagenes, simbolo: "photo.fill"),
                 FormatoCompartir(id: IdFormato.svg, nombre: "SVG", cuantas: .una, simbolo: "scribble"),
             ]
         }
@@ -211,6 +213,9 @@ final class PreparadoCompartir {
     }
 
     // MARK: Hacer los ficheros
+
+    /// Hasta cuantas paginas salen como imagenes de una vez.
+    static let topeDeImagenes = 20
 
     /// El nombre de fichero de lo compartido.
     var base: String { nombreDeFicheroCompartido(titulo: titulo) }
@@ -274,15 +279,23 @@ final class PreparadoCompartir {
             try datos.write(to: url, options: .atomic)
             return [url]
         case IdFormato.png, IdFormato.jpg:
-            let p = elegidas[0]
             let jpg = formato == IdFormato.jpg
-            guard let img = Self.imagen(p, opaca: jpg),
-                  let datos = Self.codificar(img, jpg ? .jpeg : .png) else {
-                throw ErrorCompartir.noSePudo(formato.uppercased())
+            var urls: [URL] = []
+            var usados: Set<String> = []
+            for p in elegidas {
+                guard let img = Self.imagen(p, opaca: jpg),
+                      let datos = Self.codificar(img, jpg ? .jpeg : .png) else {
+                    throw ErrorCompartir.noSePudo(formato.uppercased())
+                }
+                let nombre = BuzonCompartido.nombreLibre("\(nombreDePagina(p)).\(formato)", usados: usados)
+                usados.insert(nombre)
+                let url = carpeta.appendingPathComponent(nombre)
+                try datos.write(to: url, options: .atomic)
+                urls.append(url)
+                // Entre una y otra, que la pantalla respire.
+                await Task.yield()
             }
-            let url = carpeta.appendingPathComponent(nombreDePagina(p)).appendingPathExtension(formato)
-            try datos.write(to: url, options: .atomic)
-            return [url]
+            return urls
         case IdFormato.svg:
             let p = elegidas[0]
             guard let svg = p.svg() else { throw ErrorCompartir.noSePudo("SVG") }

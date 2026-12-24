@@ -141,13 +141,10 @@ struct EstadoHoja: Equatable {
         c.formatos.indices.contains(formato) ? c.formatos[formato] : nil
     }
 
-    /// Los formatos que se ven, por su posicion: con mas de una pagina
-    /// marcada, los de una sola desaparecen, menos el que este puesto.
-    func visibles(_ c: Compartible) -> [Int] {
-        c.formatos.indices.filter { i in
-            !(c.formatos[i].cuantas == .una && marcadas.count > 1 && i != formato)
-        }
-    }
+    /// Los formatos que se ven, por su posicion: todos, siempre. (Antes los de
+    /// una sola pagina desaparecian con varias marcadas, y parecia que no se
+    /// podia compartir como imagen; al elegir uno se queda la primera.)
+    func visibles(_ c: Compartible) -> [Int] { Array(c.formatos.indices) }
 
     /// Lo que va, en el orden de la lista. Vacio con un formato que va
     /// entero.
