@@ -132,7 +132,8 @@ struct PaginaDeObraIPad: View {
                     VistaRapida(url: url)
                 }
             } else {
-                VisorHtmlIPad(url: URL(fileURLWithPath: hecha.pagina), titulo: titulo, nucleo: nucleo)
+                VisorHtmlIPad(url: URL(fileURLWithPath: hecha.pagina), titulo: titulo, nucleo: nucleo,
+                              original: url)
             }
         } else {
             ProgressView().task {

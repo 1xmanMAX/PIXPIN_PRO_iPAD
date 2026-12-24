@@ -1,0 +1,14 @@
+~V|S10|FIEBDC-3/2016|S10 Costos y Presupuestos||ANSI||3|
+~C|OBRA##||Vivienda multifamiliar|||0|
+~C|01#||Obras provisionales|||0|
+~C|02#||Concreto armado|||0|
+~C|01.01|glb|Cartel de obra|1500.00||0|
+~C|02.01|m3|Concreto f'c=210 kg/cm² en zapatas||||
+~C|MO01|hh|Operario|25.50||1|
+~C|MA01|bol|Cemento portland|30.00||3|
+~D|OBRA##|01#\1\1\02#\1\1\|
+~D|01#|01.01\1\1\|
+~D|02#|02.01\1\12.5\|
+~D|02.01|MO01\1\2\MA01\1\9.73\|
+~M|02#\02.01||12.50|\Z-1\2\1.5\1.5\0.6\\Z-2\3\1.5\1.5\0.6\|
+~T|02.01|Incluye vaciado y curado.|

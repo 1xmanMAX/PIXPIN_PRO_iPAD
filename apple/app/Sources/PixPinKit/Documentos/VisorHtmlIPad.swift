@@ -826,10 +826,12 @@ struct VisorHtmlIPad: View {
     let titulo: String
     /// Sin nucleo no hay tinta (no se sabe donde guardarla).
     var nucleo: Nucleo?
+    /// El fichero del que sale la pagina (un cronograma): su icono y su clase.
+    var original: URL?
     @StateObject private var c = ControladorHtmlIPad()
 
     var body: some View {
-        CuerpoHtmlIPad(url: url, titulo: titulo, nucleo: nucleo, c: c, quietud: c.quietud)
+        CuerpoHtmlIPad(url: url, titulo: titulo, nucleo: nucleo, original: original, c: c, quietud: c.quietud)
     }
 }
 
@@ -837,6 +839,7 @@ private struct CuerpoHtmlIPad: View {
     let url: URL
     let titulo: String
     let nucleo: Nucleo?
+    let original: URL?
     @ObservedObject var c: ControladorHtmlIPad
     @ObservedObject var quietud: QuietudDelVisor
     @ObservedObject private var noche = ModoNoche.compartido
@@ -854,7 +857,8 @@ private struct CuerpoHtmlIPad: View {
                     .overlay { CapaTintaWebVista(controlador: c).allowsHitTesting(false) }
                     .ignoresSafeArea(edges: .vertical)
             }
-            BarraVisorIPad(tipo: "HTML", icono: "globe", titulo: titulo, archivo: url.lastPathComponent) {
+            BarraVisorIPad(tipo: original == nil ? "HTML" : "Obra", icono: "globe", titulo: titulo,
+                           archivo: (original ?? url).lastPathComponent) {
                 Button { c.buscar() } label: { IconoDeBarra("magnifyingglass") }
                     .help("Buscar")
                     .accessibilityLabel("Buscar")
