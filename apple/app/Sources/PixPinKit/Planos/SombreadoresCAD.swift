@@ -317,7 +317,7 @@ enum SombreadoresCAD {
         // su elemento y su color), sin dientes.
         uint h = (e * 2654435761u) ^ (c * 2246822519u);
         float turno = float((h ^ (h >> 15)) & 15u);
-        o.pos = float4(q.xy, v.cerca * (1.0 + turno * 4e-6), q.w);
+        o.pos = float4(q.xy, v.cerca * (1.0 + turno * 1e-5), q.w);
         o.n = normal_de(n);
         o.c = color_de(c);
         o.w = p;
