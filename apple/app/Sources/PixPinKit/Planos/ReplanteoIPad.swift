@@ -106,6 +106,16 @@ final class ModeloReplanteo: ObservableObject {
         }
     }
 
+    /// El punto tocado no se queda debajo de su ficha: si cae ahi, el plano
+    /// sube lo justo.
+    private func despejar(_ p: PuntoReplanteo, _ t: CGSize) {
+        let y = aPantalla(p.este, p.norte, t).y
+        let tope = t.height - hueco.bottom - max(altoTarjeta, 230) - 30
+        guard y > tope, tope > hueco.top + 40 else { return }
+        centroN -= Double(y - tope) / escala
+        movidoAMano = true
+    }
+
     /// El aumento para ver un punto: el que hay, o mas si su vecino mas
     /// cercano (a `vecino` metros) cae a menos de 44 puntos; sin pasarse de
     /// ocho veces, que se pierde de vista lo de alrededor.
@@ -423,6 +433,7 @@ final class ModeloReplanteo: ObservableObject {
         if let c = cerca, seVe(c.0.nombre) {
             if midiendo { return tocarEnVista(c.0.nombre) }
             elegir(c.0.nombre)
+            despejar(c.0, t)
             return
         }
         if vista.trazando == nil, vista.eligiendo == nil, let l = lineaCercana(q, t) {
@@ -1369,8 +1380,9 @@ struct PlanoReplanteoIPad: View {
 struct TarjetaPuntoIPad: View {
     @ObservedObject var m: ModeloReplanteo
     let f: FichaReplanteo
-    /// Lo de la estacion (azimut, distancia...), plegado para no tapar.
-    @AppStorage("pixpin.replanteo.detalle") private var detalle = false
+    /// Lo de la estacion (azimut, distancia...): a la vista, como siempre; se
+    /// puede plegar si tapa.
+    @AppStorage("pixpin.replanteo.detalle") private var detalle = true
 
     var body: some View {
         let p = f.punto
