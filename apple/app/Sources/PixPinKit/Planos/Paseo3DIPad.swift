@@ -605,7 +605,7 @@ final class OjoDePez: @unchecked Sendable {
         if let d = h.prof {
             p.depthAttachment.texture = d
             p.depthAttachment.loadAction = .clear
-            p.depthAttachment.clearDepth = 1
+            p.depthAttachment.clearDepth = 0
             p.depthAttachment.storeAction = .dontCare
         }
         return Lienzo(pasada: p, textura: h.textura)

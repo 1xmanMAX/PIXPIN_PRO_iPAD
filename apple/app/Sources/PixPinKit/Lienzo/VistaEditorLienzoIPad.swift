@@ -42,8 +42,8 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
     let modelo: ModeloEditorLienzo
     private var editor: EditorLienzo { modelo.editor }
 
-    public private(set) var origen = CGPoint.zero { didSet { capaPegatinas?.setNeedsDisplay(); mirarHoja() } }
-    public private(set) var zoom: CGFloat = 1 { didSet { capaPegatinas?.setNeedsDisplay(); mirarHoja() } }
+    public private(set) var origen = CGPoint.zero { didSet { moverPegatinas(); mirarHoja() } }
+    public private(set) var zoom: CGFloat = 1 { didSet { moverPegatinas(); mirarHoja() } }
     /// **Cuaderno** (Windows 7e14a5c6): la mesa (0xRRGGBB) alrededor del
     /// papel; `nil` en un lienzo de siempre.
     private(set) var mesaDelCuaderno: UInt32?
@@ -64,6 +64,16 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
     private var coloresOscuros: [ColorLienzo: ColorLienzo] = [:]
     private var papelDeLaCache: ColorLienzo?
     private var encajada = false
+
+    // Mover sin volver a pintar (`DibujoEnMovimiento.swift`).
+    private let hoja = HojaPintada(frame: .zero)
+    private let lejana = CALayer()
+    private var copia: CopiaAncha?
+    private var pintandoCopia = false
+    /// Con que camara se pinto la hoja; `nil`, aun no.
+    private var pintadoEn: (origen: CGPoint, zoom: CGFloat)?
+    private var porPintar = true
+    private var alAsentar: DispatchWorkItem?
 
     // El toque que pinta y como.
     private var toque: UITouch?
@@ -120,6 +130,10 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
         contentMode = .redraw
         clipsToBounds = true
         backgroundColor = modelo.papelDeVista.map { UIColor(cgColor: $0.cg) } ?? .white
+        hoja.pintar = { [weak self] ctx, rect in self?.pintarTodo(en: ctx, rect) }
+        addSubview(hoja)
+        layer.insertSublayer(lejana, at: 0)
+        lejana.isHidden = true
         reloj.alPararse = { [weak self] in
             // Vence en la cola principal (`RelojFormaRapida.conDispatch`).
             MainActor.assumeIsolated { self?.alPararse() }
@@ -232,11 +246,14 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
     /// Llego una foto que faltaba: se pinta otra vez.
     func repintarFotos() {
         clave = nil
+        copia = nil
         setNeedsDisplay()
     }
 
     override public func layoutSubviews() {
         super.layoutSubviews()
+        hoja.transform = .identity
+        hoja.frame = bounds
         if !encajada, bounds.width > 10, bounds.height > 10 {
             encajada = true
             // Un cuaderno abre en su modo: las hojas en fila y la primera al
@@ -408,14 +425,123 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
         }
         origen = CGPoint(x: CGFloat(c.x), y: CGFloat(c.y))
         zoom = CGFloat(c.zoom)
-        setNeedsDisplay()
+        moverDibujo()
     }
 
     // MARK: Pintar
 
-    override public func draw(_ rect: CGRect) {
-        guard let ctx = UIGraphicsGetCurrentContext() else { return }
+    /// Pintar de verdad: la hoja vuelve a su sitio y se rehace.
+    override public func setNeedsDisplay() {
+        porPintar = true
+        alAsentar?.cancel()
+        alAsentar = nil
+        hoja.transform = .identity
+        hoja.setNeedsDisplay()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        lejana.isHidden = true
+        CATransaction.commit()
+    }
+
+    private func moverPegatinas() {
+        guard let c = capaPegatinas, !c.pegatinas.isEmpty else { return }
+        c.setNeedsDisplay()
+    }
+
+    /// **La camara se movio y el dibujo no**: lo pintado se lleva a su nuevo
+    /// sitio y, al parar un momento, se pinta nitido.
+    private func moverDibujo() {
+        guard let p = pintadoEn, !porPintar, toque == nil, rayaDeCalibrar == nil, reloj60 == nil, bounds.width > 0,
+              clave?.version == editor.version() else { return setNeedsDisplay() }
+        let k = zoom / p.zoom
+        let visible = CGRect(x: origen.x, y: origen.y, width: bounds.width / zoom, height: bounds.height / zoom)
+        let deLaHoja = CGRect(x: p.origen.x, y: p.origen.y, width: bounds.width / p.zoom, height: bounds.height / p.zoom)
+        let suya = copia.map { CuentasDelMovimiento.enVista($0.mundo, o: origen, z: zoom) }
+        if CuentasDelMovimiento.tocaPintar(k: k, hoja: CuentasDelMovimiento.enVista(deLaHoja, o: origen, z: zoom),
+                                           lejana: suya, vista: bounds) {
+            return setNeedsDisplay()
+        }
+        hoja.transform = CuentasDelMovimiento.colocar(o0: p.origen, z0: p.zoom, o: origen, z: zoom, t: bounds.size)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        lejana.isHidden = suya == nil
+        if let suya { lejana.frame = suya }
+        CATransaction.commit()
+        // La copia de los bordes, si no hay o se queda corta.
+        let holgura = visible.insetBy(dx: -visible.width * 0.2, dy: -visible.height * 0.2)
+        if copia.map({ !$0.mundo.contains(holgura) || zoom / $0.zoom > 1.8 }) ?? true { pedirCopia(visible) }
+        alAsentar?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.setNeedsDisplay() }
+        }
+        alAsentar = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: w)
+    }
+
+    /// Pinta aparte lo de alrededor. Con una pagina o una foto de fondo, no
+    /// (basta con pintar mas a menudo).
+    private func pedirCopia(_ visible: CGRect) {
+        guard !pintandoCopia, modelo.fondo == nil else { return }
+        pintandoCopia = true
+        let m = CopiaAncha.margen, z = zoom
+        let mundo = visible.insetBy(dx: -visible.width * m, dy: -visible.height * m)
         let version = editor.version()
+        // Como mucho, nueve millones de pixeles (en un iPad grande serian mas).
+        let puntos = mundo.width * z * mundo.height * z
+        let escala = min(traitCollection.displayScale, 1.5, sqrt(9_000_000 / max(puntos, 1)))
+        let deNoche = modelo.papelDeVista, papel = papelDeAhora, editor = self.editor
+        Task { [weak self] in
+            // Lo que hay, leido fuera del hilo principal.
+            let leido = await Task.detached(priority: .userInitiated) { () -> LienzoLeido? in
+                let plano = editor.planoDeVista(x: Float(mundo.minX), y: Float(mundo.minY), zoom: Float(z),
+                                                anchoPx: Float(mundo.width * z), altoPx: Float(mundo.height * z))
+                guard var l = try? leerLienzo(plano) else { return nil }
+                if let deNoche { l.fondo = deNoche }
+                guard Self.esOscuro(l.fondo) else { return l }
+                var cache: [ColorLienzo: ColorLienzo] = [:]
+                return l.sobrePapel(l.fondo, cache: &cache)
+            }.value
+            guard let self else { return }
+            // Las fotos, las que ya estan.
+            var fotos: [UInt64: CGImage] = [:]
+            let dame = self.modelo.imagenes(escala: z * escala)
+            for case let .imagen(id, _, _, _, _, _) in leido?.figuras ?? [] where fotos[id] == nil { fotos[id] = dame(id) }
+            let listas = fotos
+            let hecha = await Task.detached(priority: .userInitiated) {
+                leido.flatMap { CopiaAncha.pintar($0, mundo: mundo, zoom: z, escala: escala, version: version,
+                                                  papel: papel, fotos: listas) }
+            }.value
+            self.pintandoCopia = false
+            guard let hecha, hecha.version == self.editor.version() else { return }
+            self.copia = hecha
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            self.lejana.contents = hecha.imagen
+            if self.alAsentar != nil {
+                self.lejana.frame = CuentasDelMovimiento.enVista(hecha.mundo, o: self.origen, z: self.zoom)
+                self.lejana.isHidden = false
+            }
+            CATransaction.commit()
+        }
+    }
+
+    nonisolated private static func esOscuro(_ p: ColorLienzo) -> Bool { 0.299 * p.r + 0.587 * p.g + 0.114 * p.b < 0.5 }
+
+    /// El color de detras: la mesa del cuaderno, el papel de noche o el suyo.
+    private var papelDeAhora: CGColor {
+        let mesa = mesaDelCuaderno.map {
+            CGColor(srgbRed: CGFloat(($0 >> 16) & 0xFF) / 255, green: CGFloat(($0 >> 8) & 0xFF) / 255,
+                    blue: CGFloat($0 & 0xFF) / 255, alpha: 1)
+        }
+        return mesa ?? modelo.papelDeVista?.cg ?? leido?.fondo.cg ?? CGColor(gray: 1, alpha: 1)
+    }
+
+    /// Todo lo de la vista en `ctx` (con la Y hacia abajo).
+    func pintarTodo(en ctx: CGContext, _ rect: CGRect) {
+        let version = editor.version()
+        porPintar = false
+        pintadoEn = (origen, zoom)
+        if let c = copia, c.version != version { copia = nil }
         let w = bounds.width, h = bounds.height
         if let c = clave, c.version == version, c.x == origen.x, c.y == origen.y,
            c.zoom == zoom, c.w == w, c.h == h {
@@ -431,18 +557,16 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
         let deNoche = modelo.papelDeVista
         // En un cuaderno, la mesa gris alrededor de las hojas (cada hoja
         // pinta su papel).
-        let mesa = mesaDelCuaderno.map {
-            CGColor(srgbRed: CGFloat(($0 >> 16) & 0xFF) / 255, green: CGFloat(($0 >> 8) & 0xFF) / 255,
-                    blue: CGFloat($0 & 0xFF) / 255, alpha: 1)
-        }
-        ctx.setFillColor(mesa ?? deNoche?.cg ?? leido?.fondo.cg ?? CGColor(gray: 1, alpha: 1))
+        let papel = papelDeAhora
+        layer.backgroundColor = papel
+        ctx.setFillColor(papel)
         ctx.fill(rect)
         guard var leido else { return }
         if let deNoche { leido.fondo = deNoche }
         // Papel oscuro: la tinta adaptada para que se lea (el negro de la
         // letra pasa a claro), como `contraste::adaptar` de Windows.
         let p = leido.fondo
-        if 0.299 * p.r + 0.587 * p.g + 0.114 * p.b < 0.5 {
+        if Self.esOscuro(p) {
             if p != papelDeLaCache {
                 coloresOscuros = [:]
                 papelDeLaCache = p
@@ -456,7 +580,9 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
         // El fondo fijo (la pagina, la foto), debajo de todo.
         if let fondo = modelo.fondo, fondo.caja.intersects(visible) { fondo.pintar(en: ctx) }
         let escala = zoom * traitCollection.displayScale
-        PintorLienzo(lienzo: leido, imagen: modelo.imagenes(escala: escala)).pintar(en: ctx, limites: visible)
+        var pintor = PintorLienzo(lienzo: leido, imagen: modelo.imagenes(escala: escala))
+        pintor.aMedida = true
+        pintor.pintar(en: ctx, limites: visible)
         if let raya = rayaDeCalibrar {
             // La raya de calibrar: a trazos, del grosor de un punto de pantalla.
             ctx.setStrokeColor(CGColor(red: 0.20, green: 0.45, blue: 0.90, alpha: 0.95))
@@ -589,6 +715,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
     /// El modo noche comun cambio: el papel se pinta otra vez.
     func cambioDeNoche() {
         clave = nil
+        copia = nil
         backgroundColor = modelo.papelDeVista.map { UIColor(cgColor: $0.cg) } ?? .white
         setNeedsDisplay()
     }
@@ -918,7 +1045,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
         modelo.marcasDelLienzo?.parar()
         origen.x -= dx / zoom
         origen.y -= dy / zoom
-        setNeedsDisplay()
+        moverDibujo()
     }
 
     /// Acerca `factor` veces dejando quieto el punto de la vista `foco`.
@@ -930,7 +1057,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
         let mundo = alMundo(foco)
         zoom = nuevo
         origen = CGPoint(x: mundo.x - foco.x / zoom, y: mundo.y - foco.y / zoom)
-        setNeedsDisplay()
+        moverDibujo()
     }
 
     @objc private func alPellizcar(_ g: UIPinchGestureRecognizer) {

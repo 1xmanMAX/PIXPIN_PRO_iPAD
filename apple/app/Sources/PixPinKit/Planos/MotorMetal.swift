@@ -101,14 +101,15 @@ public final class MotorMetal: @unchecked Sendable {
         return t
     }
 
-    /// La prueba de profundidad: `escribe` o solo lee (vidrios y aristas).
+    /// La prueba de profundidad: `escribe` o solo lee (vidrios y aristas). Al
+    /// reves: lo de cerca es lo mayor.
     public func profundidad(escribe: Bool) -> MTLDepthStencilState? {
         let clave = escribe ? "escribe" : "lee"
         cerrojo.lock()
         defer { cerrojo.unlock() }
         if let p = profundidades[clave] { return p }
         let d = MTLDepthStencilDescriptor()
-        d.depthCompareFunction = .lessEqual
+        d.depthCompareFunction = .greaterEqual
         d.isDepthWriteEnabled = escribe
         let p = dispositivo.makeDepthStencilState(descriptor: d)
         profundidades[clave] = p

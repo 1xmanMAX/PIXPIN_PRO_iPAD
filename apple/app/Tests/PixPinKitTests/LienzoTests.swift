@@ -227,10 +227,45 @@ final class LienzoEditorTests: XCTestCase {
         // `draw` pinta en el contexto de ahora (el del renderizador), con la
         // Y hacia abajo como en pantalla.
         let img = UIGraphicsImageRenderer(bounds: vista.bounds, format: formato).image { _ in
-            vista.draw(vista.bounds)
+            if let ctx = UIGraphicsGetCurrentContext() { vista.pintarTodo(en: ctx, vista.bounds) }
         }
         let cg = try XCTUnwrap(img.cgImage)
         XCTAssertGreaterThan(oscuros(cg), 5, "el trazo tiene que verse")
+    }
+
+    /// Mover y acercar sin volver a pintar: lo pintado cae donde toca.
+    func testLoPintadoSeLlevaASuSitio() {
+        typealias C = CuentasDelMovimiento
+        let t = CGSize(width: 400, height: 800), centro = CGPoint(x: 200, y: 400)
+        let o0 = CGPoint(x: 10, y: 20), o = CGPoint(x: 55, y: -30)
+        let m = C.colocar(o0: o0, z0: 2, o: o, z: 3, t: t)
+        for q in [CGPoint(x: 0, y: 0), CGPoint(x: 400, y: 800), CGPoint(x: 37, y: 512)] {
+            // Donde estaba pintado `q`, en el mundo, y donde se ve ahora.
+            let mundo = CGPoint(x: o0.x + q.x / 2, y: o0.y + q.y / 2)
+            let ahora = CGPoint(x: (mundo.x - o.x) * 3, y: (mundo.y - o.y) * 3)
+            let r = CGPoint(x: q.x - centro.x, y: q.y - centro.y).applying(m)
+            XCTAssertEqual(r.x + centro.x, ahora.x, accuracy: 1e-6)
+            XCTAssertEqual(r.y + centro.y, ahora.y, accuracy: 1e-6)
+        }
+        let vista = CGRect(origin: .zero, size: t)
+        XCTAssertFalse(C.tocaPintar(k: 1, hoja: vista.offsetBy(dx: 100, dy: 0), lejana: nil, vista: vista))
+        XCTAssertTrue(C.tocaPintar(k: 1, hoja: vista.offsetBy(dx: 300, dy: 0), lejana: nil, vista: vista))
+        XCTAssertFalse(C.tocaPintar(k: 1, hoja: vista.offsetBy(dx: 300, dy: 0), lejana: vista.insetBy(dx: -50, dy: -50), vista: vista))
+        XCTAssertTrue(C.tocaPintar(k: 3, hoja: vista, lejana: nil, vista: vista))
+    }
+
+    func testLasFotosSeGuardanALaMedidaDeLaPantalla() throws {
+        XCTAssertEqual(FotosAMedida.escalon(natural: 2048, pedido: 3000), 2048)
+        XCTAssertEqual(FotosAMedida.escalon(natural: 2048, pedido: 1024), 1024)
+        let e = FotosAMedida.escalon(natural: 2048, pedido: 300)
+        XCTAssertGreaterThanOrEqual(e, 300)
+        XCTAssertLessThan(e, 430)
+        let foto = try XCTUnwrap(MapaLienzo.mapa(800, 400)?.makeImage())
+        let a = try XCTUnwrap(FotosAMedida.imagen(foto, recorte: nil, ancho: 200))
+        XCTAssertEqual(a.width, 200)
+        XCTAssertEqual(a.height, 100)
+        XCTAssertTrue(FotosAMedida.imagen(foto, recorte: nil, ancho: 200) === a, "la segunda vez no se hace nada")
+        XCTAssertEqual(FotosAMedida.imagen(foto, recorte: CGRect(x: 0, y: 0, width: 100, height: 50), ancho: 900)?.width, 100)
     }
 
     /// El lienzo se abre para mirarlo; el lapiz del riel edita y, otra vez,

@@ -258,6 +258,89 @@ final class PlanosMetalIPadTests: XCTestCase {
         XCTAssertGreaterThan(try pintados(grosor: 3), finas * 3 / 2)
     }
 
+    /// **Dos caras casi pegadas no se mezclan** (el piso y su losa, el panel y
+    /// su muro): gana la de delante en todos los pixeles; y si estan en el
+    /// mismo plano, siempre la misma.
+    func testDosCarasCasiPegadasNoSalenADientes() throws {
+        let m = try motor()
+        // El plano cercano sale de la matriz.
+        let c = Camara3d(objetivo: Punto3d(x: 3, y: -2, z: 1), rumbo: 0.7, altura: 0.35, dist: 40)
+        let matriz = camaraMatriz(camara: c, ancho: 128, alto: 128, radio: 60)
+        XCTAssertEqual(VistaModeloMetal.cerca(matriz), 0.4, accuracy: 1e-3)
+
+        // Un cuadrado (de 80 m) a la altura `z`, partido por una diagonal u otra.
+        func cara(z: Float, color: UInt32, elem: UInt32, otra: Bool, medio: Float = 40) -> [UInt32] {
+            let e: [(Float, Float)] = [(-medio, -medio), (medio, -medio), (medio, medio), (-medio, medio)]
+            let orden = otra ? [1, 2, 3, 1, 3, 0] : [0, 1, 2, 0, 2, 3]
+            return orden.flatMap { i -> [UInt32] in
+                [e[i].0.bitPattern, e[i].1.bitPattern, z.bitPattern, 127 << 16, color, elem]
+            }
+        }
+        let rojo: UInt32 = 0xFF00_00FF, verde: UInt32 = 0xFF00_FF00
+
+        /// Cuantos pixeles salen rojos y cuantos verdes.
+        func pintar(_ datos: [UInt32]) throws -> (rojos: Int, verdes: Int) {
+            let lado = 128
+            func textura(_ f: MTLPixelFormat, _ donde: MTLStorageMode) throws -> MTLTexture {
+                let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: lado, height: lado, mipmapped: false)
+                d.usage = .renderTarget
+                d.storageMode = donde
+                return try XCTUnwrap(m.dispositivo.makeTexture(descriptor: d))
+            }
+            let tex = try textura(.bgra8Unorm, .shared)
+            let pasada = MTLRenderPassDescriptor()
+            pasada.colorAttachments[0].texture = tex
+            pasada.colorAttachments[0].loadAction = .clear
+            pasada.colorAttachments[0].storeAction = .store
+            pasada.depthAttachment.texture = try textura(.depth32Float, .private)
+            pasada.depthAttachment.loadAction = .clear
+            pasada.depthAttachment.clearDepth = 0
+            let u = VistaModeloMetal.vista(c, ancho: 128, alto: 128, radio: 60, corte: nil, elegido: nil, aislado: nil,
+                                           claro: true, radioPuntos: 4)
+            let vb = try XCTUnwrap(datos.withUnsafeBytes { m.bufer(Data($0)) })
+            let cb = try XCTUnwrap(m.cola.makeCommandBuffer())
+            let enc = try XCTUnwrap(cb.makeRenderCommandEncoder(descriptor: pasada))
+            enc.setRenderPipelineState(try m.tuberia(fuente: SombreadoresCAD.modelo, claveFuente: "modelo", vertice: "vs_3d",
+                                                     fragmento: "ps_3d", color: .bgra8Unorm, profundidad: .depth32Float,
+                                                     muestras: 1, mezcla: false))
+            enc.setDepthStencilState(m.profundidad(escribe: true))
+            enc.setDepthBias(0, slopeScale: -1, clamp: 0)
+            enc.setVertexBuffer(vb, offset: 0, index: 0)
+            u.palabras.withUnsafeBytes { b in
+                if let base = b.baseAddress {
+                    enc.setVertexBytes(base, length: u.bytes, index: 1)
+                    enc.setFragmentBytes(base, length: u.bytes, index: 0)
+                }
+            }
+            enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: datos.count / 6)
+            enc.endEncoding()
+            cb.commit()
+            cb.waitUntilCompleted()
+            XCTAssertNil(cb.error)
+            var px = [UInt8](repeating: 0, count: lado * lado * 4)
+            tex.getBytes(&px, bytesPerRow: lado * 4, from: MTLRegionMake2D(0, 0, lado, lado), mipmapLevel: 0)
+            var r = (rojos: 0, verdes: 0)
+            for i in stride(from: 0, to: px.count, by: 4) {
+                if px[i + 2] > px[i + 1], px[i + 2] > 60 { r.rojos += 1 }
+                if px[i + 1] > px[i + 2], px[i + 1] > 60 { r.verdes += 1 }
+            }
+            return r
+        }
+        // El verde, un centimetro por encima (se mira desde arriba); en los
+        // dos ordenes de dibujo.
+        let abajo = cara(z: 0, color: rojo, elem: 7, otra: false, medio: 38)
+        let arriba = cara(z: 0.01, color: verde, elem: 9, otra: true)
+        for datos in [abajo + arriba, arriba + abajo] {
+            let n = try pintar(datos)
+            XCTAssertGreaterThan(n.verdes, 2_000)
+            XCTAssertEqual(n.rojos, 0, "asoma la de debajo")
+        }
+        // En el mismo plano: solo se ve una de las dos.
+        let mismo = try pintar(abajo + cara(z: 0, color: verde, elem: 9, otra: true))
+        XCTAssertEqual(min(mismo.rojos, mismo.verdes), 0, "\(mismo)")
+        XCTAssertGreaterThan(max(mismo.rojos, mismo.verdes), 2_000)
+    }
+
     func testElGrosorVaConLaPantalla() {
         XCTAssertEqual(PintorPlano.grosor(escala: 1), 1)
         XCTAssertEqual(PintorPlano.grosor(escala: 2), 1.5)

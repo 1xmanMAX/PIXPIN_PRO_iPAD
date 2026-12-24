@@ -180,6 +180,17 @@ public enum LetrasLienzo {
 
     // MARK: Pintar
 
+    private final class Renglones {
+        let lineas: [CTLine]
+        init(_ l: [CTLine]) { lineas = l }
+    }
+
+    nonisolated(unsafe) private static let hechos: NSCache<NSString, Renglones> = {
+        let c = NSCache<NSString, Renglones>()
+        c.countLimit = 600
+        return c
+    }()
+
     /// **Los renglones de `texto`** tal como se pintan: los saltos de linea
     /// y, si `anchoMax` es un ancho de verdad, partidos para que quepan
     /// (como en Windows, por palabras). Un renglon vacio cuenta.
@@ -229,7 +240,16 @@ public enum LetrasLienzo {
             atributos[NSAttributedString.Key(kCTStrokeWidthAttributeName as String)] = grosorFalsaNegrita
             atributos[NSAttributedString.Key(kCTStrokeColorAttributeName as String)] = color
         }
-        let lineas = renglones(texto, fuente: c.fuente, anchoMax: anchoMax, atributos: atributos)
+        // Hacer los renglones cuesta mas que pintarlos: se guardan.
+        let rgba = (color.components ?? []).map { "\($0)" }.joined(separator: ",")
+        let clave = "\(letra.nombre)|\(tam)|\(negrita)|\(cursiva)|\(anchoMax)|\(rgba)|\(texto)" as NSString
+        let lineas: [CTLine]
+        if let y = hechos.object(forKey: clave) {
+            lineas = y.lineas
+        } else {
+            lineas = renglones(texto, fuente: c.fuente, anchoMax: anchoMax, atributos: atributos)
+            hechos.setObject(Renglones(lineas), forKey: clave)
+        }
         ctx.saveGState()
         // El texto de Core Text va con la Y hacia arriba: se le da la vuelta.
         ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)

@@ -590,7 +590,7 @@ final class VistaModeloMetal: MTKView, UIGestureRecognizerDelegate {
         super.init(frame: CGRect(x: 0, y: 0, width: 800, height: 600), device: motor.dispositivo)
         colorPixelFormat = .bgra8Unorm
         depthStencilPixelFormat = .depth32Float
-        clearDepth = 1
+        clearDepth = 0 // la profundidad va al reves (`SombreadoresCAD.modelo`)
         sampleCount = muestras
         isPaused = true
         enableSetNeedsDisplay = true
@@ -773,10 +773,21 @@ final class VistaModeloMetal: MTKView, UIGestureRecognizerDelegate {
         u.f(Float(ancho))
         u.f(Float(alto))
         u.u(aislado.map { $0 + 1 } ?? 0)
-        u.f(Float(0))
+        u.f(cerca(paseo?.matriz ?? camaraMatriz(camara: c, ancho: ancho, alto: alto, radio: radio)))
         u.f(Float(0))
         u.f(Float(0))
         return u
+    }
+
+    /// El plano cercano de una matriz de Rust (`p * M`, por filas): de sus
+    /// columnas de la z y la w, `z = q·w - q·cerca`.
+    static func cerca(_ m: [Float]) -> Float {
+        guard m.count == 16 else { return 0.05 }
+        let q = hypot(hypot(Double(m[2]), Double(m[6])), Double(m[10]))
+        guard q > 0 else { return 0.05 }
+        let n = Double(m[15]) - Double(m[14]) / q
+        // Nunca cero (con coordenadas enormes la resta se queda sin cifras).
+        return Float(max(n, abs(Double(m[15])) * 1e-6, 1e-6))
     }
 
     private func tuberia(_ v: String, _ f: String, mezcla: Bool) throws -> MTLRenderPipelineState {
@@ -855,12 +866,12 @@ final class VistaModeloMetal: MTKView, UIGestureRecognizerDelegate {
         // 1. Lo opaco, un poco hacia atras para que las aristas queden encima.
         enc.setRenderPipelineState(try tuberia("vs_3d", "ps_3d", mezcla: false))
         enc.setDepthStencilState(escribe)
-        enc.setDepthBias(800, slopeScale: 1.5, clamp: 0)
+        enc.setDepthBias(0, slopeScale: -1, clamp: 0)
         dibujar(.opacos, .triangle)
         // 2. Las aristas, encima.
         enc.setDepthBias(0, slopeScale: 0, clamp: 0)
         if visor.aristas {
-            enc.setRenderPipelineState(try tuberia("vs_3d", "ps_arista", mezcla: true))
+            enc.setRenderPipelineState(try tuberia("vs_raya3d", "ps_arista", mezcla: true))
             enc.setDepthStencilState(lee)
             dibujar(.aristas, .line)
         }
@@ -868,12 +879,12 @@ final class VistaModeloMetal: MTKView, UIGestureRecognizerDelegate {
         if corte != nil {
             enc.setRenderPipelineState(try tuberia("vs_3d", "ps_tapa", mezcla: false))
             enc.setDepthStencilState(escribe)
-            enc.setDepthBias(800, slopeScale: 1.5, clamp: 0)
+            enc.setDepthBias(0, slopeScale: -1, clamp: 0)
             dibujar(.opacos, .triangle)
             enc.setDepthBias(0, slopeScale: 0, clamp: 0)
         }
         // 2b. Las rayas sueltas (curvas de nivel, ejes) y los puntos.
-        enc.setRenderPipelineState(try tuberia("vs_3d", "ps_linea", mezcla: true))
+        enc.setRenderPipelineState(try tuberia("vs_raya3d", "ps_linea", mezcla: true))
         enc.setDepthStencilState(escribe)
         dibujar(.lineas, .line)
         enc.setRenderPipelineState(try tuberia("vs_punto", "ps_punto", mezcla: false))
