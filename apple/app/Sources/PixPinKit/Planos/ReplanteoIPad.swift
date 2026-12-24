@@ -1437,8 +1437,6 @@ struct TarjetaPuntoIPad: View {
                     Button(Lengua.t("levantamiento-editar-corto")) { m.editar(p.nombre) }.buttonStyle(.bordered)
                     Button(Lengua.t("levantamiento-borrar"), role: .destructive) { m.hacer { $0.borrarTomado(nombre: p.nombre) } }
                         .buttonStyle(.bordered)
-                } else if p.cuenta {
-                    Button(Lengua.t("levantamiento-punto")) { m.nuevoPunto() }.buttonStyle(.bordered)
                 }
             }
         }
