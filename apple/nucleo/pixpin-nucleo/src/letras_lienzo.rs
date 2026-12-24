@@ -54,7 +54,10 @@ fn medir_con(m: &dyn Medidor, texto: &str, tam: f32, familia: &str, estilo: Esti
         Some(k) => k * tam,
         None => {
             let me = m.metricas(&letra);
-            (me.ascenso + me.descenso + me.hueco) * tam
+            // Ya vienen al tamano de la letra: multiplicarlas otra vez daba
+            // un alto de `tam` al cuadrado y el numero de «Numerito», que se
+            // centra con el, salia muy por encima de su figura.
+            me.ascenso + me.descenso + me.hueco
         }
     };
     let alto = paso * renglones.max(1) as f32;
@@ -77,6 +80,9 @@ mod pruebas {
         let (a2, h2) = medir_con(&m, "hola\nhola mundo", 20.0, "Nunito", EstiloDeTexto::default()).unwrap();
         assert!(a2 > a1);
         assert!((h2 - 2.0 * h1).abs() < 1e-3);
+        // Una del sistema, con las medidas de su fuente (0,8 + 0,2).
+        let (_, h) = medir_con(&m, "7", 20.0, "Segoe UI", EstiloDeTexto::default()).unwrap();
+        assert!((h - 20.0).abs() < 1e-3, "{h}");
         assert!(medir_con(&m, "x", 0.0, "Nunito", EstiloDeTexto::default()).is_none());
     }
 }

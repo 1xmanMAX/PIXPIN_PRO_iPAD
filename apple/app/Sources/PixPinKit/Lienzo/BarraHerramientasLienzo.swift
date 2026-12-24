@@ -278,7 +278,7 @@ struct BarraHerramientasLienzo: View {
                 modelo.panelDePiezas.toggle()
             }
             .popover(isPresented: Binding(get: { modelo.panelDePiezas }, set: { modelo.panelDePiezas = $0 }),
-                     arrowEdge: .bottom) {
+                     arrowEdge: .top) {
                 PanelDePiezas(modelo: modelo)
                     // La isla va en claro u oscuro segun el papel; el panel,
                     // con el del aparato (salian letras blancas en blanco).

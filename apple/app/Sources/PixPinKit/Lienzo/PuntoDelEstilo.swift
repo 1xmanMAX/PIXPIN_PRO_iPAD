@@ -609,12 +609,8 @@ struct EstiloEnSuPunto: View {
         case .pulso: IconoLienzoVista(icono: O.icono(rugosidad: estilo.rugosidad), lado: 20, color: tema.icono)
         case .relleno: IconoLienzoVista(icono: O.icono(estilo.relleno), lado: 20, color: tema.icono)
         case .opacidad:
-            ZStack {
-                Damero().clipShape(Circle())
-                Circle().fill(O.color(estilo.trazo).opacity(Double(estilo.opacidad)))
-            }
-            .overlay(Circle().strokeBorder(tema.icono.opacity(0.35), lineWidth: 1))
-            .frame(width: 22, height: 22)
+            // Medio lleno: con todo el color no se distinguia del trazo.
+            Image(systemName: "circle.lefthalf.filled").font(.system(size: 18)).foregroundStyle(tema.icono)
         }
     }
 }

@@ -42,7 +42,8 @@ struct PanelDePiezas: View {
             }
             .scrollIndicators(.hidden)
         }
-        .padding(16)
+        .padding([.horizontal, .top], 16)
+        .ignoresSafeArea(edges: .bottom)
         .foregroundStyle(Color.primary)
         .frame(minWidth: 320, idealWidth: 400, minHeight: 420, idealHeight: 560)
         .background(Color(uiColor: .systemBackground).ignoresSafeArea())
@@ -116,7 +117,7 @@ struct PanelDePiezas: View {
                 }
             }
         }
-        .padding(.bottom, 20)
+        .padding(.bottom, 40)
     }
 
     private func titulo(_ t: String) -> some View {
