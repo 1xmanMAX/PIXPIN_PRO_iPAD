@@ -121,7 +121,7 @@ public final class ModeloTareas: ObservableObject {
     private var ultimoToque: Date?
     private var turnoAvisoGrupo = UUID()
 
-    private let nucleo: Nucleo
+    let nucleo: Nucleo
     /// Lo que no se mueve bajo el raton mientras se mira (Windows 8ce1927):
     /// lo recien tachado y el orden, quietos hasta salir de Tareas.
     private let quietas = TareasQuietas.nuevas()
@@ -502,6 +502,19 @@ public final class ModeloTareas: ObservableObject {
         if let aviso { error = aviso }
     }
 
+    /// **La hora y la forma** de una tarea que ya esta.
+    func ponerAviso(_ t: TareaConLista, _ a: AvisoElegido) async {
+        await ponerNivel(t, a.forma.rawValue)
+        await recordar(t, en: a.cuando)
+        avisarGrupo(a.frase(), deshacer: [])
+    }
+
+    /// Como avisa ahora.
+    func formaDe(_ t: TareaConLista) -> ComoAvisa? {
+        guard t.tarea.recuerda != nil else { return nil }
+        return (try? nucleo.nivelDeTarea(chat: t.lista.chat, lista: t.lista.mensaje, indice: t.tarea.indice)).map(ComoAvisa.init(nivel:))
+    }
+
     /// **Como avisa** una tarea con hora (Windows ad70080e): 1 tarjeta,
     /// 2 llamada, 3 escalonado. Solo en este equipo; el vigia lo relee.
     public func ponerNivel(_ t: TareaConLista, _ nivel: UInt8) async {
@@ -520,6 +533,12 @@ public final class ModeloTareas: ObservableObject {
     /// imagenes (pegadas o soltadas en la caja) si las hay.
     public func apuntar(_ texto: String, imagenes: [URL] = [], asignatura: String = "",
                         en destino: ListaTareas? = nil) async {
+        await apuntar(texto, imagenes: imagenes, asignatura: asignatura, en: destino, aviso: nil)
+    }
+
+    /// Lo mismo, y con `aviso` le pone la hora y la forma de avisar.
+    func apuntar(_ texto: String, imagenes: [URL], asignatura: String, en destino: ListaTareas?,
+                 aviso: AvisoElegido?) async {
         ultimoToque = Date()
         let limpio = texto.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !limpio.isEmpty || !imagenes.isEmpty else { return }
@@ -528,7 +547,7 @@ public final class ModeloTareas: ObservableObject {
         let desfase = desfaseLocalMs()
         do {
             let (chat, mensaje) = (destino?.chat, destino?.mensaje)
-            let lista = try await Task.detached(priority: .userInitiated) {
+            let lista = try await Task.detached(priority: .userInitiated) { () throws -> ListaTareas in
                 if let chat, let mensaje {
                     // La lista abierta desde el chat (Windows `apuntar_en`).
                     return try nucleo.apuntarTareaConImagenesEn(chat: chat, mensaje: mensaje, texto: limpio,
@@ -541,6 +560,17 @@ public final class ModeloTareas: ObservableObject {
                                                       desfaseMs: desfase)
             }.value
             error = nil
+            // La recien apuntada es la ultima de su lista. La forma antes que
+            // la hora: el vigia lee las dos al oir el cambio.
+            if let aviso, let t = lista.tareas.max(by: { $0.indice < $1.indice }) {
+                let local = milisegundosLocales(aviso.cuando), nivel = aviso.forma.rawValue
+                try await Task.detached(priority: .userInitiated) {
+                    _ = try nucleo.ponerNivelDeTarea(chat: lista.chat, lista: lista.mensaje, indice: t.indice, nivel: nivel)
+                    _ = try nucleo.ponerHoraTarea(chat: lista.chat, lista: lista.mensaje, indice: t.indice, crudo: t.crudo,
+                                                  cuandoLocalMs: local)
+                }.value
+                avisarGrupo(aviso.frase(), deshacer: [])
+            }
             NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
             NotificationCenter.default.post(name: .pixpinTareasCambiadas, object: lista.chat)
         } catch {

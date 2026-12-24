@@ -18,6 +18,11 @@ final class DictadoAsistente: ObservableObject {
     private var tarea: SFSpeechRecognitionTask?
     /// Lo que habia en la caja al empezar (lo dicho va detras).
     private var antes = ""
+    /// Lo ultimo entendido, y si ya se pidio parar.
+    private var ultimo = ""
+    private var parando = false
+    /// Desde cuando escucha.
+    private(set) var desde: Date?
     private var alAcabar: ((String) -> Void)?
     /// Donde se va guardando lo dicho (el microfono de Tareas, Windows
     /// e766ffbd): al acabar queda en [`grabacion`].
@@ -37,11 +42,15 @@ final class DictadoAsistente: ObservableObject {
             aviso = "Falta el permiso del micrófono (Ajustes → Privacidad y seguridad → Micrófono)."
             return
         }
-        guard await TranscriptorVoz.autorizar(), let reconocedor = TranscriptorVoz.reconocedorLocal() else {
+        let reconocedor = await TranscriptorVoz.autorizar() ? TranscriptorVoz.reconocedorLocal() : nil
+        // Con grabacion, sin pasar a texto tambien vale: queda la voz.
+        guard reconocedor != nil || grabarEn != nil else {
             aviso = "Este aparato no puede pasar la voz a texto sin internet (o falta el permiso)."
             return
         }
         antes = caja.isEmpty ? "" : caja + " "
+        ultimo = antes
+        parando = false
         self.alAcabar = alAcabar
         let pedido = SFSpeechAudioBufferRecognitionRequest()
         pedido.requiresOnDeviceRecognition = true
@@ -83,16 +92,23 @@ final class DictadoAsistente: ObservableObject {
         }
         self.motor = motor
         self.pedido = pedido
+        desde = Date()
         escuchando = true
         let antes = self.antes
-        tarea = reconocedor.recognitionTask(with: pedido) { [weak self] r, error in
+        tarea = reconocedor?.recognitionTask(with: pedido) { [weak self] r, error in
             let texto = r?.bestTranscription.formattedString
             let final = (r?.isFinal ?? false) || error != nil
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    if let texto { alTexto(antes + texto) }
-                    if final { self.acabar(antes + (texto ?? "")) }
+                    if let texto {
+                        self.ultimo = antes + texto
+                        alTexto(self.ultimo)
+                    }
+                    guard final else { return }
+                    // El reconocedor se cansa (un silencio): si se graba, se
+                    // sigue grabando hasta que lo pare quien habla.
+                    if self.archivo != nil, !self.parando { self.tarea = nil } else { self.acabar(self.ultimo) }
                 }
             }
         }
@@ -100,15 +116,26 @@ final class DictadoAsistente: ObservableObject {
 
     /// Suelta el microfono: lo entendido hasta aqui es lo final.
     func parar() {
-        guard escuchando else { return }
+        guard escuchando, !parando else { return }
+        parando = true
         motor?.inputNode.removeTap(onBus: 0)
         motor?.stop()
+        guard tarea != nil else { return acabar(ultimo) }
         pedido?.endAudio()
+        // Si el reconocedor no contesta, lo entendido hasta aqui.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.parando else { return }
+                self.acabar(self.ultimo)
+            }
+        }
     }
 
     private func acabar(_ texto: String) {
         guard escuchando else { return }
         escuchando = false
+        parando = false
+        desde = nil
         motor?.inputNode.removeTap(onBus: 0)
         motor?.stop()
         motor = nil

@@ -194,14 +194,14 @@ public final class AvisosMini: ObservableObject {
         sonando = []
     }
 
-    /// Un sonido de alarma del sistema cada dos segundos, como mucho un
+    /// El tono de PinDesk cada dos segundos, como mucho un
     /// minuto (iOS no tiene el bucle de `NSSound`).
     private func sonar() {
         guard sonido == nil else { return }
         sonido = Task { @MainActor [weak self] in
             let fin = Date().addingTimeInterval(60)
             while !Task.isCancelled, Date() < fin {
-                AudioServicesPlayAlertSound(SystemSoundID(1005))
+                TonoDeAviso.elegido.sonar()
                 try? await Task.sleep(for: .seconds(2))
             }
             self?.sonido = nil
@@ -226,7 +226,7 @@ public final class AvisosMini: ObservableObject {
         let contenido = UNMutableNotificationContent()
         contenido.title = texto
         contenido.body = miniapp == "alarma" ? "Alarma" : "Tiempo cumplido"
-        contenido.sound = .default
+        contenido.sound = TonoDeAviso.deNotificacion
         let partes = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: cuando)
         let peticion = UNNotificationRequest(identifier: id, content: contenido,
                                              trigger: UNCalendarNotificationTrigger(dateMatching: partes, repeats: false))

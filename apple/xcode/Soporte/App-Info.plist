@@ -192,6 +192,7 @@
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>io.github.1xmanmax.pixpin.sincronizar</string>
+		<string>io.github.1xmanmax.pixpin.sincronizar.largo</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict/>

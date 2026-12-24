@@ -2,8 +2,8 @@
 // Buscar, como `cabecera.rs` de Windows y `Cabecera.swift` del Mac: 64 de
 // alto en el fondo de `Paleta.v2` (#1C1C1E de noche, #F2F2F7 de dia) con
 // una linea fina debajo; el titulo (17, negrita) y su subtitulo (12, gris)
-// a la izquierda, el buscador justo despues (hasta 520) y los botones
-// propios de cada seccion a la derecha (40 de alto, pastillas de cristal).
+// a la izquierda y, a la derecha, la lupa (que vuelve caja el titulo, como en
+// un chat) y los botones propios de cada seccion a la derecha (40 de alto, pastillas de cristal).
 //
 // En el iPad no hay ventanas que cerrar ni arrastrar: es la cabecera de la
 // seccion (la barra lateral hace de bandeja). Mismos nombres que en el Mac
@@ -43,6 +43,9 @@ public struct Cabecera<Botones: View>: View {
     /// Empujada en una pila (o en la columna de la derecha del iPad): el
     /// «‹» de volver va aqui, a la izquierda del titulo, en la misma fila.
     @Environment(\.volverDeLaPila) private var volver
+    /// **Buscar, como en un chat** (el usuario, 24-dic): solo una lupa; al
+    /// tocarla el titulo se vuelve la caja, y al soltarla vuelve.
+    @State private var abierta = false
 
     public init(_ titulo: String, subtitulo: String = "", buscador: BuscadorCabecera? = nil,
                 @ViewBuilder botones: () -> Botones) {
@@ -55,11 +58,46 @@ public struct Cabecera<Botones: View>: View {
     /// En una ventana estrecha (Split View, Slide Over) el titulo encoge.
     private var anchoTitulo: CGFloat { clase == .compact ? 120 : 200 }
 
+    /// La caja siempre a la vista: la de una pantalla que es para buscar.
+    private var siempre: BuscadorCabecera? { buscador?.enfocar == true ? buscador : nil }
+    /// La caja en el sitio del titulo, si se esta buscando.
+    private var enElTitulo: BuscadorCabecera? {
+        guard let b = buscador, siempre == nil, abierta || !b.texto.wrappedValue.isEmpty else { return nil }
+        return BuscadorCabecera(b.texto, pista: b.pista, enfocar: true, aviso: b.aviso)
+    }
+
+    private func cerrarBusqueda() {
+        buscador?.texto.wrappedValue = ""
+        withAnimation(.easeOut(duration: 0.18)) { abierta = false }
+    }
+
+    private func abrirBusqueda() { withAnimation(.easeOut(duration: 0.18)) { abierta = true } }
+
     public var body: some View {
-        if clase == .compact {
-            compacta
-        } else {
-            entera
+        Group {
+            if clase == .compact {
+                compacta
+            } else {
+                entera
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: buscador?.aviso ?? Notification.Name("pixpin.sin-aviso"))) { _ in
+            abierta = true
+        }
+    }
+
+    /// La lupa que abre la caja (⌘F con teclado).
+    @ViewBuilder private var lupa: some View {
+        if buscador != nil, siempre == nil {
+            BotonCabecera(icono: "magnifyingglass", ayuda: "Buscar", accion: abrirBusqueda).keyboardShortcut("f")
+        }
+    }
+
+    /// La caja y su ✕, en el sitio del titulo.
+    private func cajaEnElTitulo(_ b: BuscadorCabecera) -> some View {
+        HStack(spacing: 8) {
+            CajaBuscador(buscador: b, alSoltar: { if b.texto.wrappedValue.isEmpty { cerrarBusqueda() } })
+            BotonCabecera(icono: "xmark", ayuda: "Cerrar la búsqueda", accion: cerrarBusqueda)
         }
     }
 
@@ -94,17 +132,22 @@ public struct Cabecera<Botones: View>: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 botonVolver(margen: 12)
-                titulos
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, volver == nil ? 16 : 2)
-                HStack(spacing: 8) {
-                    botones
+                if let b = enElTitulo {
+                    cajaEnElTitulo(b).padding(.leading, volver == nil ? 12 : 0).padding(.trailing, 12)
+                } else {
+                    titulos
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, volver == nil ? 16 : 2)
+                    HStack(spacing: 8) {
+                        lupa
+                        botones
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.trailing, 12)
                 }
-                .fixedSize(horizontal: true, vertical: false)
-                .padding(.trailing, 12)
             }
             .frame(height: 56)
-            if let buscador {
+            if let buscador = siempre {
                 CajaBuscador(buscador: buscador)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 16)
@@ -122,10 +165,21 @@ public struct Cabecera<Botones: View>: View {
     /// buscador en su fila debajo; o los botones en la suya, que corre de
     /// lado. Nunca se aprietan los rotulos («K», «H», «…»).
     private var entera: some View {
-        ViewThatFits(in: .horizontal) {
-            enUnaFila
-            buscadorDebajo
-            botonesDebajo
+        Group {
+            if let b = enElTitulo {
+                HStack(spacing: 0) {
+                    botonVolver(margen: 16)
+                    cajaEnElTitulo(b).frame(maxWidth: 620).padding(.horizontal, 16)
+                    Spacer(minLength: 0)
+                }
+                .frame(height: Self.alto)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    enUnaFila
+                    buscadorDebajo
+                    botonesDebajo
+                }
+            }
         }
         .frame(maxWidth: .infinity)
         .background(Paleta.v2.fondo)
@@ -144,6 +198,7 @@ public struct Cabecera<Botones: View>: View {
 
     private var losBotones: some View {
         HStack(spacing: 10) {
+            lupa
             botones
         }
     }
@@ -154,7 +209,7 @@ public struct Cabecera<Botones: View>: View {
             titulos
                 .frame(width: anchoTitulo, alignment: .leading)
                 .padding(.leading, volver == nil ? 20 : 12)
-            if let buscador {
+            if let buscador = siempre {
                 CajaBuscador(buscador: buscador)
                     .frame(minWidth: 200, idealWidth: 200, maxWidth: 520)
                     .padding(.leading, 12)
@@ -176,7 +231,7 @@ public struct Cabecera<Botones: View>: View {
                     .padding(.trailing, 16)
             }
             .frame(height: Self.alto)
-            if let buscador {
+            if let buscador = siempre {
                 CajaBuscador(buscador: buscador)
                     .frame(minWidth: 200, idealWidth: 200, maxWidth: .infinity)
                     .padding(.horizontal, 16)
@@ -189,7 +244,7 @@ public struct Cabecera<Botones: View>: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 titulosConVolver
-                if let buscador {
+                if let buscador = siempre {
                     CajaBuscador(buscador: buscador)
                         .frame(maxWidth: .infinity)
                 } else {
@@ -219,6 +274,8 @@ public extension Cabecera where Botones == EmptyView {
 /// de vaciarlo. ⌘F (teclado del iPad) le da el foco.
 struct CajaBuscador: View {
     let buscador: BuscadorCabecera
+    /// Al irse el foco (la caja que sale de la lupa se cierra vacia).
+    var alSoltar: () -> Void = {}
     @FocusState private var foco: Bool
 
     var body: some View {
@@ -256,6 +313,7 @@ struct CajaBuscador: View {
                 .strokeBorder(foco ? Paleta.v2.acento : Color.primary.opacity(0.1), lineWidth: 1)
         }
         .onAppear { if buscador.enfocar { foco = true } }
+        .onChange(of: foco) { _, si in if !si { alSoltar() } }
         .onReceive(NotificationCenter.default.publisher(for: buscador.aviso ?? Notification.Name("pixpin.sin-aviso"))) { _ in
             foco = true
         }

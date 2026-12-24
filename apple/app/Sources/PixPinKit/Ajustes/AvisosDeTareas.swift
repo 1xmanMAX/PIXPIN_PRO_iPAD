@@ -25,6 +25,7 @@ struct SeccionAvisosDeTareas: View {
         } header: {
             Text("Llamadas")
         }
+        SeccionDeTonos()
         if let a {
             Section {
                 ForEach(Self.formas, id: \.0) { n, icono, ayuda in

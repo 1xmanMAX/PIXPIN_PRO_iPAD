@@ -366,6 +366,13 @@ public final class Recordatorios {
         return leidos.map { RecordatorioPuesto($0, desfaseHoy: desfase) }.sorted { $0.cuando < $1.cuando }
     }
 
+    /// **Los vuelve a poner** (cambio el tono: cada notificacion lleva el suyo).
+    func volverAPonerlos() {
+        CentroAvisos.compartido.quitar(Array(enElSistema))
+        enElSistema = []
+        releer()
+    }
+
     /// Releer tras un rato sin cambios (varios cambios seguidos, una vez).
     func releerConCalma() {
         releerLuego?.cancel()

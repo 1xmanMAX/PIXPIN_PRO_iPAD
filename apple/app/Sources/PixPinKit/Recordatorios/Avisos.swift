@@ -193,21 +193,22 @@ struct CampanaRecordatorios: View {
                         }
                     }
                 }
-                .frame(maxHeight: 360)
             }
         }
-        .padding(14)
-        .frame(width: 340)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(minWidth: 320, idealWidth: 360)
     }
 
     private func fila(_ r: RecordatorioPuesto, vencida: Bool) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Image(systemName: r.tarea == nil || r.nivel >= 2 ? "phone.fill" : "bell.fill")
-                .foregroundStyle(vencida ? Color.red : Color.orange)
-                .frame(width: 18)
+            let forma = r.tarea == nil ? ComoAvisa.llamada : ComoAvisa(nivel: r.nivel)
+            Image(systemName: forma.icono).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 32, height: 32)
+                .background((vencida ? Color.red : forma.color).gradient, in: Circle())
             VStack(alignment: .leading, spacing: 2) {
                 Text(r.texto).lineLimit(2)
-                Text(AtajosDeHora.legible(r.cuando, ahora: Date()))
+                Text(vencida ? "Era " + AvisoElegido.momento(r.cuando) : AvisoElegido(cuando: r.cuando, forma: forma).frase())
                     .font(.caption).foregroundStyle(vencida ? Color.red : Color.secondary)
             }
             Spacer(minLength: 0)

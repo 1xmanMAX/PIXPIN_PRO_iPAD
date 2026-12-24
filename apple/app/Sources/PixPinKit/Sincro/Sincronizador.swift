@@ -159,6 +159,12 @@ public final class Sincronizador: ObservableObject {
     private let relojAuto = RelojSincro()
     /// Cuantos avisos de cambio van: la huella de los chats para el reloj.
     private var cambios: UInt64 = 0
+    /// Los que habia en la ultima vuelta que salio bien.
+    private var cambiosMandados: UInt64 = 0
+    /// Si se cambio algo aqui que nadie tiene aun, y hay a quien mandarlo.
+    var quedaPorMandar: Bool { cambios != cambiosMandados && automatica && !bajoConsumo && hayAlguienCerca }
+    /// Si contesta alguno del grupo.
+    var hayAlguienCerca: Bool { filas.contains { $0.direccion != nil } }
     /// El unico sueno hasta lo proximo que toque.
     private var espera: Task<Void, Never>?
     /// Una vuelta automatica (o de tareas) en marcha.
@@ -474,6 +480,7 @@ public final class Sincronizador: ObservableObject {
         let lista = filas.filter { $0.direccion != nil }
         guard !lista.isEmpty, !ocupado else { return true }
         let manual = motivo == .manual
+        let alEmpezar = cambios
         ocupado = true
         // Toda la ronda cuenta como una vuelta (`lanzar_con_todos` de
         // Windows): sale si quedo al dia con alguno; que uno estuviera
@@ -530,6 +537,7 @@ public final class Sincronizador: ObservableObject {
             if manual { error = t } else { ultimoResultado = rotulo + "no se pudo (\(t))" }
             return false
         }
+        if fallaron.isEmpty { cambiosMandados = alEmpezar }
         let titulo = alDia.count == 1 ? "Al día con \(alDia[0])" : "Al día con \(alDia.count) aparatos"
         if let primero = fallaron.first {
             avisos.append("Quedó pendiente \(fallaron.map { "«\($0.0)»" }.joined(separator: ", ")): \(primero.1)")

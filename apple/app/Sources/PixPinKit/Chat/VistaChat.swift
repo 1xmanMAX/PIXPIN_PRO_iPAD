@@ -200,28 +200,19 @@ public struct VistaChat: View {
         }
     }
 
+    /// **Lo de arriba y lo de abajo flotan** (el usuario, 24-dic, como
+    /// Telegram): la conversacion ocupa toda la pantalla y pasa por detras,
+    /// difuminada en el color del papel (`BrumaDelPapel`).
     private var cuerpoDelChat: some View {
-        VStack(spacing: 0) {
-            cabecera
-            if ficha?.esAsistente == true {
-                CabeceraDelAsistente(almacen: almacen, chat: chat)
+        conversacionDeslizable
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(spacing: 0) { arriba }
+                    .background { BrumaDelPapel(borde: .top) }
             }
-            if buscador.abierto {
-                BarraBuscarEnChat(buscador: buscador, verEnContexto: verEnContexto)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) { abajo }
+                    .background { BrumaDelPapel(borde: .bottom) }
             }
-            if esDeAsignaturas, !chipsAsignaturas.isEmpty {
-                FilaDeAsignaturas(chips: chipsAsignaturas, elegida: asignaturaElegida) { cual in
-                    asignaturaElegida = cual
-                    asignaturaDesde = Int64(Date().timeIntervalSince1970 * 1000)
-                }
-                Divider()
-            }
-            if let fijado, !buscador.filtrando {
-                BarraDeFijado(fijado: fijado) { ir(a: fijado.id) }
-            }
-            conversacion
-            abajo
-        }
         .background(PapelChat().ignoresSafeArea())
         .task {
             // Si se vino por un salto, la carga es la suya.
@@ -372,14 +363,27 @@ public struct VistaChat: View {
 
     // MARK: La conversacion
 
-    private var conversacion: some View {
-        VStack(spacing: 0) {
-            // «Enviados» (Windows 72a39366): cuanto dura lo de aqui.
-            if chat == idDeEnviados() {
-                FranjaDeEnviados(almacen: almacen, chat: chat)
-                Divider()
+    /// La cabecera y las franjas que salen debajo de ella.
+    @ViewBuilder private var arriba: some View {
+        cabecera
+        if ficha?.esAsistente == true {
+            CabeceraDelAsistente(almacen: almacen, chat: chat)
+        }
+        if buscador.abierto {
+            BarraBuscarEnChat(buscador: buscador, verEnContexto: verEnContexto)
+        }
+        if esDeAsignaturas, !chipsAsignaturas.isEmpty {
+            FilaDeAsignaturas(chips: chipsAsignaturas, elegida: asignaturaElegida) { cual in
+                asignaturaElegida = cual
+                asignaturaDesde = Int64(Date().timeIntervalSince1970 * 1000)
             }
-            conversacionDeslizable
+        }
+        if let fijado, !buscador.filtrando {
+            BarraDeFijado(fijado: fijado) { ir(a: fijado.id) }
+        }
+        // «Enviados» (Windows 72a39366): cuanto dura lo de aqui.
+        if chat == idDeEnviados() {
+            FranjaDeEnviados(almacen: almacen, chat: chat)
         }
     }
 
@@ -1281,6 +1285,38 @@ struct PapelChat: View {
     var body: some View {
         LinearGradient(colors: [Paleta.proyectos.papelArriba, Paleta.proyectos.papelAbajo],
                        startPoint: .top, endPoint: .bottom)
+    }
+}
+
+/// **La bruma de los bordes del chat**: lo que pasa por detras de las barras
+/// se difumina y se funde con el papel (de dia aclara, de noche oscurece),
+/// mas cuanto mas cerca del borde; donde acaba no hay raya.
+struct BrumaDelPapel: View {
+    let borde: VerticalEdge
+    @Environment(\.colorScheme) private var esquema
+
+    /// Lo que asoma mas alla de la barra, hasta quedar en nada.
+    private static let asoma: CGFloat = 22
+
+    private var papel: Color { borde == .top ? Paleta.proyectos.papelArriba : Paleta.proyectos.papelAbajo }
+
+    private func degradado(_ colores: [Color]) -> LinearGradient {
+        LinearGradient(colors: colores, startPoint: borde == .top ? .top : .bottom,
+                       endPoint: borde == .top ? .bottom : .top)
+    }
+
+    var body: some View {
+        let noche = esquema == .dark
+        ZStack {
+            Rectangle().fill(.ultraThinMaterial)
+                .mask { degradado([.black, .black, .black.opacity(0.7), .clear]) }
+            degradado([papel.opacity(0.9), papel.opacity(0.7), papel.opacity(0.35), papel.opacity(0)])
+            degradado([(noche ? Color.black : .white).opacity(noche ? 0.3 : 0.28), .clear])
+        }
+        .padding(borde == .top ? .bottom : .top, -Self.asoma)
+        .ignoresSafeArea(.container, edges: borde == .top ? .top : .bottom)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

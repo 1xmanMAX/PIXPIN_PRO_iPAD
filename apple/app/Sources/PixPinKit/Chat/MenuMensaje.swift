@@ -346,7 +346,7 @@ final class ChatAbierto: ObservableObject {
         let contenido = UNMutableNotificationContent()
         contenido.title = "Recordatorio"
         contenido.body = texto
-        contenido.sound = .default
+        contenido.sound = TonoDeAviso.deNotificacion
         contenido.userInfo = [AvisosRecordatorio.claveChat: chat, AvisosRecordatorio.claveId: id]
         let partes = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: cuando)
         let peticion = UNNotificationRequest(identifier: AvisosRecordatorio.identificador(chat: chat, id: id),
@@ -979,7 +979,6 @@ struct BarraDeFijado: View {
         .buttonStyle(.plain)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .background(Paleta.chat.cabecera, ignoresSafeAreaEdges: [])
     }
 }
 

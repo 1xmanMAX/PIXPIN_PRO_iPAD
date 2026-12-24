@@ -230,6 +230,20 @@ capturas)
             sleep 4
             xcrun simctl io "$udid" screenshot "$DIST/capturas/widgets-$de$modo.png" >/dev/null 2>&1 || true
         done
+        # Apuntar una tarea con hora (mantener pulsado enviar).
+        xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
+        xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion tareas -PixPinModo aviso \
+            -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+        sleep 7
+        xcrun simctl io "$udid" screenshot "$DIST/capturas/tareas-${de}aviso.png" >/dev/null 2>&1 || true
+        # La llamada: sonando y contestada.
+        for modo in llamada en-llamada; do
+            xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
+            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion tareas -PixPinModo "$modo" \
+                -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+            sleep 6
+            xcrun simctl io "$udid" screenshot "$DIST/capturas/tareas-$de$modo.png" >/dev/null 2>&1 || true
+        done
         # Cada pantalla de Ajustes.
         for modo in aparato apariencia funciones recordatorios voz asistente documentos lienzo sincro avanzado; do
             [[ "$tipo" == iPad && "$modo" != apariencia ]] && continue

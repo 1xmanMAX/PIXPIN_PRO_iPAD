@@ -127,7 +127,9 @@ final class RecordatoriosHorarioTests: XCTestCase {
         XCTAssertTrue(Llamada.tocaColgar(.sonando, desde: t0, ahora: t0.addingTimeInterval(45), acaboEn: nil))
         XCTAssertFalse(Llamada.tocaColgar(.contestada, desde: t0, ahora: t0.addingTimeInterval(500), acaboEn: nil),
                        "mientras suena la nota no cuelga")
-        XCTAssertTrue(Llamada.tocaColgar(.contestada, desde: t0, ahora: t0.addingTimeInterval(11), acaboEn: t0.addingTimeInterval(10)))
+        XCTAssertTrue(Llamada.tocaColgar(.contestada, desde: t0, ahora: t0.addingTimeInterval(11), acaboEn: t0.addingTimeInterval(2)))
+        XCTAssertFalse(Llamada.tocaColgar(.contestada, desde: t0, ahora: t0.addingTimeInterval(11), acaboEn: t0.addingTimeInterval(10)),
+                       "da tiempo a repetir o a marcarla hecha")
         XCTAssertEqual(Llamada.titulo("  "), "Llamada")
         XCTAssertTrue(Llamada.aunSuena(t0, ahora: t0.addingTimeInterval(60)))
         XCTAssertFalse(Llamada.aunSuena(t0, ahora: t0.addingTimeInterval(11 * 60)), "eso ya es una llamada perdida")
@@ -193,5 +195,45 @@ final class RecordatoriosHorarioTests: XCTestCase {
         XCTAssertEqual(String(decoding: d.prefix(4), as: UTF8.self), "RIFF")
         XCTAssertEqual(String(decoding: d[8 ..< 12], as: UTF8.self), "WAVE")
         XCTAssertLessThan(TonoLlamada.segundos, 30)
+    }
+
+    /// Los tonos de PinDesk: suenan, no saturan y vibran con el mismo ritmo.
+    func testLosTonosDePinDesk() {
+        for t in TonoDeAviso.allCases where t != .sistema {
+            let m = Sintetizador.muestras(t.golpes, timbre: t.timbre, segundos: 1.5, porSegundo: 8000)
+            XCTAssertEqual(m.count, 12_000)
+            XCTAssertEqual(m.map(abs).max() ?? 0, 0.89, accuracy: 0.01, t.nombre)
+            XCTAssertGreaterThanOrEqual(Vibrador.eventos(t.golpes).count, t.golpes.count)
+            XCTAssertEqual(Vibrador.eventos(t.golpes).first?.relativeTime, 0)
+        }
+        XCTAssertTrue(TonoDeAviso.sistema.golpes.isEmpty)
+        XCTAssertNil(TonoDeAviso.sistema.preparar())
+        let d = Sintetizador.wav([0, 1, -1], porSegundo: 8000)
+        XCTAssertEqual(d.count, 44 + 6)
+        XCTAssertEqual(String(decoding: d.prefix(4), as: UTF8.self), "RIFF")
+        // El timbre cabe entero en cada vuelta de tres segundos.
+        for t in TimbreDeLlamada.allCases {
+            XCTAssertLessThan((t.golpes.last.map { $0.en + $0.largo }) ?? 0, TimbreDeLlamada.vuelta)
+        }
+    }
+
+    func testDeslizarParaContestar() {
+        XCTAssertTrue(DeslizarParaContestar.contesta(240, impulso: 240, recorrido: 300))
+        XCTAssertTrue(DeslizarParaContestar.contesta(120, impulso: 500, recorrido: 300), "un tirón rápido")
+        XCTAssertFalse(DeslizarParaContestar.contesta(120, impulso: 150, recorrido: 300))
+        XCTAssertFalse(DeslizarParaContestar.contesta(10, impulso: 900, recorrido: 300), "un roce no contesta")
+    }
+
+    /// Lo que dice el boton de la hoja de la hora y la forma.
+    func testComoAvisaUnaTarea() throws {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = .current
+        let ahora = try XCTUnwrap(c.date(from: DateComponents(year: 2026, month: 12, day: 24, hour: 7)))
+        XCTAssertTrue(AvisoElegido.momento(ahora.addingTimeInterval(1860), ahora: ahora, calendario: c).hasPrefix("hoy a las "))
+        XCTAssertTrue(AvisoElegido.momento(ahora.addingTimeInterval(86_400), ahora: ahora, calendario: c).hasPrefix("mañana a las "))
+        XCTAssertTrue(AvisoElegido.momento(ahora.addingTimeInterval(5 * 86_400), ahora: ahora, calendario: c).hasPrefix("el "))
+        XCTAssertTrue(AvisoElegido(cuando: ahora, forma: .voz).boton(ahora: ahora).hasPrefix("Llamarme hoy"))
+        XCTAssertTrue(AvisoElegido(cuando: ahora, forma: .notificacion).boton(ahora: ahora).hasPrefix("Recordarme hoy"))
+        XCTAssertEqual([1, 2, 3, 4].map { ComoAvisa(nivel: $0) }, [.notificacion, .llamada, .llamada, .voz])
     }
 }
