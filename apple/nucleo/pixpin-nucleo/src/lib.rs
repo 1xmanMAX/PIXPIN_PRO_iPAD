@@ -133,9 +133,11 @@ pub mod magia;
 // Fusionar paginas del PDF del proyecto en un lienzo (iPad, 25-oct).
 pub mod arrastrar_original;
 pub mod fusionar_paginas;
+pub mod letras_que_viajan;
 pub mod ocr_de_escaneados;
 pub mod pdf_del_proyecto;
 pub mod pila_lienzo;
+pub mod pixagent;
 pub mod por_que_se_cerro;
 pub mod tarjeta_de_aviso;
 // La zona al chat como sublienzo y el salto por su enlace (iPad, 25-oct).

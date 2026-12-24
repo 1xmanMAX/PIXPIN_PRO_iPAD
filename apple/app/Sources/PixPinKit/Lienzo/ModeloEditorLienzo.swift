@@ -46,6 +46,9 @@ public final class ModeloEditorLienzo: ObservableObject {
     }
     /// Si tocar el lienzo hace algo en el dibujo. Mirando, solo con el marco
     /// del riel en la mano.
+    /// Es un cuaderno: sus hojas ya son los marcos con que se exporta, y no
+    /// hay mas marcos que poner.
+    @Published var esCuaderno = false
     var sePinta: Bool { editando || herramienta == "marco" }
     @Published public private(set) var puedeDeshacer = false
     @Published public var error: String?
@@ -282,7 +285,7 @@ public final class ModeloEditorLienzo: ObservableObject {
 
     public func elegir(_ nombre: String) {
         // Apagada en Ajustes → Lienzo: no se coge (como `Mano::permitida`).
-        guard !ocultas.contains(nombre) else { return }
+        guard !ocultas.contains(nombre), !(esCuaderno && nombre == "marco") else { return }
         // Otra herramienta: la zona vuelve a ser la copia en el lienzo.
         zonaAlChat = false
         alElegir?(nombre)

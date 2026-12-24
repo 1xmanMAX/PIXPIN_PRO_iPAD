@@ -293,8 +293,8 @@ public enum FilasAjustes {
     static var voz: [FilaAjuste] {
         let g = "Leer en voz alta"
         var microsoft = FilaAjuste(
-            id: "voces-microsoft", seccion: .voz, grupo: g, titulo: "Voces de Microsoft",
-            ayuda: "Muy naturales y gratis; no es un servicio oficial y el texto va a Microsoft. Si no contestan, se lee con la voz del \(esteAparato).",
+            id: "voces-microsoft", seccion: .voz, grupo: g, titulo: "Voces naturales de Microsoft",
+            ayuda: "Se usan cuando el \(esteAparato) no tiene una voz premium de ese idioma. Son gratis, pero el texto va a Microsoft. Sin internet se lee con la del \(esteAparato).",
             control: .interruptor(get: { _ in vocesMicrosoft },
                                   set: { m, v in
                                       UserDefaults.standard.set(v, forKey: claveVocesMicrosoft)
@@ -309,7 +309,7 @@ public enum FilasAjustes {
         for (lengua, nombre) in idiomasDeVoz {
             var f = FilaAjuste(
                 id: "voz-\(lengua)", seccion: .voz, grupo: "Voz del \(esteAparato)", titulo: "Voz para leer en \(nombre)",
-                ayuda: lengua == "es" ? "La que suena sin las voces de Microsoft. Las mejoradas se bajan en Ajustes del \(esteAparato) › Accesibilidad › Contenido leído › Voces." : "",
+                ayuda: lengua == "es" ? "En automático: la premium del \(esteAparato) si la hay y, si no, la de Microsoft. Si eliges una, se lee siempre con ella. Las premium se bajan en Ajustes del \(esteAparato) › Accesibilidad › Contenido leído › Voces." : "",
                 control: .vista { m in AnyView(EleccionVozIPad(lengua: lengua, modelo: m)) })
             f.cambiada = { _ in VozAlta.preferida(lengua: lengua) != nil }
             f.restablecerOtro = { m in
@@ -641,7 +641,7 @@ struct EleccionVozIPad: View {
                         VozAlta.ponerPreferida(nueva.isEmpty ? nil : nueva, lengua: lengua)
                         modelo.objectWillChange.send()
                     })) {
-                    Text("Automática (la mejor del \(esteAparato))").tag("")
+                    Text("Automática (la más natural)").tag("")
                     ForEach(lista, id: \.identifier) { v in
                         Text("\(VozAlta.nombre(de: v)) · \(v.language)").tag(v.identifier)
                     }

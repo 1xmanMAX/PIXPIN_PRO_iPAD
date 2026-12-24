@@ -348,6 +348,21 @@ final class PantallaCompletaTests: XCTestCase {
         XCTAssertEqual(sitio.y, despues.y, accuracy: 0.5)
     }
 
+    /// Al elegirlo en la lista se ve donde esta: a la vista, por encima de su
+    /// tarjeta, y separado del de al lado.
+    func testUnPuntoPedidoSeDistingueDeSuVecino() {
+        XCTAssertEqual(ModeloReplanteo.aumento(10, vecino: 8), 10, "ya se distingue")
+        XCTAssertEqual(ModeloReplanteo.aumento(2, vecino: 11), 4, accuracy: 1e-9)
+        XCTAssertEqual(ModeloReplanteo.aumento(1, vecino: 0.1), 8, "sin perder de vista lo demas")
+        XCTAssertEqual(ModeloReplanteo.aumento(3, vecino: nil), 3)
+    }
+
+    func testTocarLejosDelTecladoLoBaja() {
+        XCTAssertTrue(OcultarTeclado.baja(y: 200, teclado: 500))
+        XCTAssertFalse(OcultarTeclado.baja(y: 440, teclado: 500), "ahi van enviar y el micro")
+        XCTAssertFalse(OcultarTeclado.baja(y: 200, teclado: .infinity), "sin teclado, nada")
+    }
+
     // MARK: Las tintas sobre un documento
 
     func testLaBarraDelDocumentoLlevaLasHerramientasDelLienzo() {

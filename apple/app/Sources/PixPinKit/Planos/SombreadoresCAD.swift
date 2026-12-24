@@ -281,7 +281,8 @@ enum SombreadoresCAD {
         float claro;       // 1 fondo claro
         float2 pantalla;   // ancho y alto en pixeles
         uint aislado;      // el unico elemento que se ve + 1 (0: todos)
-        float r0; float r1; float r2;
+        float cerca;       // el plano cercano (la profundidad va al reves)
+        float r1; float r2;
     };
 
     struct V3 { packed_float3 p; uint normal; uint color; uint elem; };
@@ -305,7 +306,18 @@ enum SombreadoresCAD {
 
     S3 hacer(float3 p, uint n, uint c, uint e, constant Vista3d& v) {
         S3 o;
-        o.pos = v.mvp * float4(p, 1.0);
+        // **La profundidad, al reves y sin fin** (1 cerca, 0 en el infinito):
+        // `cerca / distancia`, que en coma flotante da la misma finura a un
+        // palmo que a cien metros. Con la de siempre, paseando por un
+        // edificio, el piso acabado y su losa (o el panel y su muro) caian
+        // en el mismo numero y salian a trozos, a cuadros y en dientes. Y
+        // se cuenta desde el ojo, para no restar numeros grandes.
+        float4 q = v.mvp * float4(p - v.ojo.xyz, 0.0);
+        // Dos caras en el mismo plano exacto: gana siempre la misma (segun
+        // su elemento y su color), sin dientes.
+        uint h = (e * 2654435761u) ^ (c * 2246822519u);
+        float turno = float((h ^ (h >> 15)) & 15u);
+        o.pos = float4(q.xy, v.cerca * (1.0 + turno * 1e-5), q.w);
         o.n = normal_de(n);
         o.c = color_de(c);
         o.w = p;
@@ -319,6 +331,16 @@ enum SombreadoresCAD {
                     constant Vista3d& v [[buffer(1)]]) {
         V3 x = vs[vid];
         return hacer(float3(x.p), x.normal, x.color, x.elem, v);
+    }
+
+    // Las aristas y las rayas, un pelo por delante de su cara.
+    vertex S3 vs_raya3d(uint vid [[vertex_id]],
+                        const device V3* vs [[buffer(0)]],
+                        constant Vista3d& v [[buffer(1)]]) {
+        V3 x = vs[vid];
+        S3 o = hacer(float3(x.p), x.normal, x.color, x.elem, v);
+        o.pos.z *= 1.0003;
+        return o;
     }
 
     float3 de_contraste(S3 i, constant Vista3d& v) {
@@ -412,6 +434,7 @@ enum SombreadoresCAD {
         S3 o = hacer(float3(x.p), 0u, x.color, x.elem, v);
         uint k = (x.normal >> 24) & 3u;
         float2 d = float2((k & 1u) != 0u ? 1.0 : -1.0, (k & 2u) != 0u ? 1.0 : -1.0);
+        o.pos.z *= 1.0003;
         o.pos.xy += d * v.corte.z * 2.0 / v.pantalla * o.pos.w;
         o.n = float3(d, 0.0);
         return o;
@@ -444,5 +467,5 @@ enum SombreadoresCAD {
     /// Los puntos de entrada de cada fuente (lo que comprueban las pruebas).
     static let funcionesPlano = ["vs_simple", "ps_color", "ps_relleno", "vs_trama", "ps_trama", "vs_letra", "vs_arco", "ps_arco",
                                  "vs_raya", "vs_letra_raya", "ps_raya"]
-    static let funcionesModelo = ["vs_3d", "vs_punto", "ps_3d", "ps_vidrio", "ps_tapa", "ps_punto", "ps_linea", "ps_arista"]
+    static let funcionesModelo = ["vs_3d", "vs_raya3d", "vs_punto", "ps_3d", "ps_vidrio", "ps_tapa", "ps_punto", "ps_linea", "ps_arista"]
 }

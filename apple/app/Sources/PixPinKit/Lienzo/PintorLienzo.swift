@@ -84,6 +84,9 @@ public struct PintorLienzo {
     public var lienzo: LienzoLeido
     /// El bitmap de una imagen del lienzo, ya decodificado (o `nil`).
     public var imagen: (UInt64) -> CGImage?
+    /// En pantalla, las fotos reducidas a lo que se ven (`FotosAMedida`); al
+    /// exportar, enteras.
+    var aMedida = false
 
     public init(lienzo: LienzoLeido, imagen: @escaping (UInt64) -> CGImage? = { _ in nil }) {
         self.lienzo = lienzo
@@ -161,11 +164,18 @@ public struct PintorLienzo {
                 // como un filo gris.
                 if PintorLienzo.esTapado(id) { local = local.insetBy(dx: -0.75, dy: -0.75) }
                 if var bitmap = imagen(id) ?? GrafitosPintados.imagen(id, sobre: lienzo.papelAdaptado) {
+                    var px: CGRect?
                     if let r = recorte, let nat = natural, nat.width > 0, nat.height > 0 {
                         // El recorte viene en las medidas naturales de la foto.
                         let sx = CGFloat(bitmap.width) / nat.width
                         let sy = CGFloat(bitmap.height) / nat.height
-                        let px = CGRect(x: r.minX * sx, y: r.minY * sy, width: r.width * sx, height: r.height * sy)
+                        px = CGRect(x: r.minX * sx, y: r.minY * sy, width: r.width * sx, height: r.height * sy)
+                    }
+                    let foto = aMedida && !PintorLienzo.esTapado(id) && !GrafitosPintados.esGrafito(id)
+                    let m = ctx.userSpaceToDeviceSpaceTransform
+                    if foto, let hecha = FotosAMedida.imagen(bitmap, recorte: px, ancho: local.width * hypot(m.a, m.b)) {
+                        bitmap = hecha
+                    } else if let px {
                         bitmap = bitmap.cropping(to: px.integral) ?? bitmap
                     }
                     // En un contexto con Y hacia abajo, la foto se voltea.
@@ -174,7 +184,7 @@ public struct PintorLienzo {
                     // Los cuadritos del grafito, de cerca, sin emborronar.
                     let k = ctx.userSpaceToDeviceSpaceTransform
                     let deCerca = local.width * hypot(k.a, k.b) > CGFloat(bitmap.width) * 1.5
-                    ctx.interpolationQuality = GrafitosPintados.esGrafito(id) && deCerca ? .none : .high
+                    ctx.interpolationQuality = GrafitosPintados.esGrafito(id) && deCerca ? .none : foto ? .low : .high
                     ctx.draw(bitmap, in: local)
                 } else if !GrafitosPintados.esGrafito(id) {
                     ctx.setFillColor(gray: 0.5, alpha: 0.15)

@@ -928,6 +928,9 @@ impl Nucleo {
                 que: ruta.display().to_string(),
             });
         }
+        // Al abrir un plano (Windows `letras_que_viajan::al_abrir`): fuera lo
+        // que llego y no es una letra, y a viajar las que ya habia.
+        crate::letras_que_viajan::al_abrir(self.ruta());
         let leido = cache::leer_por_capas(self.ruta(), &ruta)
             .map_err(|e| ErrorNucleo::Argumento { detalle: e })?;
         Ok(Arc::new(Plano::de_grupos(leido.grupos, self.ruta(), &ruta)))
@@ -983,13 +986,16 @@ impl Nucleo {
     /// copia). Mandan sobre las del sistema y las de PixPin; el plano se
     /// vuelve a leer con ellas al abrirlo otra vez. Dice cuantas copio.
     pub fn anadir_letras_de_planos(&self, rutas: Vec<String>) -> u32 {
+        // Y viajan con los aparatos propios (Windows `letras_que_viajan.rs`).
         let rutas: Vec<PathBuf> = rutas.into_iter().map(PathBuf::from).collect();
-        pindesk_cad::letras::anadir(&pindesk_cad::letras::carpeta_en(self.ruta()), &rutas) as u32
+        let aparato = crate::letras_que_viajan::aparato(self.ruta());
+        crate::letras_que_viajan::anadir(self.ruta(), &aparato, crate::ahora_ms(), &rutas) as u32
     }
 
     /// Quita todas las letras del usuario. Dice cuantas quito.
     pub fn quitar_letras_de_planos(&self) -> u32 {
-        pindesk_cad::letras::quitar_todas(&pindesk_cad::letras::carpeta_en(self.ruta())) as u32
+        // Con sus mensajes y su marca: en los otros aparatos se van tambien.
+        crate::letras_que_viajan::quitar_todas(self.ruta(), crate::ahora_ms()) as u32
     }
 }
 
@@ -1681,7 +1687,13 @@ pub(crate) mod pruebas {
         )
         .unwrap();
         assert_eq!(n.letras_de_planos(), 0);
-        std::fs::write(d.join("romans.shx"), b"x").unwrap();
+        // Una letra de verdad (las de Hershey, libres): lo que solo tiene el
+        // nombre de una no se copia (Windows `letras_que_viajan`).
+        std::fs::write(
+            d.join("romans.shx"),
+            include_bytes!("../../pindesk-cad/fuentes-shx/romans.shx"),
+        )
+        .unwrap();
         std::fs::write(d.join("nota.txt"), b"x").unwrap();
         // Lo que no es una letra no se copia.
         let rutas = ["romans.shx", "nota.txt"]
@@ -1740,10 +1752,22 @@ mod pruebas_de_las_unidades {
         assert_eq!(unidades_creibles(4, None, 40.0), 6);
         // Lo que si puede ser se queda como esta.
         assert_eq!(unidades_creibles(4, Some(2.5), 300.0), 4, "una pieza");
-        assert_eq!(unidades_creibles(4, Some(250.0), 30_000.0), 4, "una casa en mm");
-        assert_eq!(unidades_creibles(5, Some(20.0), 3_000.0), 5, "una casa en cm");
+        assert_eq!(
+            unidades_creibles(4, Some(250.0), 30_000.0),
+            4,
+            "una casa en mm"
+        );
+        assert_eq!(
+            unidades_creibles(5, Some(20.0), 3_000.0),
+            5,
+            "una casa en cm"
+        );
         assert_eq!(unidades_creibles(4, None, 30_000.0), 4);
-        assert_eq!(unidades_creibles(1, Some(0.125), 34.0), 1, "una pieza en pulgadas");
+        assert_eq!(
+            unidades_creibles(1, Some(0.125), 34.0),
+            1,
+            "una pieza en pulgadas"
+        );
         assert_eq!(unidades_creibles(6, Some(0.2), 40.0), 6);
         assert_eq!(unidades_creibles(0, Some(250.0), 30_000.0), 0);
     }

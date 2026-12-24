@@ -125,7 +125,7 @@ struct RielMarcasLienzo: View {
         let tema = TemaBarraLienzo.de(modelo)
         VStack(spacing: 2) {
             TresDelRiel(
-                segunCatalogo: false,
+                segunCatalogo: false, hayMarco: !modelo.esCuaderno,
                 ayudaMarcador: modelo.poniendoMarca != nil ? "Dejar de poner el marcador" : "Marcador",
                 marcando: modelo.poniendoMarca != nil,
                 anotando: modelo.editando, enmarcando: modelo.herramienta == "marco",

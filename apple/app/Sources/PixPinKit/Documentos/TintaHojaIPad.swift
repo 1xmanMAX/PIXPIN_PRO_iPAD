@@ -241,9 +241,10 @@ final class ControladorTintaHoja: ObservableObject {
     private var guardado: DispatchWorkItem?
 
     let capa = CapaTintaHojaIPad()
-    private(set) lazy var gesto: GestoTintaHojaIPad = {
-        let g = GestoTintaHojaIPad()
-        g.controlador = self
+    private(set) lazy var gesto: GestoDeTinta = {
+        let g = GestoDeTinta()
+        g.aceptar = { [weak self] t in self?.aceptar(t) ?? false }
+        g.trazo = { [weak self] fase, toques in self?.trazo(fase, toques) }
         g.cancelsTouchesInView = true
         g.delaysTouchesBegan = false
         return g
@@ -603,6 +604,13 @@ final class ControladorTintaHoja: ObservableObject {
         capa.setNeedsDisplay()
     }
 
+    /// El primer Pencil que se apoya en este iPad: desde ahi el dedo mueve.
+    private func verLapiz() {
+        guard DedoSinLapiz.llegoUnLapiz() else { return }
+        modelo.conDedo = false
+        actualizarGestos()
+    }
+
     func alternarDedo() {
         modelo.conDedo.toggle()
         actualizarGestos()
@@ -629,6 +637,7 @@ final class ControladorTintaHoja: ObservableObject {
         guard conLapiz, rejilla != nil else { return false }
         switch t.type {
         case .pencil:
+            verLapiz()
             if !modelo.anotando { elegir(ultimaHerramienta) }
             return true
         case .direct: return modelo.anotando && modelo.conDedo
@@ -793,48 +802,6 @@ final class CapaTintaHojaIPad: UIView {
     override func draw(_ rect: CGRect) {
         guard let ctx = UIGraphicsGetCurrentContext() else { return }
         controlador?.pintar(en: ctx, vista: self, sucio: rect)
-    }
-}
-
-/// El gesto del lapiz en la hoja: empieza en cuanto se apoya.
-final class GestoTintaHojaIPad: UIGestureRecognizer {
-    weak var controlador: ControladorTintaHoja?
-    private var activo: UITouch?
-
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard activo == nil, let t = touches.first, let c = controlador, c.aceptar(t) else {
-            for t in touches where t !== activo { ignore(t, for: event) }
-            return
-        }
-        activo = t
-        state = .began
-        c.trazo(.pulsar, [t])
-    }
-
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let a = activo, touches.contains(a), let c = controlador else { return }
-        let todos = event.coalescedTouches(for: a) ?? [a]
-        c.trazo(.mover, todos)
-        state = .changed
-    }
-
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let a = activo, touches.contains(a), let c = controlador else { return }
-        c.trazo(.soltar, [a])
-        activo = nil
-        state = .ended
-    }
-
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let a = activo, touches.contains(a), let c = controlador else { return }
-        c.trazo(.cancelar, [a])
-        activo = nil
-        state = .cancelled
-    }
-
-    override func reset() {
-        super.reset()
-        activo = nil
     }
 }
 

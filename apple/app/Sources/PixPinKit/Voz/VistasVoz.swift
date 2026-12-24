@@ -227,13 +227,37 @@ struct TextoAlSonar: View {
 
 /// **La barra de lo que suena, compacta** (Windows 713a0634, Android
 /// 0.248, Mac bfea943, como TikTok): play o pausa, el titulo con el tiempo
-/// debajo, la velocidad de un toque, el «⋯» (±10 s, las velocidades,
-/// repetir y, con fila, aleatorio y la cola) y el aspa; debajo la raya
-/// fina. Va encima de la caja de escribir del chat.
+/// debajo, la velocidad de un toque, el «⋯» y el aspa; debajo la raya fina.
+///
+/// **Con los gestos de Android** (`BarraCompactaDelReproductor.kt`): se
+/// arrastra a lo ancho desde cualquier punto y avanza o retrocede lo que se
+/// mueve el dedo —la raya se ensancha y una burbuja dice a donde ira—, y se va
+/// al soltar; un toque en el titulo suena o para; mantenerlo abre el «⋯».
 struct BarraReproductor: View {
     @ObservedObject private var r = ReproductorVoz.compartido
     /// Sin el aspa (quien la use tiene la suya).
     var conCerrar = true
+    /// Lo que se arrastra fuera de la barra (a pantalla completa).
+    var destinoDeFuera: Int64?
+    /// La flotante: a lo alto se mueve de sitio (lo movido, y si se solto).
+    var alMover: ((CGFloat, Bool) -> Void)?
+    /// El gesto en marcha: de donde salio, si va a lo ancho y por donde iba.
+    @State private var inicio: (punto: CGPoint, aLoAncho: Bool, ms: Int64)?
+    /// Se pone a nil solo si el sistema corta el gesto.
+    @GestureState private var arrastrando: CGPoint? = nil
+    @State private var movido: Int64 = 0
+    @State private var ancho: CGFloat = 1
+
+    init(conCerrar: Bool = true, destinoDeFuera: Int64? = nil, alMover: ((CGFloat, Bool) -> Void)? = nil) {
+        self.conCerrar = conCerrar
+        self.destinoDeFuera = destinoDeFuera
+        self.alMover = alMover
+    }
+
+    private var destino: Int64? {
+        if arrastrando != nil, let i = inicio, i.aLoAncho { return movido }
+        return destinoDeFuera
+    }
 
     var body: some View {
         if r.hayAlgo {
@@ -249,9 +273,12 @@ struct BarraReproductor: View {
                     }
                     VStack(alignment: .leading, spacing: 0) {
                         Text(r.titulo).font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.middle)
-                        TiempoReproductor()
+                        TiempoReproductor(destino: destino)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture { if r.sonando { r.pausar() } else { r.seguir() } }
+                    .contextMenu { opciones }
                     // La velocidad se escribe: «1,5×» dice mas que un icono.
                     Button { r.poner(velocidad: abs(r.velocidad - 1) < 0.01 ? 1.5 : (abs(r.velocidad - 1.5) < 0.01 ? 2 : 1)) } label: {
                         Text(VozAlta.rotulo(r.velocidad))
@@ -262,44 +289,93 @@ struct BarraReproductor: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Velocidad")
-                    Menu {
-                        Button(Lengua.t("reproductor-atrasar-10")) { r.atras() }
-                        Button(Lengua.t("reproductor-adelantar-10")) { r.adelante() }
-                        Divider()
-                        ForEach(ReproductorVoz.velocidades.sorted(), id: \.self) { v in
-                            Button((abs(v - r.velocidad) < 0.01 ? "✓ " : "") + VozAlta.rotulo(v)) { r.poner(velocidad: v) }
-                        }
-                        // ↗ «Abrir con…» (Windows 0.25.20, Mac 77c068e3): con el
-                        // audio en disco, la hoja del sistema.
-                        if let url = r.url, url.isFileURL, FileManager.default.fileExists(atPath: url.path) {
-                            Divider()
-                            ShareLink(item: url) { Label(Lengua.t("abrir-con"), systemImage: "arrow.up.forward.app") }
-                        }
-                        Divider()
-                        Toggle(Lengua.t("reproductor-repetir"), isOn: $r.repetir)
-                        if !r.cola.isEmpty {
-                            Toggle(Lengua.t("reproductor-aleatorio"), isOn: $r.aleatorio)
-                            // La cola: lo que espera, para quitarlo.
-                            Section("En la cola (\(r.cola.count))") {
-                                ForEach(r.cola, id: \.id) { p in
-                                    Button(role: .destructive) { r.quitarDeLaCola(p.id) } label: {
-                                        Label(p.titulo.isEmpty ? p.url.lastPathComponent : p.titulo,
-                                              systemImage: "minus.circle")
-                                    }
-                                }
-                            }
-                        }
-                    } label: {
+                    Menu { opciones } label: {
                         Image(systemName: "ellipsis").frame(width: 38, height: 34).contentShape(Rectangle())
                     }
                     .accessibilityLabel("Más")
                     if conCerrar { boton("xmark", "Cerrar", tam: 11) { r.parar() } }
                 }
-                PistaAvance()
+                PistaAvance(destino: destino)
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
             .cristal(RoundedRectangle(cornerRadius: 16))
+            .contentShape(RoundedRectangle(cornerRadius: 16))
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { ancho = max($0, 1) }
+            .overlay(alignment: .topLeading) { burbuja }
+            // Antes que los botones, pero solo si se arrastra: tocarlos sigue
+            // siendo tocarlos.
+            .highPriorityGesture(arrastre)
+        }
+    }
+
+    private var arrastre: some Gesture {
+        DragGesture(minimumDistance: 8)
+            .updating($arrastrando) { v, estado, _ in estado = v.location }
+            .onChanged { v in
+                if inicio?.punto != v.startLocation {
+                    let aLoAncho = abs(v.translation.width) >= abs(v.translation.height)
+                    inicio = (v.startLocation, aLoAncho, r.posicionMs)
+                    if aLoAncho { UISelectionFeedbackGenerator().selectionChanged() }
+                }
+                poner(v.translation, fin: false)
+            }
+            .onEnded { v in
+                poner(v.translation, fin: true)
+                inicio = nil
+            }
+    }
+
+    private func poner(_ t: CGSize, fin: Bool) {
+        guard let i = inicio else { return }
+        if i.aLoAncho {
+            movido = CuentasDeGestos.destino(inicioMs: i.ms, parte: Double(t.width / ancho), duracionMs: r.duracionMs)
+            if fin { r.irA(ms: movido) }
+        } else {
+            alMover?(t.height, fin)
+        }
+    }
+
+    /// A donde se ira, encima de la raya y por donde iria.
+    @ViewBuilder private var burbuja: some View {
+        if arrastrando != nil, let d = destino {
+            let f = r.duracionMs > 0 ? CGFloat(d) / CGFloat(r.duracionMs) : 0
+            Text(FormatoVoz.marca(ms: d))
+                .font(.system(size: 15, weight: .semibold).monospacedDigit())
+                .frame(width: 84, height: 32)
+                .cristal()
+                .offset(x: min(max(ancho * f - 42, 0), max(ancho - 84, 0)), y: -40)
+                .allowsHitTesting(false)
+        }
+    }
+
+    /// Lo del «⋯», y lo de mantener el titulo.
+    @ViewBuilder private var opciones: some View {
+        Button(Lengua.t("reproductor-atrasar-10")) { r.atras() }
+        Button(Lengua.t("reproductor-adelantar-10")) { r.adelante() }
+        Divider()
+        ForEach(ReproductorVoz.velocidades.sorted(), id: \.self) { v in
+            Button((abs(v - r.velocidad) < 0.01 ? "✓ " : "") + VozAlta.rotulo(v)) { r.poner(velocidad: v) }
+        }
+        // ↗ «Abrir con…» (Windows 0.25.20, Mac 77c068e3): con el
+        // audio en disco, la hoja del sistema.
+        if let url = r.url, url.isFileURL, FileManager.default.fileExists(atPath: url.path) {
+            Divider()
+            ShareLink(item: url) { Label(Lengua.t("abrir-con"), systemImage: "arrow.up.forward.app") }
+        }
+        Divider()
+        Toggle(Lengua.t("reproductor-repetir"), isOn: $r.repetir)
+        if !r.cola.isEmpty {
+            Toggle(Lengua.t("reproductor-aleatorio"), isOn: $r.aleatorio)
+            // La cola: lo que espera, para quitarlo.
+            Section("En la cola (\(r.cola.count))") {
+                ForEach(r.cola, id: \.id) { p in
+                    Button(role: .destructive) { r.quitarDeLaCola(p.id) } label: {
+                        Label(p.titulo.isEmpty ? p.url.lastPathComponent : p.titulo,
+                              systemImage: "minus.circle")
+                    }
+                }
+            }
         }
     }
 
@@ -316,6 +392,10 @@ struct BarraReproductor: View {
 /// «0:07 / 1:24», al dia mientras suena.
 struct TiempoReproductor: View {
     @ObservedObject private var r = ReproductorVoz.compartido
+    /// Arrastrando: el momento al que se ira.
+    var destino: Int64?
+
+    init(destino: Int64? = nil) { self.destino = destino }
 
     var body: some View {
         Group {
@@ -329,52 +409,46 @@ struct TiempoReproductor: View {
         .foregroundStyle(.secondary)
     }
 
-    private var texto: String { "\(FormatoVoz.marca(ms: r.posicionMs)) / \(FormatoVoz.marca(ms: r.duracionMs))" }
+    private var texto: String { "\(FormatoVoz.marca(ms: destino ?? r.posicionMs)) / \(FormatoVoz.marca(ms: r.duracionMs))" }
 }
 
-/// La linea de avance con su bolita: tocar o arrastrar va a ese punto.
+/// La raya de avance: fina y, con el dedo arrastrando, gorda (el gesto es de
+/// la barra entera).
 struct PistaAvance: View {
     @ObservedObject private var r = ReproductorVoz.compartido
-    @State private var desde: Double?
+    var destino: Int64?
+
+    init(destino: Int64? = nil) { self.destino = destino }
 
     var body: some View {
         GeometryReader { g in
-            Group {
-                if r.sonando {
-                    TimelineView(.animation(minimumInterval: 0.1, paused: false)) { _ in linea(g.size.width) }
-                } else {
-                    linea(g.size.width)
-                }
+            if r.sonando, destino == nil {
+                TimelineView(.animation(minimumInterval: 0.1, paused: false)) { _ in linea(g.size.width) }
+            } else {
+                linea(g.size.width)
             }
-            .contentShape(Rectangle())
-            // Se arrastra desde cualquier sitio y avanza lo movido, sin
-            // saltar al punto (Windows 713a0634); un clic va a ese punto.
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { v in
-                    if desde == nil { desde = r.fraccion }
-                    let movido = Double((v.location.x - v.startLocation.x) / max(g.size.width, 1))
-                    if abs(v.location.x - v.startLocation.x) > 3 {
-                        r.irA(fraccion: min(max((desde ?? 0) + movido, 0), 1))
-                    }
-                }
-                .onEnded { v in
-                    if abs(v.location.x - v.startLocation.x) <= 3 {
-                        r.irA(fraccion: Double(v.location.x / max(g.size.width, 1)))
-                    }
-                    desde = nil
-                })
         }
-        .frame(height: 14)
+        .frame(height: 12)
+        .animation(.easeOut(duration: 0.12), value: destino != nil)
+        .accessibilityElement()
         .accessibilityLabel("Ir a un punto")
+        .accessibilityValue(FormatoVoz.marca(ms: r.posicionMs))
+        .accessibilityAdjustableAction { d in
+            if d == .increment { r.adelante() } else { r.atras() }
+        }
+    }
+
+    private var fraccion: CGFloat {
+        guard let destino else { return CGFloat(r.fraccion) }
+        return CGFloat(ReproductorVoz.fraccion(posicionMs: destino, duracionMs: r.duracionMs))
     }
 
     private func linea(_ ancho: CGFloat) -> some View {
-        let f = CGFloat(r.fraccion)
+        let alto: CGFloat = destino == nil ? 3 : 9
         return ZStack(alignment: .leading) {
-            Capsule().fill(Color.secondary.opacity(0.3)).frame(height: 3)
-            Capsule().fill(Paleta.chat.enviar).frame(width: max(ancho * f, 0), height: 3)
-            Circle().fill(Paleta.chat.enviar).frame(width: 11, height: 11).offset(x: max(ancho * f - 5.5, 0))
+            Capsule().fill(Color.secondary.opacity(0.3)).frame(height: alto)
+            Capsule().fill(Paleta.chat.enviar).frame(width: max(ancho * fraccion, 0), height: alto)
         }
-        .frame(height: 14)
+        .frame(height: 12)
     }
 }

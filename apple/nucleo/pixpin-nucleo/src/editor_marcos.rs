@@ -34,12 +34,19 @@ const BLANCO: ColorRgba = ColorRgba {
 const TAM: f32 = 12.0;
 const FAMILIA: &str = "Segoe UI";
 
+/// **Las hojas de un cuaderno no llevan nada** (el usuario, 24-dic-2026): el
+/// papel ya es el marco con que se exporta; la raya azul, el numero y el
+/// nombre encima solo estorbaban (el folio lo lleva la hoja).
+///
 /// Las ordenes de los marcos para una vista a `zoom` (puntos por unidad):
 /// todo lo que mide va en puntos de pantalla, pasado al mundo.
 pub(crate) fn ordenes(escena: &Escena, zoom: f32) -> Vec<Orden> {
     let k = 1.0 / zoom.max(1e-6);
     let mut v = Vec::new();
-    for (i, m) in marco::hojas_en_orden(&escena.elementos).iter().enumerate() {
+    let sueltos = marco::hojas_en_orden(&escena.elementos)
+        .into_iter()
+        .filter(|m| m.extras.papel.is_none());
+    for (i, m) in sueltos.enumerate() {
         let (x0, y0) = (m.x.min(m.x + m.ancho), m.y.min(m.y + m.alto));
         let (x1, y1) = (m.x.max(m.x + m.ancho), m.y.max(m.y + m.alto));
         v.push(Orden::Polilinea {
@@ -164,6 +171,11 @@ mod pruebas {
             .collect();
         // El de arriba es el 1 (con su nombre); el de abajo, el 2.
         assert_eq!(textos, vec!["1", "Portada", "2"]);
+        // Las hojas de un cuaderno, sin raya, numero ni nombre.
+        let mut cuaderno = Escena::nueva();
+        pindesk_motor2d::cuaderno::anadir_hoja(&mut cuaderno, Punto2::nuevo(0.0, 0.0));
+        assert_eq!(pindesk_motor2d::cuaderno::paginas(&cuaderno.elementos).len(), 1);
+        assert!(ordenes(&cuaderno, 1.0).is_empty());
         // Caso negativo: sin marcos no se pinta nada, y lo borrado no cuenta.
         let mut vacia = Escena::nueva();
         assert!(ordenes(&vacia, 1.0).is_empty());

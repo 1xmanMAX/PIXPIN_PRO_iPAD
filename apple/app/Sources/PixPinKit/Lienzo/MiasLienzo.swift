@@ -87,7 +87,7 @@ struct SeccionMias: View {
             ForEach(figuras, id: \.id) { f in
                 Button { poner(f) } label: {
                     Group {
-                        if let i = UIImage(contentsOfFile: f.ruta) {
+                        if let i = miniatura(f) {
                             Image(uiImage: i).resizable().scaledToFit().padding(4)
                         } else {
                             Image(systemName: "questionmark")
@@ -179,8 +179,24 @@ struct SeccionMias: View {
     }
 
     private func poner(_ f: FiguraPropia) {
-        modelo.vista?.meterImagen(desde: URL(fileURLWithPath: f.ruta))
+        // La figura vectorial (un SVG tomado de un PDF, Windows
+        // `figura_vectorial.rs`): pintada por el nucleo a 2048 px, nitida.
+        if MiasVectoriales.es(f), let png = pngDeFiguraVectorial(ruta: f.ruta, lado: 2048) {
+            modelo.vista?.meterImagen(png)
+        } else {
+            modelo.vista?.meterImagen(desde: URL(fileURLWithPath: f.ruta))
+        }
         modelo.panelDePiezas = false
+    }
+
+    /// Lo que se ve en la rejilla: la foto, o la figura vectorial pintada
+    /// a la medida de la celda.
+    private func miniatura(_ f: FiguraPropia) -> UIImage? {
+        guard MiasVectoriales.es(f) else { return UIImage(contentsOfFile: f.ruta) }
+        if let i = MiasVectoriales.cache.object(forKey: f.ruta as NSString) { return i }
+        guard let png = pngDeFiguraVectorial(ruta: f.ruta, lado: 168), let i = UIImage(data: png) else { return nil }
+        MiasVectoriales.cache.setObject(i, forKey: f.ruta as NSString)
+        return i
     }
 }
 
@@ -387,4 +403,11 @@ struct TallerDeFigura: View {
         PuntoDelTaller(x: Double(min(max((p.x - caja.minX) / caja.width, 0), 1)),
                        y: Double(min(max((p.y - caja.minY) / caja.height, 0), 1)))
     }
+}
+
+/// Las figuras vectoriales de «Mías» (el SVG propio de la libreria).
+enum MiasVectoriales {
+    nonisolated(unsafe) static let cache = NSCache<NSString, UIImage>()
+
+    static func es(_ f: FiguraPropia) -> Bool { f.ruta.lowercased().hasSuffix(".svg") }
 }

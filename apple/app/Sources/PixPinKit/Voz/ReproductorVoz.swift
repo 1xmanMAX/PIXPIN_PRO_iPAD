@@ -229,6 +229,18 @@ public final class ReproductorVoz: NSObject, ObservableObject {
         alDia()
     }
 
+    /// Va a un momento, en milisegundos.
+    public func irA(ms: Int64) {
+        guard duracionMs > 0 else { return }
+        irA(fraccion: Double(ms) / Double(duracionMs))
+    }
+
+    /// A 2x mientras se mantiene el dedo, sin cambiar la velocidad elegida.
+    func deprisa(_ si: Bool) {
+        guard let r = reproductor, sonando else { return }
+        r.rate = si ? 2 : velocidad
+    }
+
     /// Salta a una fraccion de la nota `id` si es la cargada (la onda de la
     /// burbuja).
     public func saltar(_ id: String, a fraccion: Double) {

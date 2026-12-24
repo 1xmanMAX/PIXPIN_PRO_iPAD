@@ -3672,6 +3672,13 @@ public func FfiConverterTypeDocumentoOffice_lower(_ value: DocumentoOffice) -> U
 public protocol DocumentoReflujoProtocol: AnyObject, Sendable {
     
     /**
+     * **Marca o desmarca la tarea del bloque `bloque`** de un Markdown
+     * (`ruta`, el que se abrio) y lo guarda. `false` si ese bloque no es una
+     * tarea o el fichero cambio en otro sitio: se vuelve a leer y ya esta.
+     */
+    func alternarCasilla(ruta: String, bloque: UInt32) throws  -> Bool
+    
+    /**
      * **Busca** en lo ultimo colocado (con la vineta de las listas y todo),
      * sin mirar mayusculas ni tildes, en orden de lectura.
      */
@@ -3778,6 +3785,22 @@ public static func abrir(ruta: String)throws  -> DocumentoReflujo  {
 }
     
 
+    
+    /**
+     * **Marca o desmarca la tarea del bloque `bloque`** de un Markdown
+     * (`ruta`, el que se abrio) y lo guarda. `false` si ese bloque no es una
+     * tarea o el fichero cambio en otro sitio: se vuelve a leer y ya esta.
+     */
+open func alternarCasilla(ruta: String, bloque: UInt32)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_documentoreflujo_alternar_casilla(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ruta),
+        FfiConverterUInt32.lower(bloque),uniffiCallStatus
+    )
+})
+}
     
     /**
      * **Busca** en lo ultimo colocado (con la vineta de las listas y todo),
@@ -16204,6 +16227,14 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func lienzoPorNombre(nombre: String, proyecto: String?)  -> LienzoPorNombre?
     
     /**
+     * **Hace la tarea** `tarea` en PixAgent con los `ficheros` del disco y
+     * las `pngs` (capturas): los sube, la hace preguntando a `persona` y
+     * baja lo creado. Tarda (minutos): llamarla fuera del hilo principal.
+     * Un adjunto de mas de 200 MB es `Argumento` con `grande:<nombre>`.
+     */
+    func pixagentTarea(tarea: String, ficheros: [String], pngs: [AdjuntoPixagent], persona: PersonaPixagent) throws  -> ResultadoPixagent
+    
+    /**
      * **Abre un plano DWG o DXF** (por capas). Bloquea (un plano grande
      * tarda segundos): Swift lo llama desde una `Task` de prioridad
      * `.userInitiated`.
@@ -22584,6 +22615,25 @@ open func lienzoPorNombre(nombre: String, proyecto: String?) -> LienzoPorNombre?
             self.uniffiCloneHandle(),
         FfiConverterString.lower(nombre),
         FfiConverterOptionString.lower(proyecto),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Hace la tarea** `tarea` en PixAgent con los `ficheros` del disco y
+     * las `pngs` (capturas): los sube, la hace preguntando a `persona` y
+     * baja lo creado. Tarda (minutos): llamarla fuera del hilo principal.
+     * Un adjunto de mas de 200 MB es `Argumento` con `grande:<nombre>`.
+     */
+open func pixagentTarea(tarea: String, ficheros: [String], pngs: [AdjuntoPixagent], persona: PersonaPixagent)throws  -> ResultadoPixagent  {
+    return try  FfiConverterTypeResultadoPixagent_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_pixagent_tarea(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(tarea),
+        FfiConverterSequenceString.lower(ficheros),
+        FfiConverterSequenceTypeAdjuntoPixagent.lower(pngs),
+        FfiConverterCallbackInterfacePersonaPixagent_lower(persona),uniffiCallStatus
     )
 })
 }
@@ -30947,6 +30997,63 @@ public func FfiConverterTypeAdjuntoLeccion_lower(_ value: AdjuntoLeccion) -> Rus
 
 
 /**
+ * Una imagen ya en PNG (una captura) para mandarle.
+ */
+public struct AdjuntoPixagent: Equatable, Hashable {
+    public var nombre: String
+    public var datos: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(nombre: String, datos: Data) {
+        self.nombre = nombre
+        self.datos = datos
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AdjuntoPixagent: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAdjuntoPixagent: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AdjuntoPixagent {
+        return
+            try AdjuntoPixagent(
+                nombre: FfiConverterString.read(from: &buf), 
+                datos: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AdjuntoPixagent, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterData.write(value.datos, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAdjuntoPixagent_lift(_ buf: RustBuffer) throws -> AdjuntoPixagent {
+    return try FfiConverterTypeAdjuntoPixagent.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAdjuntoPixagent_lower(_ value: AdjuntoPixagent) -> RustBuffer {
+    return FfiConverterTypeAdjuntoPixagent.lower(value)
+}
+
+
+/**
  * Un trozo de una imagen (`fuente`: x, y, ancho, alto, en pixeles de una
  * tesela de 256) puesto en el paralelogramo de `esquinas` (tres puntos de
  * la pantalla: la esquina de arriba a la izquierda, la de la derecha y la
@@ -31537,6 +31644,12 @@ public struct AjustesMac: Equatable, Hashable {
      */
     public var estiloColor: String
     /**
+     * **El tema Cosmos** (`tema_cosmos`, Windows `tema_cosmos.rs`, Android
+     * «Modo noche › Cosmos»): los colores de noche y el cielo detras de la
+     * lista de proyectos.
+     */
+    public var temaCosmos: Bool
+    /**
      * **El color del tema** (`color_tema`, Windows e4601bde): `de-siempre`,
      * `negro`, `de-windows` (aqui, el color de enfasis del Mac) o uno de la
      * paleta (`azul`, `verde-azulado`…), y el ultimo de la paleta elegido
@@ -31615,6 +31728,11 @@ public struct AjustesMac: Equatable, Hashable {
          * el estilo de color de las ventanas.
          */estiloColor: String = "clasico", 
         /**
+         * **El tema Cosmos** (`tema_cosmos`, Windows `tema_cosmos.rs`, Android
+         * «Modo noche › Cosmos»): los colores de noche y el cielo detras de la
+         * lista de proyectos.
+         */temaCosmos: Bool = false, 
+        /**
          * **El color del tema** (`color_tema`, Windows e4601bde): `de-siempre`,
          * `negro`, `de-windows` (aqui, el color de enfasis del Mac) o uno de la
          * paleta (`azul`, `verde-azulado`…), y el ultimo de la paleta elegido
@@ -31644,6 +31762,7 @@ public struct AjustesMac: Equatable, Hashable {
         self.asistenteDocumentosALaNube = asistenteDocumentosALaNube
         self.asistenteRevisarLoDicho = asistenteRevisarLoDicho
         self.estiloColor = estiloColor
+        self.temaCosmos = temaCosmos
         self.colorTema = colorTema
         self.colorTemaUltimo = colorTemaUltimo
         self.llamadaVoz = llamadaVoz
@@ -31686,6 +31805,7 @@ public struct FfiConverterTypeAjustesMac: FfiConverterRustBuffer {
                 asistenteDocumentosALaNube: FfiConverterString.read(from: &buf), 
                 asistenteRevisarLoDicho: FfiConverterBool.read(from: &buf), 
                 estiloColor: FfiConverterString.read(from: &buf), 
+                temaCosmos: FfiConverterBool.read(from: &buf), 
                 colorTema: FfiConverterString.read(from: &buf), 
                 colorTemaUltimo: FfiConverterOptionString.read(from: &buf), 
                 llamadaVoz: FfiConverterString.read(from: &buf), 
@@ -31714,6 +31834,7 @@ public struct FfiConverterTypeAjustesMac: FfiConverterRustBuffer {
         FfiConverterString.write(value.asistenteDocumentosALaNube, into: &buf)
         FfiConverterBool.write(value.asistenteRevisarLoDicho, into: &buf)
         FfiConverterString.write(value.estiloColor, into: &buf)
+        FfiConverterBool.write(value.temaCosmos, into: &buf)
         FfiConverterString.write(value.colorTema, into: &buf)
         FfiConverterOptionString.write(value.colorTemaUltimo, into: &buf)
         FfiConverterString.write(value.llamadaVoz, into: &buf)
@@ -45165,6 +45286,113 @@ public func FfiConverterTypeEstadoNubeDeFicha_lift(_ buf: RustBuffer) throws -> 
 #endif
 public func FfiConverterTypeEstadoNubeDeFicha_lower(_ value: EstadoNubeDeFicha) -> RustBuffer {
     return FfiConverterTypeEstadoNubeDeFicha.lower(value)
+}
+
+
+/**
+ * Como esta PixAgent en este equipo.
+ */
+public struct EstadoPixagent: Equatable, Hashable {
+    /**
+     * Contesta en su puerto.
+     */
+    public var abierto: Bool
+    /**
+     * Esta en el disco (aunque no conteste).
+     */
+    public var instalado: Bool
+    public var version: String
+    /**
+     * Su modo de permisos: `auto`, `ask`, `full` u otro.
+     */
+    public var permisos: String
+    public var puerto: UInt16
+    /**
+     * Contesto, pero no como PixAgent (un 401, otro programa en el puerto).
+     */
+    public var noSeEntiende: String?
+    /**
+     * Su pagina, para instalarlo o abrirlo.
+     */
+    public var pagina: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Contesta en su puerto.
+         */abierto: Bool, 
+        /**
+         * Esta en el disco (aunque no conteste).
+         */instalado: Bool, version: String, 
+        /**
+         * Su modo de permisos: `auto`, `ask`, `full` u otro.
+         */permisos: String, puerto: UInt16, 
+        /**
+         * Contesto, pero no como PixAgent (un 401, otro programa en el puerto).
+         */noSeEntiende: String?, 
+        /**
+         * Su pagina, para instalarlo o abrirlo.
+         */pagina: String) {
+        self.abierto = abierto
+        self.instalado = instalado
+        self.version = version
+        self.permisos = permisos
+        self.puerto = puerto
+        self.noSeEntiende = noSeEntiende
+        self.pagina = pagina
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension EstadoPixagent: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEstadoPixagent: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EstadoPixagent {
+        return
+            try EstadoPixagent(
+                abierto: FfiConverterBool.read(from: &buf), 
+                instalado: FfiConverterBool.read(from: &buf), 
+                version: FfiConverterString.read(from: &buf), 
+                permisos: FfiConverterString.read(from: &buf), 
+                puerto: FfiConverterUInt16.read(from: &buf), 
+                noSeEntiende: FfiConverterOptionString.read(from: &buf), 
+                pagina: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EstadoPixagent, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.abierto, into: &buf)
+        FfiConverterBool.write(value.instalado, into: &buf)
+        FfiConverterString.write(value.version, into: &buf)
+        FfiConverterString.write(value.permisos, into: &buf)
+        FfiConverterUInt16.write(value.puerto, into: &buf)
+        FfiConverterOptionString.write(value.noSeEntiende, into: &buf)
+        FfiConverterString.write(value.pagina, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEstadoPixagent_lift(_ buf: RustBuffer) throws -> EstadoPixagent {
+    return try FfiConverterTypeEstadoPixagent.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEstadoPixagent_lower(_ value: EstadoPixagent) -> RustBuffer {
+    return FfiConverterTypeEstadoPixagent.lower(value)
 }
 
 
@@ -66523,6 +66751,113 @@ public func FfiConverterTypeResultadoIaMac_lower(_ value: ResultadoIaMac) -> Rus
 
 
 /**
+ * Lo que dejo una tarea, ya en este Mac.
+ */
+public struct ResultadoPixagent: Equatable, Hashable {
+    /**
+     * Su ultimo texto.
+     */
+    public var texto: String
+    /**
+     * Lo creado y bajado: las imagenes y lo demas (rutas de este Mac).
+     */
+    public var imagenes: [String]
+    public var archivos: [String]
+    /**
+     * Lo que pidio fijar en pantalla (su herramienta `pixpin`).
+     */
+    public var aFijar: [String]
+    /**
+     * Lo que salio mal por el camino.
+     */
+    public var fallos: [String]
+    /**
+     * Lo que no se pudo traer (rutas de su workspace).
+     */
+    public var noBajados: [String]
+    public var cancelada: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Su ultimo texto.
+         */texto: String, 
+        /**
+         * Lo creado y bajado: las imagenes y lo demas (rutas de este Mac).
+         */imagenes: [String], archivos: [String], 
+        /**
+         * Lo que pidio fijar en pantalla (su herramienta `pixpin`).
+         */aFijar: [String], 
+        /**
+         * Lo que salio mal por el camino.
+         */fallos: [String], 
+        /**
+         * Lo que no se pudo traer (rutas de su workspace).
+         */noBajados: [String], cancelada: Bool) {
+        self.texto = texto
+        self.imagenes = imagenes
+        self.archivos = archivos
+        self.aFijar = aFijar
+        self.fallos = fallos
+        self.noBajados = noBajados
+        self.cancelada = cancelada
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ResultadoPixagent: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeResultadoPixagent: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ResultadoPixagent {
+        return
+            try ResultadoPixagent(
+                texto: FfiConverterString.read(from: &buf), 
+                imagenes: FfiConverterSequenceString.read(from: &buf), 
+                archivos: FfiConverterSequenceString.read(from: &buf), 
+                aFijar: FfiConverterSequenceString.read(from: &buf), 
+                fallos: FfiConverterSequenceString.read(from: &buf), 
+                noBajados: FfiConverterSequenceString.read(from: &buf), 
+                cancelada: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ResultadoPixagent, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.texto, into: &buf)
+        FfiConverterSequenceString.write(value.imagenes, into: &buf)
+        FfiConverterSequenceString.write(value.archivos, into: &buf)
+        FfiConverterSequenceString.write(value.aFijar, into: &buf)
+        FfiConverterSequenceString.write(value.fallos, into: &buf)
+        FfiConverterSequenceString.write(value.noBajados, into: &buf)
+        FfiConverterBool.write(value.cancelada, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeResultadoPixagent_lift(_ buf: RustBuffer) throws -> ResultadoPixagent {
+    return try FfiConverterTypeResultadoPixagent.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeResultadoPixagent_lower(_ value: ResultadoPixagent) -> RustBuffer {
+    return FfiConverterTypeResultadoPixagent.lower(value)
+}
+
+
+/**
  * Lo encontrado.
  */
 public struct ResultadosEnTodo: Equatable, Hashable {
@@ -83596,6 +83931,210 @@ public func FfiConverterCallbackInterfaceMedidorReflujo_lower(_ v: MedidorRefluj
     return FfiConverterCallbackInterfaceMedidorReflujo.lower(v)
 }
 
+
+
+
+/**
+ * **Quien decide** lo que el agente pide: la persona, en Swift. Se llama
+ * desde el hilo de la tarea (nunca el principal).
+ */
+public protocol PersonaPixagent: AnyObject, Sendable {
+    
+    /**
+     * Pide permiso para `herramienta` con lo que haria (`resumen`).
+     * `true` deja.
+     */
+    func permiso(herramienta: String, resumen: String, modo: String)  -> Bool
+    
+    /**
+     * Pregunta algo: la caja empieza con `partida` (la pregunta y sus
+     * opciones); `None`, sin respuesta.
+     */
+    func pregunta(partida: String)  -> String?
+    
+    /**
+     * Si quiere pararla (se mira entre evento y evento).
+     */
+    func cancelar()  -> Bool
+    
+}
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfacePersonaPixagent {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfacePersonaPixagent = UniffiVTableCallbackInterfacePersonaPixagent(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterCallbackInterfacePersonaPixagent.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface PersonaPixagent: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterCallbackInterfacePersonaPixagent.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface PersonaPixagent: handle missing in uniffiClone")
+            }
+        },
+        permiso: { (
+            uniffiHandle: UInt64,
+            herramienta: RustBuffer,
+            resumen: RustBuffer,
+            modo: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<Int8>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> Bool in
+                guard let uniffiObj = try? FfiConverterCallbackInterfacePersonaPixagent.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.permiso(
+                     herramienta: try FfiConverterString.lift(herramienta),
+                     resumen: try FfiConverterString.lift(resumen),
+                     modo: try FfiConverterString.lift(modo)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterBool.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        pregunta: { (
+            uniffiHandle: UInt64,
+            partida: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> String? in
+                guard let uniffiObj = try? FfiConverterCallbackInterfacePersonaPixagent.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.pregunta(
+                     partida: try FfiConverterString.lift(partida)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterOptionString.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        cancelar: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<Int8>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> Bool in
+                guard let uniffiObj = try? FfiConverterCallbackInterfacePersonaPixagent.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.cancelar(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterBool.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfacePersonaPixagent> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfacePersonaPixagent>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitPersonaPixagent() {
+    uniffi_pixpin_nucleo_fn_init_callback_vtable_personapixagent(UniffiCallbackInterfacePersonaPixagent.vtablePtr)
+}
+
+// FfiConverter protocol for callback interfaces
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterCallbackInterfacePersonaPixagent {
+    fileprivate static let handleMap = UniffiHandleMap<PersonaPixagent>()
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+extension FfiConverterCallbackInterfacePersonaPixagent : FfiConverter {
+    typealias SwiftType = PersonaPixagent
+    typealias FfiType = UInt64
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func lift(_ handle: UInt64) throws -> SwiftType {
+        try handleMap.get(handle: handle)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func lower(_ v: SwiftType) -> UInt64 {
+        return handleMap.insert(obj: v)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(v))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterCallbackInterfacePersonaPixagent_lift(_ handle: UInt64) throws -> PersonaPixagent {
+    return try FfiConverterCallbackInterfacePersonaPixagent.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterCallbackInterfacePersonaPixagent_lower(_ v: PersonaPixagent) -> UInt64 {
+    return FfiConverterCallbackInterfacePersonaPixagent.lower(v)
+}
+
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
@@ -87662,6 +88201,31 @@ fileprivate struct FfiConverterSequenceTypeAdjuntoLeccion: FfiConverterRustBuffe
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeAdjuntoLeccion.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeAdjuntoPixagent: FfiConverterRustBuffer {
+    typealias SwiftType = [AdjuntoPixagent]
+
+    public static func write(_ value: [AdjuntoPixagent], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAdjuntoPixagent.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AdjuntoPixagent] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AdjuntoPixagent]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAdjuntoPixagent.read(from: &buf))
         }
         return seq
     }
@@ -97180,6 +97744,23 @@ public func imagenParaElTaller(bytes: Data)throws  -> ImagenDelTaller  {
 })
 }
 /**
+ * **La figura vectorial de «Mías» en pixeles** (Windows
+ * `figura_vectorial::reserva_a_lado`, Android `94caf066`): lo tomado de un
+ * PDF se guarda como el SVG propio de la libreria; el Mac lo pinta a la
+ * medida que se va a ver (`lado`, el lado mayor en px, hasta 2048) para que
+ * salga nitido en la miniatura y al ponerlo. `None` si no es un SVG que se
+ * sepa pintar.
+ */
+public func pngDeFiguraVectorial(ruta: String, lado: UInt32) -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_png_de_figura_vectorial(
+        FfiConverterString.lower(ruta),
+        FfiConverterUInt32.lower(lado),uniffiCallStatus
+    )
+})
+}
+/**
  * **Lo que sale del taller** con `ajustes` (sin el margen transparente).
  */
 public func procesarEnElTaller(original: ImagenDelTaller, ajustes: AjustesDelTaller)throws  -> ImagenDelTaller  {
@@ -99466,7 +100047,7 @@ public func nubeLlaveValida(llave: String) -> Bool  {
 }
 /**
  * **Si el fichero de `ruta` se abre como pagina de obra**: un `.xer`, un
- * `.bc3` o un `.xml` de MS Project.
+ * `.bc3`, un original de MS Project o su `.xml`.
  */
 public func esDeObra(ruta: String) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
@@ -99555,6 +100136,16 @@ public func panelDePiezas(textos: CatalogoDeTextos) -> [CategoriaDePiezas]  {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_func_panel_de_piezas(
         FfiConverterTypeCatalogoDeTextos_lower(textos),uniffiCallStatus
+    )
+})
+}
+/**
+ * **Mira si PixAgent esta** (una peticion corta a su puerto).
+ */
+public func pixagentEstado() -> EstadoPixagent  {
+    return try!  FfiConverterTypeEstadoPixagent_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_pixagent_estado(uniffiCallStatus
     )
 })
 }
@@ -100998,6 +101589,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_imagen_para_el_taller() != 50973) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_func_png_de_figura_vectorial() != 37644) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_func_procesar_en_el_taller() != 50047) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -101550,7 +102144,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_nube_llave_valida() != 50376) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_func_es_de_obra() != 35396) {
+    if (uniffi_pixpin_nucleo_checksum_func_es_de_obra() != 36212) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_es_documento_office() != 43696) {
@@ -101572,6 +102166,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_panel_de_piezas() != 61062) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_pixagent_estado() != 32944) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_texto_de_medida() != 14072) {
@@ -102873,6 +103470,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_lienzo_por_nombre() != 1775) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_pixagent_tarea() != 6235) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_abrir_plano() != 5693) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -103300,6 +103900,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_bovedamac_descifrar() != 20700) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_documentoreflujo_alternar_casilla() != 22944) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_documentoreflujo_buscar() != 7059) {
@@ -105108,6 +105711,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_medidorletras_existe() != 13979) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_personapixagent_permiso() != 43840) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_personapixagent_pregunta() != 23537) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_personapixagent_cancelar() != 30914) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_avisodevuelta_empieza() != 48313) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -105138,6 +105750,7 @@ private let initializationResult: InitializationResult = {
     uniffiCallbackInitFotoDeHoja()
     uniffiCallbackInitMedidorLetras()
     uniffiCallbackInitMedidorReflujo()
+    uniffiCallbackInitPersonaPixagent()
     return InitializationResult.ok
 }()
 

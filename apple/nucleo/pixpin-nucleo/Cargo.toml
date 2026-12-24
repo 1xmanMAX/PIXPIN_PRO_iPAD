@@ -34,6 +34,8 @@ pindesk-artefactos = { path = "../pindesk-artefactos" }
 # Abrir un PDF, Word, Excel o PowerPoint con contrasena (Windows a852a63d,
 # Android 0.210): descifrar a una copia en claro que leen los visores.
 pindesk-conclave = { path = "../pindesk-conclave" }
+# «Enviar a PixAgent» (Windows `pixagent.rs`): su HTTP y su WebSocket.
+pindesk-pixagent = { path = "../pindesk-pixagent" }
 # La edicion (completa o restringida) y el catalogo de funciones, los mismos
 # ids que Windows y Android (Windows 7-nov-2026, docs/licencias.md).
 pindesk-licencia = { path = "../pindesk-licencia" }

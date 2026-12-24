@@ -571,7 +571,7 @@ public final class ModeloAsistente: ObservableObject {
         guard !texto.isEmpty else { return }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         let frase = AVSpeechUtterance(string: texto)
-        frase.voice = AVSpeechSynthesisVoice(language: VozAlta.idiomaDeLaApp)
+        frase.voice = VozAlta.voz(para: VozAlta.idiomaDeLaApp, preferida: VozAlta.preferida(lengua: "es"))
         voz.speak(frase)
     }
 

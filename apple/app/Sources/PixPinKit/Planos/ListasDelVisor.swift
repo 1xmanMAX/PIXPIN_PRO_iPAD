@@ -139,11 +139,13 @@ struct PanelDeMarcadores: View {
     let ir: (Int) -> Void
     let quitar: (Int) -> (() -> Void)?
     let poner: (String) -> Void
+    /// Con el verde delante: «leer desde aquí» (los que se escuchan).
+    var conVerde = false
 
     var body: some View {
         VStack(spacing: 8) {
             ListaDelVisor(filas: filas, quitado: "Marcador quitado", ir: ir, quitar: quitar)
-            TiraEmojisMarca(elegir: poner)
+            TiraEmojisMarca(elegir: poner, conVerde: conVerde)
         }
         .padding(.horizontal, 12)
     }

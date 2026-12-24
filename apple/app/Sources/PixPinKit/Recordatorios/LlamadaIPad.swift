@@ -270,7 +270,7 @@ final class ModeloLlamada: ObservableObject {
         guard !leido, let t = textoALeer else { return }
         leido = true
         let u = AVSpeechUtterance(string: t)
-        u.voice = AVSpeechSynthesisVoice(language: "es-ES")
+        u.voice = VozAlta.voz(para: VozAlta.idiomaDeLaApp, preferida: VozAlta.preferida(lengua: "es"))
         u.volume = volumen
         habla.speak(u)
     }

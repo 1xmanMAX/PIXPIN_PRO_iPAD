@@ -27,6 +27,7 @@ struct PixPinApp: App {
         Tema.aplicarAlArrancar()
         SincroDeFondo.activar()
         LienzoDelIPad.activar()
+        OcultarTeclado.activar()
         AsistenteDelIPad.activar()
         CompartirDelIPad.activar()
         DocumentosDelIPad.activar()

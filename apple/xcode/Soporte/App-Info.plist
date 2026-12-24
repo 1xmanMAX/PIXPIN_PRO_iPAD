@@ -117,6 +117,9 @@
 				<string>public.html</string>
 				<string>public.xml</string>
 				<string>com.autodesk.rvt</string>
+				<string>com.microsoft.project</string>
+				<string>com.oracle.primavera.xer</string>
+				<string>es.fiebdc.bc3</string>
 				<string>org.landxml.landxml</string>
 				<string>public.plain-text</string>
 				<string>public.tab-separated-values-text</string>
@@ -253,6 +256,62 @@
 	</array>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.content</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Cronograma de MS Project</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.microsoft.project</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>mpp</string>
+					<string>mpt</string>
+					<string>mpx</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.content</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Cronograma de Primavera</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.oracle.primavera.xer</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>xer</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.content</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Presupuesto BC3</string>
+			<key>UTTypeIdentifier</key>
+			<string>es.fiebdc.bc3</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>bc3</string>
+				</array>
+			</dict>
+		</dict>
 		<dict>
 			<key>UTTypeConformsTo</key>
 			<array>

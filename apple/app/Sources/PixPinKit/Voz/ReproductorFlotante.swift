@@ -2,7 +2,8 @@
 // `ventana_chat/reproductor_flotante.rs`): si algo suena y no se ve la barra
 // del chat (se fue a la galeria, a las tareas o a un visor a pantalla
 // completa), sale la misma barra flotando abajo a la izquierda, encima de
-// todo lo de la app; se arrastra a donde estorbe menos y se va al parar.
+// todo lo de la app; arrastrada a lo alto se pone donde estorbe menos (a lo
+// ancho avanza lo que suena, como en Android) y se va al parar.
 //
 // ⛔ iOS no deja nada encima de otras apps: fuera de PixPin lo que suena se
 // maneja con «Ahora suena» del Centro de control y la pantalla bloqueada
@@ -21,7 +22,9 @@ final class ReproductorFlotante: ObservableObject {
     static let compartido = ReproductorFlotante()
 
     /// Donde la dejo el dedo (desde su sitio de siempre).
-    @Published var desplazado = CGSize.zero
+    @Published var desplazado: CGFloat = 0
+    /// Lo que la mueve el dedo ahora.
+    @Published var moviendose: CGFloat = 0
     private var ventana: UIWindow?
     private var vigias: Set<AnyCancellable> = []
 
@@ -31,6 +34,15 @@ final class ReproductorFlotante: ObservableObject {
         hayAlgo && (!enProyectos || !conChat || conVisor)
     }
 
+    /// Si el visor abierto es un audio (tiene su barra); `nil` sin visor.
+    private nonisolated static func audioEnElVisor(_ v: Visor?) -> Bool? {
+        guard let v else { return nil }
+        if case let .medio(url, _) = v {
+            return FormatoDeArchivo.familia(de: url.lastPathComponent) == FormatoDeArchivo.audio
+        }
+        return false
+    }
+
     /// Empieza a mirar lo que suena (una vez; repetirlo no hace nada).
     func vigilar() {
         guard vigias.isEmpty else { return }
@@ -38,12 +50,13 @@ final class ReproductorFlotante: ObservableObject {
         let nav = Navegacion.compartida
         r.$actual.map { $0 != nil }
             .combineLatest(nav.$seccion.map { $0 == .proyectos }, nav.$chatAbierto.map { $0 != nil },
-                           nav.$visor.map { $0 != nil })
+                           nav.$visor.map(Self.audioEnElVisor))
             .removeDuplicates { $0 == $1 }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] t in
                 MainActor.assumeIsolated {
-                    self?.poner(ReproductorFlotante.sale(hayAlgo: t.0, enProyectos: t.1, conChat: t.2, conVisor: t.3))
+                    self?.poner(ReproductorFlotante.sale(hayAlgo: t.0 && t.3 != true, enProyectos: t.1, conChat: t.2,
+                                                             conVisor: t.3 != nil))
                 }
             }
             .store(in: &vigias)
@@ -53,7 +66,8 @@ final class ReproductorFlotante: ObservableObject {
         guard sale else {
             ventana?.isHidden = true
             ventana = nil
-            desplazado = .zero
+            desplazado = 0
+            moviendose = 0
             return
         }
         guard let escena = ArribaUIKit.escena() else { return }
@@ -74,22 +88,22 @@ final class ReproductorFlotante: ObservableObject {
 /// La barra flotando abajo a la izquierda, que se arrastra.
 struct CapaReproductorFlotante: View {
     @ObservedObject var f: ReproductorFlotante
-    @GestureState private var arrastre = CGSize.zero
 
     var body: some View {
         VStack {
             Spacer(minLength: 0)
             HStack {
-                BarraReproductor()
+                BarraReproductor(alMover: { y, fin in
+                    if fin {
+                        f.desplazado += y
+                        f.moviendose = 0
+                    } else {
+                        f.moviendose = y
+                    }
+                })
                     .frame(maxWidth: 460)
                     .seQuedaLosToques()
-                    .offset(x: f.desplazado.width + arrastre.width, y: f.desplazado.height + arrastre.height)
-                    .gesture(DragGesture(minimumDistance: 8)
-                        .updating($arrastre) { g, estado, _ in estado = g.translation }
-                        .onEnded { g in
-                            f.desplazado.width += g.translation.width
-                            f.desplazado.height += g.translation.height
-                        })
+                    .offset(y: f.desplazado + f.moviendose)
                 Spacer(minLength: 0)
             }
         }

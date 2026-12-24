@@ -75,6 +75,11 @@ struct Vista3DDePuntos: View {
                 }
             }
             .contentShape(Rectangle())
+            .overlay(alignment: .topLeading) {
+                if let s = m.senalado, let p = v.puntos.first(where: { $0.nombre == s.nombre }) {
+                    AroQueLate().position(x: CGFloat(p.x), y: CGFloat(p.y) + arriba).id(s.id)
+                }
+            }
             // Un dedo gira; dos la llevan y la acercan hacia ellos.
             .moverYAcercar { d, dedos in
                 let dx = Float(d.width), dy = Float(d.height)

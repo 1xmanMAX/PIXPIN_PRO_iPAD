@@ -11,8 +11,9 @@
 // del elegido (sus coordenadas enteras; desde la estacion, el azimut, el
 // angulo horizontal con el punto atras, la distancia y el desnivel; lo que
 // se separo lo tomado del diseño) con **la lista** (Todos/Faltan/Hechos/
-// Tomados y el buscador). En el iPad, lado a lado; en el iPhone, la lista
-// debajo del plano, como Android.
+// Tomados y el buscador). El plano va a pantalla completa (el usuario,
+// 24-dic): la lista y el buscador salen con la lupa de la barra, y la ficha
+// del elegido, en una tarjeta pequeña abajo.
 //
 // Todo lo que se cuenta es del nucleo (`ReplanteoMac`, de
 // `pindesk_replanteo`); el avance va en `anot-<uid>.replanteo.json` y viaja
@@ -62,6 +63,65 @@ final class ModeloReplanteo: ObservableObject {
     func ponerTamano(_ t: CGSize) {
         tamanoDelPlano = t
         if encuadrado, !movidoAMano { encuadrar(t) }
+    }
+
+    /// **El punto que se acaba de pedir** (en la lista, «Siguiente»): late un
+    /// momento en el plano para verlo de un vistazo.
+    @Published private(set) var senalado: Senal?
+
+    struct Senal: Equatable {
+        let nombre: String
+        let id = UUID()
+    }
+
+    /// Lo que mide la tarjeta del elegido (lo de en medio, por encima).
+    var altoTarjeta: CGFloat = 0
+
+    /// **Ensena donde esta `nombre`**: en el centro de lo que queda a la
+    /// vista, a un aumento en el que se distinga de sus vecinos, y latiendo.
+    func mostrar(_ nombre: String) {
+        guard let p = vista.puntos.first(where: { $0.nombre == nombre }) else { return }
+        let tapado = max(altoTarjeta, 150)
+        switch modoVista {
+        case .tres:
+            let t = CGSize(width: max(tamanoDelPlano.width - hueco.trailing, 1),
+                           height: max(tamanoDelPlano.height - hueco.top - hueco.bottom, 1))
+            let v = r.vista3d(c: camara3D, ancho: Float(t.width), alto: Float(t.height), exageracion: exageracion, porCota: colorPorCota)
+            if let q = v.puntos.first(where: { $0.nombre == nombre }) {
+                camara3D = camaraDePuntosMovida(c: camara3D, dx: Float(t.width / 2) - q.x, dy: Float((t.height - tapado) / 2) - q.y)
+            }
+        case .plano, .perfil:
+            modoVista = .plano
+            let vecino = vista.puntos.filter { $0.nombre != nombre }
+                .map { hypot($0.este - p.este, $0.norte - p.norte) }.filter { $0 > 1e-6 }.min()
+            escala = Self.aumento(escala, vecino: vecino)
+            centroE = p.este
+            centroN = p.norte - Double(tapado) / 2 / escala
+            movidoAMano = true
+        }
+        let s = Senal(nombre: nombre)
+        senalado = s
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) { [weak self] in
+            MainActor.assumeIsolated { if self?.senalado == s { self?.senalado = nil } }
+        }
+    }
+
+    /// El punto tocado no se queda debajo de su ficha: si cae ahi, el plano
+    /// sube lo justo.
+    private func despejar(_ p: PuntoReplanteo, _ t: CGSize) {
+        let y = aPantalla(p.este, p.norte, t).y
+        let tope = t.height - hueco.bottom - max(altoTarjeta, 230) - 30
+        guard y > tope, tope > hueco.top + 40 else { return }
+        centroN -= Double(y - tope) / escala
+        movidoAMano = true
+    }
+
+    /// El aumento para ver un punto: el que hay, o mas si su vecino mas
+    /// cercano (a `vecino` metros) cae a menos de 44 puntos; sin pasarse de
+    /// ocho veces, que se pierde de vista lo de alrededor.
+    nonisolated static func aumento(_ escala: Double, vecino: Double?) -> Double {
+        guard let vecino, vecino > 0 else { return escala }
+        return min(max(escala, 44 / vecino), escala * 8)
     }
 
     /// El dedo mueve el plano.
@@ -373,6 +433,7 @@ final class ModeloReplanteo: ObservableObject {
         if let c = cerca, seVe(c.0.nombre) {
             if midiendo { return tocarEnVista(c.0.nombre) }
             elegir(c.0.nombre)
+            despejar(c.0, t)
             return
         }
         if vista.trazando == nil, vista.eligiendo == nil, let l = lineaCercana(q, t) {
@@ -419,12 +480,9 @@ final class ModeloReplanteo: ObservableObject {
     }
 
     func siguiente() {
-        if let n = r.siguiente() {
-            centrarEn(n)
-        } else {
-            avisar(Lengua.t("replanteo-todos-hechos"))
-        }
+        let n = r.siguiente()
         refrescar()
+        if let n { mostrar(n) } else { avisar(Lengua.t("replanteo-todos-hechos")) }
     }
 
     func copiar(_ p: PuntoReplanteo) {
@@ -536,6 +594,8 @@ struct ReplanteoIPad: View {
     @State private var porCodigo = false
     @State private var umbrales = false
     @State private var importando = false
+    /// La lista y el buscador, con la lupa.
+    @State private var buscando = false
     /// Lo que ocupan arriba la barra y los mandos.
     @State private var arribaMedido: CGFloat = 0
     /// Si se mueve el plano (entonces, a pantalla completa).
@@ -587,6 +647,16 @@ struct ReplanteoIPad: View {
                       allowsMultipleSelection: true) { res in
             if case let .success(urls) = res { m.importar(urls) }
         }
+        .onAppear {
+            // Las capturas (`-PixPinModo puntos`, `puntos-lista`).
+            let modo = UserDefaults.standard.string(forKey: "PixPinModo")
+            guard modo == "puntos" || modo == "puntos-lista" else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                MainActor.assumeIsolated {
+                    if modo == "puntos-lista" { buscando = true } else if let n = m.vista.lista.dropFirst(9).first { ver(n) }
+                }
+            }
+        }
         .onDisappear { m.cerrar() }
         .preferredColorScheme(noche.activo ? .dark : nil)
     }
@@ -595,7 +665,7 @@ struct ReplanteoIPad: View {
     /// y la ficha van encima y se van mientras se mueve.
     private func entero(_ geo: GeometryProxy) -> some View {
         let reloj = MargenDelReloj.arriba(geo.safeAreaInsets.top, ancho: geo.size.width)
-        let ficha = altoDeLaFicha(geo.size)
+        let ficha = altoDelPerfil
         return ZStack(alignment: .top) {
             Group {
                 switch m.modoVista {
@@ -611,53 +681,53 @@ struct ReplanteoIPad: View {
             .ignoresSafeArea()
             VStack(spacing: 0) {
                 barra
-                Group {
-                    filaDeVistas
-                    leyenda
-                }
-                .padding(.trailing, clase == .compact ? 0 : ReplanteoIPad.anchoFicha)
+                filaDeVistas
             }
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { arribaMedido = $0 }
             .seVaAlMoverse(quietud.moviendo)
-            abajo(ficha)
+            abajo
                 .seVaAlMoverse(quietud.moviendo)
         }
         .pantallaCompleta(quietud.moviendo)
-        .onChange(of: EdgeInsets(top: arribaMedido + reloj, leading: 0, bottom: ficha + geo.safeAreaInsets.bottom,
-                                 trailing: clase == .compact ? 0 : ReplanteoIPad.anchoFicha), initial: true) { _, h in
+        .onChange(of: EdgeInsets(top: arribaMedido + reloj, leading: 0, bottom: ficha + geo.safeAreaInsets.bottom, trailing: 0),
+                  initial: true) { _, h in
             m.ponerHueco(h)
         }
     }
 
-    static let anchoFicha: CGFloat = 380
+    /// Lo que ocupa abajo el perfil, si se ve. (La tarjeta del elegido no
+    /// cuenta: el plano no se mueve al tocar un punto.)
+    private var altoDelPerfil: CGFloat { m.perfil == nil ? 0 : (clase == .compact ? 300 : 320) }
 
-    /// Lo que ocupa abajo la ficha en el iPhone (y el perfil, si se ve).
-    private func altoDeLaFicha(_ t: CGSize) -> CGFloat {
-        let perfil: CGFloat = m.perfil == nil ? 0 : (clase == .compact ? 300 : 320)
-        return perfil + (clase == .compact ? min(300, t.height * 0.42) : 0)
-    }
-
-    /// Los botones del plano, las medidas, el perfil y la ficha.
-    @ViewBuilder private func abajo(_ ficha: CGFloat) -> some View {
-        let perfil: CGFloat = m.perfil == nil ? 0 : (clase == .compact ? 300 : 320)
-        HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                mandosDelPlano
-                    .padding(.top, arribaMedido)
-                    .frame(maxHeight: .infinity)
-                if m.midiendo { PanelDeMedidas(m: m).background(.bar) }
-                if m.perfil != nil {
-                    PanelDelPerfilIPad(m: m, umbrales: $umbrales).frame(height: perfil).background(fondoDeFicha)
-                }
-                if clase == .compact { panel.frame(height: max(ficha - perfil, 0)).background(fondoDeFicha) }
-            }
-            if clase != .compact {
-                panel.frame(width: ReplanteoIPad.anchoFicha)
-                    .padding(.top, AltoBarraVisor.bajo(clase))
-                    .background(fondoDeFicha.padding(.top, AltoBarraVisor.bajo(clase)))
+    /// Los botones del plano, la tarjeta del elegido, las medidas y el perfil.
+    private var abajo: some View {
+        VStack(spacing: 0) {
+            mandosDelPlano
+                .padding(.top, arribaMedido)
+                .frame(maxHeight: .infinity)
+            tarjeta
+            if m.midiendo { PanelDeMedidas(m: m).background(.bar) }
+            if m.perfil != nil {
+                PanelDelPerfilIPad(m: m, umbrales: $umbrales).frame(height: altoDelPerfil).background(fondoDeFicha)
             }
         }
+    }
+
+    /// El punto o la linea elegidos, en una tarjeta pequeña.
+    @ViewBuilder private var tarjeta: some View {
+        Group {
+            if let f = m.ficha {
+                TarjetaPuntoIPad(m: m, f: f)
+            } else if let id = m.vista.lineaElegida, let l = m.vista.lineas.first(where: { $0.id == id }) {
+                TarjetaLineaIPad(m: m, l: l)
+            }
+        }
+        .frame(maxWidth: 480)
+        .shadow(color: .black.opacity(0.16), radius: 10, y: 3)
+        .padding(.horizontal, 10).padding(.bottom, 8)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { m.altoTarjeta = $0 }
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
     private var fondoDeFicha: some View {
@@ -716,9 +786,8 @@ struct ReplanteoIPad: View {
                             .font(.caption)
                     }
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 14)
             }
-            .padding(.bottom, 4)
         }
     }
 
@@ -732,6 +801,10 @@ struct ReplanteoIPad: View {
                 Text(m.vista.ejes).font(.system(size: 14, weight: .bold)).frame(minWidth: 38, minHeight: 38)
             }
             .accessibilityLabel(Lengua.t("replanteo-ejes"))
+            Button { buscando = true } label: { IconoDeBarra("magnifyingglass") }
+                .keyboardShortcut("f", modifiers: .command)
+                .accessibilityLabel(Lengua.t("replanteo-buscar"))
+                .popover(isPresented: $buscando) { panel }
             menuExportar
         } mas: {
             contenidoMas
@@ -898,14 +971,20 @@ struct ReplanteoIPad: View {
                 if m.vista.trazando != nil { barraDeLinea }
                 if let e = m.vista.eligiendo { barraDeElegir(e) }
                 HStack(spacing: 10) {
-                    Button { m.siguiente() } label: {
-                        Text(m.vista.faltan > 0 ? Lengua.t("replanteo-siguiente") : Lengua.t("replanteo-todos-hechos"))
-                            .font(.headline)
+                    if m.vista.faltan > 0 {
+                        Button { m.siguiente() } label: {
+                            Text(Lengua.t("replanteo-siguiente")).font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 14).frame(height: 38).contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .cristal(Capsule(), interactivo: true)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(m.vista.faltan == 0)
-                    Button { m.nuevoPunto() } label: { Text(Lengua.t("levantamiento-punto")).font(.headline) }
-                        .buttonStyle(.bordered)
+                    Button { m.nuevoPunto() } label: {
+                        Text(Lengua.t("levantamiento-punto")).font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 14).frame(height: 38).contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .cristal(Capsule(), interactivo: true)
                 }
             }
             .padding(12)
@@ -958,15 +1037,26 @@ struct ReplanteoIPad: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
     }
 
-    // MARK: La ficha y la lista
+    // MARK: La lista y el buscador (la lupa)
 
     private var panel: some View {
-        VStack(spacing: 0) {
-            if let f = m.ficha {
-                TarjetaPuntoIPad(m: m, f: f).padding(10)
-            } else if let id = m.vista.lineaElegida, let l = m.vista.lineas.first(where: { $0.id == id }) {
-                TarjetaLineaIPad(m: m, l: l).padding(10)
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField(Lengua.t("replanteo-buscar"), text: $m.buscar)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .submitLabel(.search)
+                    .onSubmit { if let n = m.vista.lista.first, !m.buscar.isEmpty { ver(n) } }
+                if !m.buscar.isEmpty {
+                    Button { m.buscar = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Borrar lo escrito")
+                }
             }
+            .padding(.horizontal, 12).frame(height: 42)
+            .background(Color.secondary.opacity(0.14), in: Capsule())
+            .padding(.horizontal, 14)
             Picker("", selection: $m.filtro) {
                 Text(Lengua.t("replanteo-todos", ["n": m.vista.puntos.count])).tag("todos")
                 Text(Lengua.t("replanteo-faltan", ["n": m.vista.faltan])).tag("faltan")
@@ -974,25 +1064,30 @@ struct ReplanteoIPad: View {
                 Text(Lengua.t("levantamiento-tomados", ["n": m.vista.tomados])).tag("tomados")
             }
             .pickerStyle(.segmented)
-            .padding(.horizontal, 10)
-            TextField(Lengua.t("replanteo-buscar"), text: $m.buscar)
-                .textFieldStyle(.roundedBorder)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-                .padding(10)
+            .padding(.horizontal, 14)
+            leyenda
             List(m.vista.lista, id: \.self) { n in
                 filaDeLista(n)
             }
             .listStyle(.plain)
+            .scrollDismissesKeyboard(.immediately)
         }
+        .padding(.top, 18)
+        .frame(idealWidth: 390, idealHeight: 580)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    /// Se cierra la lista y se ve donde esta.
+    private func ver(_ n: String) {
+        buscando = false
+        m.elegir(n)
+        m.mostrar(n)
     }
 
     @ViewBuilder private func filaDeLista(_ n: String) -> some View {
         let p = m.vista.puntos.first { $0.nombre == n }
-        Button {
-            m.elegir(n)
-            m.centrarEn(n)
-        } label: {
+        Button { ver(n) } label: {
             HStack(spacing: 10) {
                 Image(systemName: p?.hecho == true ? "checkmark.circle.fill" : (p?.tomado == true ? "plus.diamond" : "circle"))
                     .foregroundStyle(p?.hecho == true ? Color.green : (p?.tomado == true ? Color.blue : Color.secondary))
@@ -1019,6 +1114,22 @@ struct ReplanteoIPad: View {
 private struct CajaFormulario: Identifiable {
     let f: FormularioReplanteo
     var id: String { f.id ?? "nuevo" }
+}
+
+/// Un aro que late tres veces alrededor del punto pedido.
+struct AroQueLate: View {
+    @State private var abierto = false
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(Color.accentColor, lineWidth: 4).frame(width: 34, height: 34)
+            Circle().stroke(Color.accentColor, lineWidth: 3).frame(width: 34, height: 34)
+                .scaleEffect(abierto ? 3.2 : 1).opacity(abierto ? 0 : 0.9)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear { withAnimation(.easeOut(duration: 1).repeatCount(3, autoreverses: false)) { abierto = true } }
+    }
 }
 
 // MARK: - El plano
@@ -1051,6 +1162,11 @@ struct PlanoReplanteoIPad: View {
                 m.acercarElPlano(f, en: q, t)
             }
             .onTapGesture(coordinateSpace: .local) { q in m.tocar(en: q, t) }
+            .overlay(alignment: .topLeading) {
+                if let s = m.senalado, let p = m.puntos.first(where: { $0.nombre == s.nombre }) {
+                    AroQueLate().position(m.aPantalla(p.este, p.norte, t)).id(s.id)
+                }
+            }
             .overlay(alignment: .bottomTrailing) {
                 if m.satelite {
                     Text(atribucionDeSatelite()).font(.system(size: 9)).foregroundStyle(.secondary)
@@ -1264,6 +1380,9 @@ struct PlanoReplanteoIPad: View {
 struct TarjetaPuntoIPad: View {
     @ObservedObject var m: ModeloReplanteo
     let f: FichaReplanteo
+    /// Lo de la estacion (azimut, distancia...): a la vista, como siempre; se
+    /// puede plegar si tapa.
+    @AppStorage("pixpin.replanteo.detalle") private var detalle = true
 
     var body: some View {
         let p = f.punto
@@ -1272,6 +1391,14 @@ struct TarjetaPuntoIPad: View {
                 Text(p.nombre).font(.title3.bold())
                 if !p.descripcion.isEmpty { Text(p.descripcion).foregroundStyle(.secondary).lineLimit(1) }
                 Spacer()
+                Button { m.mostrar(p.nombre) } label: { Image(systemName: "scope").frame(width: 32, height: 32) }
+                    .accessibilityLabel("Ver dónde está")
+                if f.desde != nil || !f.separaciones.isEmpty {
+                    Button { withAnimation(.easeOut(duration: 0.2)) { detalle.toggle() } } label: {
+                        Image(systemName: detalle ? "chevron.down" : "chevron.up").frame(width: 32, height: 32)
+                    }
+                    .accessibilityLabel(detalle ? "Menos datos" : "Más datos")
+                }
                 Button { m.copiar(p) } label: { Image(systemName: "doc.on.doc") }
                     .accessibilityLabel(Lengua.t("replanteo-copiar"))
                 Button {
@@ -1283,7 +1410,7 @@ struct TarjetaPuntoIPad: View {
             Text("N \(p.textoNorte)   E \(p.textoEste)" + (p.textoCota.map { "   Z \($0)" } ?? ""))
                 .font(.callout.monospacedDigit())
                 .textSelection(.enabled)
-            if let d = f.desde, let est = m.vista.estacion {
+            if detalle, let d = f.desde, let est = m.vista.estacion {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Lengua.t("replanteo-desde", ["punto": est])).font(.caption.bold()).foregroundStyle(.secondary)
                     fila(Lengua.t("replanteo-azimut"), "\(d.azimut)  (\(d.rumbo))")
@@ -1292,11 +1419,11 @@ struct TarjetaPuntoIPad: View {
                     if let z = d.desnivel { fila(Lengua.t("replanteo-desnivel"), "\(z) m") }
                 }
             }
-            ForEach(f.separaciones, id: \.nombre) { s in
+            if detalle { ForEach(f.separaciones, id: \.nombre) { s in
                 Text(Lengua.t("levantamiento-tomado-de", ["tomado": s.nombre, "diseno": p.nombre])
                      + ": ΔN \(s.dNorte) · ΔE \(s.dEste)" + (s.dCota.map { " · ΔZ \($0)" } ?? "") + " · \(s.horizontal) m")
                     .font(.caption).foregroundStyle(.secondary)
-            }
+            } }
             HStack(spacing: 8) {
                 if p.cuenta {
                     Button { m.alternar(p.nombre) } label: {
@@ -1310,8 +1437,6 @@ struct TarjetaPuntoIPad: View {
                     Button(Lengua.t("levantamiento-editar-corto")) { m.editar(p.nombre) }.buttonStyle(.bordered)
                     Button(Lengua.t("levantamiento-borrar"), role: .destructive) { m.hacer { $0.borrarTomado(nombre: p.nombre) } }
                         .buttonStyle(.bordered)
-                } else if p.cuenta {
-                    Button(Lengua.t("levantamiento-punto")) { m.nuevoPunto() }.buttonStyle(.bordered)
                 }
             }
         }

@@ -422,7 +422,7 @@ fn markdown(texto: &str, ruta: &Path) -> Option<Documento> {
         if let Some(t) = b.trozos.first_mut()
             && (t.texto.starts_with('\u{2610}') || t.texto.starts_with('\u{2611}') || t.texto.starts_with('\u{2612}'))
         {
-            t.texto = t.texto.replace('\t', "  ");
+            t.texto = t.texto.replace('\t', "  ").replace('\u{2612}', "\u{2611}");
         } else if b.texto().lines().all(|l| l.trim().is_empty() || codigo.contains(l.trim())) {
             b.clase = Clase::Codigo;
         } else if citas.contains(&llano(&b.texto())) {
@@ -430,6 +430,58 @@ fn markdown(texto: &str, ruta: &Path) -> Option<Documento> {
         }
     }
     Some(d)
+}
+
+/// Si el bloque es la tarea de una lista: si esta hecha y lo que pone.
+fn casilla_de(b: &pindesk_docs::Bloque) -> Option<(bool, String)> {
+    let t = b.texto();
+    let mut letras = t.chars();
+    let hecha = match letras.next()? {
+        '\u{2610}' => false,
+        '\u{2611}' | '\u{2612}' => true,
+        _ => return None,
+    };
+    (b.clase == Clase::Parrafo).then(|| (hecha, letras.as_str().trim().to_string()))
+}
+
+/// El texto con la casilla del bloque `bloque` cambiada. `None` si no es una
+/// tarea o si el fichero ya no dice lo mismo (cambio en otro sitio).
+fn con_casilla_alternada(texto: &str, bloques: &[pindesk_docs::Bloque], bloque: usize) -> Option<String> {
+    use pindesk_docs::md_vivo::{self, Estilo};
+    let (hecha, dice) = casilla_de(bloques.get(bloque)?)?;
+    let llano = |t: &str| t.replace(['*', '_', '`', '~'], "").trim().to_string();
+    let renglones = md_vivo::lineas(texto);
+    let de_texto: Vec<&str> = texto.split('\n').collect();
+    // Las del fichero, en orden: su renglon, si esta hecha y lo que pone.
+    let escritas: Vec<(usize, bool, String)> = md_vivo::analizar(texto)
+        .iter()
+        .filter_map(|t| match t.estilo {
+            Estilo::Casilla { hecha } => {
+                let n = md_vivo::linea_de(&renglones, t.desde);
+                let tras = de_texto.get(n)?.split_once(']')?.1;
+                Some((n, hecha, llano(tras)))
+            }
+            _ => None,
+        })
+        .collect();
+    let vistas: Vec<(usize, String)> = bloques
+        .iter()
+        .enumerate()
+        .filter_map(|(i, b)| casilla_de(b).map(|(_, t)| (i, llano(&t))))
+        .collect();
+    let elegida = if escritas.len() == vistas.len() {
+        // La misma en el orden.
+        escritas.get(vistas.iter().position(|(i, _)| *i == bloque)?)?
+    } else {
+        // Hay algun ☐ escrito a mano: por lo que pone, y su turno entre las
+        // que ponen lo mismo.
+        let dice = llano(&dice);
+        let turno = vistas.iter().filter(|(i, t)| *i < bloque && *t == dice).count();
+        escritas.iter().filter(|(_, _, t)| *t == dice).nth(turno)?
+    };
+    (elegida.1 == hecha)
+        .then(|| md_vivo::alternar_casilla(texto, elegida.0))
+        .flatten()
 }
 
 /// **Un documento abierto en el visor reflujado.**
@@ -454,6 +506,25 @@ impl DocumentoReflujo {
             doc,
             colocados: Mutex::new(Vec::new()),
         }))
+    }
+
+    /// **Marca o desmarca la tarea del bloque `bloque`** de un Markdown
+    /// (`ruta`, el que se abrio) y lo guarda. `false` si ese bloque no es una
+    /// tarea o el fichero cambio en otro sitio: se vuelve a leer y ya esta.
+    pub fn alternar_casilla(&self, ruta: String, bloque: u32) -> Result<bool, ErrorNucleo> {
+        let ruta = Path::new(&ruta);
+        if pindesk_docs::formato_de(&pindesk_docs::nombre(ruta)) != Some(pindesk_docs::Formato::Markdown) {
+            return Ok(false);
+        }
+        // Uno que no es UTF-8 no se reescribe: se perderian letras.
+        let Ok(texto) = String::from_utf8(std::fs::read(ruta)?) else {
+            return Ok(false);
+        };
+        let Some(nuevo) = con_casilla_alternada(&texto, &self.doc.bloques, bloque as usize) else {
+            return Ok(false);
+        };
+        pindesk_sincro::disco::escribir_atomico(ruta, nuevo.as_bytes())?;
+        Ok(true)
     }
 
     /// El titulo del documento (el de un libro; si no, vacio).

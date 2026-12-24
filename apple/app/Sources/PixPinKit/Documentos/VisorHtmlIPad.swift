@@ -52,9 +52,10 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
     private var marcasTexto: MarcasDePagina?
     private let colaMarcas = DispatchQueue(label: "pinDesk.html.marcas", qos: .userInitiated)
     private var mirarMarcas: Timer?
-    private(set) lazy var gesto: GestoTintaWebIPad = {
-        let g = GestoTintaWebIPad()
-        g.controlador = self
+    private(set) lazy var gesto: GestoDeTinta = {
+        let g = GestoDeTinta()
+        g.aceptar = { [weak self] t in self?.aceptar(t) ?? false }
+        g.trazo = { [weak self] fase, toques in self?.trazo(fase, toques) }
         g.cancelsTouchesInView = true
         return g
     }()
@@ -290,6 +291,7 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
         guard conLapiz else { return false }
         switch t.type {
         case .pencil:
+            verLapiz()
             if !modelo.anotando { elegir(ultimaHerramienta) }
             return true
         case .direct: return modelo.anotando && modelo.conDedo
@@ -554,6 +556,13 @@ extension ControladorHtmlIPad: RielDeTinta {
         programarGuardado()
     }
 
+    /// El primer Pencil que se apoya en este iPad: desde ahi el dedo mueve.
+    private func verLapiz() {
+        guard DedoSinLapiz.llegoUnLapiz() else { return }
+        modelo.conDedo = false
+        actualizarGestos()
+    }
+
     func alternarDedo() {
         modelo.conDedo.toggle()
         actualizarGestos()
@@ -633,47 +642,6 @@ private struct CapaTintaWebVista: UIViewRepresentable {
     let controlador: ControladorHtmlIPad
     func makeUIView(context: Context) -> CapaTintaWebIPad { controlador.capa }
     func updateUIView(_ v: CapaTintaWebIPad, context: Context) {}
-}
-
-/// El gesto del lapiz sobre la pagina: empieza en cuanto se apoya.
-final class GestoTintaWebIPad: UIGestureRecognizer {
-    weak var controlador: ControladorHtmlIPad?
-    private var activo: UITouch?
-
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard activo == nil, let t = touches.first, let c = controlador, c.aceptar(t) else {
-            for t in touches where t !== activo { ignore(t, for: event) }
-            return
-        }
-        activo = t
-        state = .began
-        c.trazo(.pulsar, [t])
-    }
-
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let a = activo, touches.contains(a), let c = controlador else { return }
-        c.trazo(.mover, event.coalescedTouches(for: a) ?? [a])
-        state = .changed
-    }
-
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let a = activo, touches.contains(a), let c = controlador else { return }
-        c.trazo(.soltar, [a])
-        activo = nil
-        state = .ended
-    }
-
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let a = activo, touches.contains(a), let c = controlador else { return }
-        c.trazo(.cancelar, [a])
-        activo = nil
-        state = .cancelled
-    }
-
-    override func reset() {
-        super.reset()
-        activo = nil
-    }
 }
 
 /// **La tinta como SVG** en px CSS del documento (`SvgDeTinta` del Mac, sin
@@ -858,10 +826,12 @@ struct VisorHtmlIPad: View {
     let titulo: String
     /// Sin nucleo no hay tinta (no se sabe donde guardarla).
     var nucleo: Nucleo?
+    /// El fichero del que sale la pagina (un cronograma): su icono y su clase.
+    var original: URL?
     @StateObject private var c = ControladorHtmlIPad()
 
     var body: some View {
-        CuerpoHtmlIPad(url: url, titulo: titulo, nucleo: nucleo, c: c, quietud: c.quietud)
+        CuerpoHtmlIPad(url: url, titulo: titulo, nucleo: nucleo, original: original, c: c, quietud: c.quietud)
     }
 }
 
@@ -869,6 +839,7 @@ private struct CuerpoHtmlIPad: View {
     let url: URL
     let titulo: String
     let nucleo: Nucleo?
+    let original: URL?
     @ObservedObject var c: ControladorHtmlIPad
     @ObservedObject var quietud: QuietudDelVisor
     @ObservedObject private var noche = ModoNoche.compartido
@@ -886,7 +857,8 @@ private struct CuerpoHtmlIPad: View {
                     .overlay { CapaTintaWebVista(controlador: c).allowsHitTesting(false) }
                     .ignoresSafeArea(edges: .vertical)
             }
-            BarraVisorIPad(tipo: "HTML", icono: "globe", titulo: titulo, archivo: url.lastPathComponent) {
+            BarraVisorIPad(tipo: original == nil ? "HTML" : "Obra", icono: "globe", titulo: titulo,
+                           archivo: (original ?? url).lastPathComponent) {
                 Button { c.buscar() } label: { IconoDeBarra("magnifyingglass") }
                     .help("Buscar")
                     .accessibilityLabel("Buscar")
