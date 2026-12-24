@@ -626,8 +626,7 @@ struct EditorTextoIPad: View {
     let icono: String
     @ObservedObject var modelo: ModeloTextoNota
     var tituloFijo: String?
-    /// El fichero que se ve (un `.md` suelto): «Fijar como pin» lo fija; sin
-    /// el (la nota del chat), se fija lo que se ve.
+    /// El fichero que se ve (un `.md` suelto); sin el, la nota del chat.
     var fichero: URL?
     /// Volver al lector (un fichero suelto).
     var alLeer: (() -> Void)?
@@ -759,10 +758,6 @@ struct EditorTextoIPad: View {
             // (en el iPad, a la vista). Se guarda sola (Android: ✓).
             BarraVisorIPad(tipo: tipo, icono: icono, titulo: tituloFijo ?? modelo.titulo,
                            archivo: fichero?.lastPathComponent ?? "nota.md",
-                           alFijar: {
-                               if let u = fichero, GestorPinesIPad.compartido.pinear(url: u) { return }
-                               GestorPinesIPad.compartido.pinearLoQueSeVe()
-                           },
                            alCerrar: {
                                modelo.guardarYa()
                                alCerrar()

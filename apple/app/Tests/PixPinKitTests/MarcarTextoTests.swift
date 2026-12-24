@@ -10,6 +10,27 @@ import PixPinCore
 import XCTest
 
 final class MarcarTextoTests: XCTestCase {
+    /// Los tiradores de lo elegido: en su borde, con sitio para el dedo; y
+    /// cerca del borde de la pantalla la hoja sigue sola.
+    @MainActor
+    func testLosTiradoresDeLoElegido() {
+        let caja = CGRect(x: 100, y: 200, width: 80, height: 20)
+        let (a, b) = (TiradorDeTexto(fin: false), TiradorDeTexto(fin: true))
+        XCTAssertTrue(a.isHidden)
+        a.poner(en: caja)
+        b.poner(en: caja)
+        XCTAssertFalse(a.isHidden)
+        XCTAssertEqual(a.frame.midX, 100)
+        XCTAssertEqual(b.frame.midX, 180)
+        XCTAssertEqual(a.frame.midY, caja.midY)
+        XCTAssertGreaterThanOrEqual(b.frame.height, 44)
+        XCTAssertTrue(b.point(inside: CGPoint(x: b.bounds.maxX - 2, y: 20), with: nil))
+        XCTAssertFalse(b.point(inside: CGPoint(x: 2, y: 20), with: nil), "lo de dentro es del texto")
+        XCTAssertEqual(TiradorEnLaMano.empuje(400, alto: 800), 0)
+        XCTAssertLessThan(TiradorEnLaMano.empuje(10, alto: 800), 0)
+        XCTAssertGreaterThan(TiradorEnLaMano.empuje(795, alto: 800), 0)
+    }
+
     // MARK: La barrita
 
     func testLaBarritaTieneLosBotonesDelPinEnSuOrden() {

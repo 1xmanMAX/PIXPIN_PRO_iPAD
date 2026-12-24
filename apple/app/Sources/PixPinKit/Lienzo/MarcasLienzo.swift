@@ -94,7 +94,6 @@ extension ModeloEditorLienzo {
     func dejarDeEditar() {
         poniendoMarca = nil
         desplegado = nil
-        estiloEnHoja = false
         panelDePiezas = false
         vista?.terminarTexto()
         soltarLoElegido()

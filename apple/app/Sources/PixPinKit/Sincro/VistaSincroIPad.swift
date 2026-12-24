@@ -194,6 +194,8 @@ struct CuerpoSincro: View {
                 sinGrupo
             }
 
+            if sincro.codigoLegible != nil { SeccionSinAbrirLaApp() }
+
             Section {
                 NavigationLink(value: DestinoSincro.envio) {
                     FilaMasSincro(titulo: "Enviar y recibir por Wi‑Fi", icono: "paperplane",

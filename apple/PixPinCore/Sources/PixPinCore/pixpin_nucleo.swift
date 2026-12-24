@@ -37667,6 +37667,89 @@ public func FfiConverterTypeChipSemana_lower(_ value: ChipSemana) -> RustBuffer 
 
 
 /**
+ * Lo que ensena el aviso.
+ */
+public struct CierreAnterior: Equatable, Hashable {
+    public var titulo: String
+    /**
+     * La causa, lo que estaba haciendo y los datos (para la ventana).
+     */
+    public var texto: String
+    /**
+     * El informe tecnico (para «Copiar» y `fallo.txt`).
+     */
+    public var tecnico: String
+    /**
+     * La carpeta de los registros (para «Abrir carpeta»).
+     */
+    public var carpeta: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(titulo: String, 
+        /**
+         * La causa, lo que estaba haciendo y los datos (para la ventana).
+         */texto: String, 
+        /**
+         * El informe tecnico (para «Copiar» y `fallo.txt`).
+         */tecnico: String, 
+        /**
+         * La carpeta de los registros (para «Abrir carpeta»).
+         */carpeta: String) {
+        self.titulo = titulo
+        self.texto = texto
+        self.tecnico = tecnico
+        self.carpeta = carpeta
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CierreAnterior: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCierreAnterior: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CierreAnterior {
+        return
+            try CierreAnterior(
+                titulo: FfiConverterString.read(from: &buf), 
+                texto: FfiConverterString.read(from: &buf), 
+                tecnico: FfiConverterString.read(from: &buf), 
+                carpeta: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CierreAnterior, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.titulo, into: &buf)
+        FfiConverterString.write(value.texto, into: &buf)
+        FfiConverterString.write(value.tecnico, into: &buf)
+        FfiConverterString.write(value.carpeta, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCierreAnterior_lift(_ buf: RustBuffer) throws -> CierreAnterior {
+    return try FfiConverterTypeCierreAnterior.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCierreAnterior_lower(_ value: CierreAnterior) -> RustBuffer {
+    return FfiConverterTypeCierreAnterior.lower(value)
+}
+
+
+/**
  * **Algo de un cuaderno citado en el chat** (Windows 6c345dd4, Android
  * `5abdca51`): comentar algo de un cuaderno es responder a su mensaje
  * (`respondeA`), sin formato nuevo; la tarjeta se deduce de los mensajes.
@@ -72044,6 +72127,11 @@ public struct VistaPaseo: Equatable, Hashable {
     public var agachado: Bool
     public var corriendo: Bool
     /**
+     * Volando (el fantasma, siempre): subir y bajar en vez de saltar y
+     * agacharse.
+     */
+    public var volando: Bool
+    /**
      * Hacia donde se mira (unitaria): el rayo de la mira, para saber que
      * hay en ella.
      */
@@ -72080,6 +72168,10 @@ public struct VistaPaseo: Equatable, Hashable {
          * La planta en que se esta, si el modelo tiene niveles.
          */nivel: String?, agachado: Bool, corriendo: Bool, 
         /**
+         * Volando (el fantasma, siempre): subir y bajar en vez de saltar y
+         * agacharse.
+         */volando: Bool, 
+        /**
          * Hacia donde se mira (unitaria): el rayo de la mira, para saber que
          * hay en ella.
          */adelante: Punto3d, 
@@ -72098,6 +72190,7 @@ public struct VistaPaseo: Equatable, Hashable {
         self.nivel = nivel
         self.agachado = agachado
         self.corriendo = corriendo
+        self.volando = volando
         self.adelante = adelante
         self.curva = curva
     }
@@ -72129,6 +72222,7 @@ public struct FfiConverterTypeVistaPaseo: FfiConverterRustBuffer {
                 nivel: FfiConverterOptionString.read(from: &buf), 
                 agachado: FfiConverterBool.read(from: &buf), 
                 corriendo: FfiConverterBool.read(from: &buf), 
+                volando: FfiConverterBool.read(from: &buf), 
                 adelante: FfiConverterTypePunto3d.read(from: &buf), 
                 curva: FfiConverterSequenceFloat.read(from: &buf)
         )
@@ -72146,6 +72240,7 @@ public struct FfiConverterTypeVistaPaseo: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.nivel, into: &buf)
         FfiConverterBool.write(value.agachado, into: &buf)
         FfiConverterBool.write(value.corriendo, into: &buf)
+        FfiConverterBool.write(value.volando, into: &buf)
         FfiConverterTypePunto3d.write(value.adelante, into: &buf)
         FfiConverterSequenceFloat.write(value.curva, into: &buf)
     }
@@ -83273,6 +83368,30 @@ fileprivate struct FfiConverterOptionTypeChatCompartidoMac: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCierreAnterior: FfiConverterRustBuffer {
+    typealias SwiftType = CierreAnterior?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCierreAnterior.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCierreAnterior.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCodigoDeColor: FfiConverterRustBuffer {
     typealias SwiftType = CodigoDeColor?
 
@@ -93481,6 +93600,17 @@ public func haceCuanto(cuando: Int64, ahora: Int64) -> String  {
 })
 }
 /**
+ * El fichero que sale al arrastrar lo que ensena `ruta`.
+ */
+public func originalParaArrastrar(ruta: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_original_para_arrastrar(
+        FfiConverterString.lower(ruta),uniffiCallStatus
+    )
+})
+}
+/**
  * Todas las herramientas, como la lista `tools` de OpenAI (JSON).
  */
 public func iaCatalogo() -> String  {
@@ -98273,6 +98403,32 @@ public func accionesDelPanelQueCasan(rotulos: [String], consulta: String) -> [UI
 })
 }
 /**
+ * **El documento para el fondo del lienzo, sin lo que el movil cocio**:
+ * la copia va a `<cache>/sin-cocer/`; si no lleva nada cocido, el propio.
+ */
+public func pdfSinLoCocido(cache: String, documento: String, pagina: UInt32) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_pdf_sin_lo_cocido(
+        FfiConverterString.lower(cache),
+        FfiConverterString.lower(documento),
+        FfiConverterUInt32.lower(pagina),uniffiCallStatus
+    )
+})
+}
+/**
+ * **Rehace un PDF del proyecto roto desde su copia limpia** (o da la copia
+ * si ya se rehizo). `None`: no hay nada mejor que intentar.
+ */
+public func repararPdfDelProyecto(documento: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_reparar_pdf_del_proyecto(
+        FfiConverterString.lower(documento),uniffiCallStatus
+    )
+})
+}
+/**
  * **El texto de un PDF en parrafos** (bloquea: de un hilo de fondo).
  */
 public func pdfSoloTexto(ruta: String) -> SoloTextoDelPdf  {
@@ -98330,6 +98486,22 @@ public func geograficasDelPlano(sistema: String, datum: String?, unidades: Int32
         FfiConverterInt32.lower(unidades),
         FfiConverterDouble.lower(x),
         FfiConverterDouble.lower(y),uniffiCallStatus
+    )
+})
+}
+/**
+ * **Por que se cerro la vez anterior**, o `None` si salio bien o no hay
+ * nada que lo explique. `informes`: el texto de los `.ips` recientes de
+ * PinDesk, los que haya. Se puede llamar una sola vez por sesion.
+ */
+public func cierreAnterior(informes: [String], exe: String, version: String, locale: String) -> CierreAnterior?  {
+    return try!  FfiConverterOptionTypeCierreAnterior.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_cierre_anterior(
+        FfiConverterSequenceString.lower(informes),
+        FfiConverterString.lower(exe),
+        FfiConverterString.lower(version),
+        FfiConverterString.lower(locale),uniffiCallStatus
     )
 })
 }
@@ -99121,6 +99293,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_hace_cuanto() != 62576) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_original_para_arrastrar() != 3518) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_ia_catalogo() != 27604) {
@@ -100266,6 +100441,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_acciones_del_panel_que_casan() != 52271) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_func_pdf_sin_lo_cocido() != 3375) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_reparar_pdf_del_proyecto() != 37309) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_func_pdf_solo_texto() != 28617) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -100279,6 +100460,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_geograficas_del_plano() != 915) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_cierre_anterior() != 24180) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_programadas_en_secciones() != 44023) {

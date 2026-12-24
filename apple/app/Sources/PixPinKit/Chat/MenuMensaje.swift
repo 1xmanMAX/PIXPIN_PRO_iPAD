@@ -346,7 +346,7 @@ final class ChatAbierto: ObservableObject {
         let contenido = UNMutableNotificationContent()
         contenido.title = "Recordatorio"
         contenido.body = texto
-        contenido.sound = .default
+        contenido.sound = TonoDeAviso.deNotificacion
         contenido.userInfo = [AvisosRecordatorio.claveChat: chat, AvisosRecordatorio.claveId: id]
         let partes = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: cuando)
         let peticion = UNNotificationRequest(identifier: AvisosRecordatorio.identificador(chat: chat, id: id),
@@ -590,6 +590,11 @@ struct MenuDeMensaje<Propias: View>: View {
                 Button {
                     Navegacion.compartida.abrir(.nota(chat: c.chat, mensaje: m))
                 } label: { Label(Lengua.t("chat-editar-nota"), systemImage: "square.and.pencil") }
+            }
+            // «Fusionar en un lienzo» (Windows `fusionar_paginas.rs`, Mac
+            // 6208314d): paginas de un PDF juntas en un lienzo nuevo.
+            if c.sePuedeFusionar(m) {
+                Button { c.fusionarPaginas(m) } label: { Label(Lengua.t("fusionar-paginas"), systemImage: "rectangle.split.3x1") }
             }
             // «Editar en Word…» (Windows, Android 0.223, Mac 6da35fb): el
             // archivo de verdad en otra app del iPad; lo guardado vuelve con
@@ -979,7 +984,6 @@ struct BarraDeFijado: View {
         .buttonStyle(.plain)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .background(Paleta.chat.cabecera, ignoresSafeAreaEdges: [])
     }
 }
 

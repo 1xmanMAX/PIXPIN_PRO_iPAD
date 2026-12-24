@@ -61,11 +61,9 @@ public final class ModeloEditorLienzo: ObservableObject {
     /// El boton de imagen pidio elegir una foto (lo atiende SwiftUI con el
     /// selector de Fotos).
     @Published public var pidiendoImagen = false
-    /// El panel de estilo escondido a mano (apretar el Apple Pencil).
-    @Published public var panelEscondido = false
-    /// En el iPhone el panel de estilo no flota al lado: sale en una hoja
-    /// (el boton de la paleta de la barra la abre).
-    @Published public var estiloEnHoja = false
+    /// El estilo recogido en su punto (tocarlo, o apretar el Apple Pencil,
+    /// lo despliega).
+    @Published public var panelEscondido = true
     /// El panel de las piezas de anotar, abierto (Windows 8543a811, Mac eaf09c0).
     @Published public var panelDePiezas = false
     /// El color de las piezas que se ponen.

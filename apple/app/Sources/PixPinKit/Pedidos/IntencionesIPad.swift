@@ -128,15 +128,16 @@ public struct BuscarEnPixPin: AppIntent {
 public struct SincronizarAhora: AppIntent {
     public static let title: LocalizedStringResource = "Sincronizar ahora"
     public static let description = IntentDescription("Sincroniza con los aparatos de tu grupo que estén en la Wi-Fi.")
-    /// En el iPad la sincronizacion vive con la app abierta.
-    public static let openAppWhenRun: Bool = true
+    /// Sin abrir la app: es la que se pone en la automatizacion «Wi-Fi» de
+    /// Atajos, para que se haga sola al llegar a casa.
+    public static let openAppWhenRun: Bool = false
 
     public init() {}
 
     @MainActor
     public func perform() async throws -> some IntentResult & ProvidesDialog {
-        let resumen = try await AccionesApp.compartidas.sincronizarAhora()
-        return .result(dialog: "\(resumen)")
+        let con = await SincroDeFondo.alDespertar(tope: 12, pedida: true)
+        return .result(dialog: "\(con.map { "Al día con \($0)." } ?? "No encontré ninguno de tus aparatos en esta red.")")
     }
 }
 

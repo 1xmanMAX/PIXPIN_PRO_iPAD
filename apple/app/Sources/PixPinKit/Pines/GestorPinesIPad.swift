@@ -1,5 +1,5 @@
 // El gestor de pines del iPad: los crea, los tiene vivos y los guarda. Es la
-// API que usan los demas (la captura, los visores con «Fijar como pin», el
+// API que usan los demas (la captura, el
 // chat con una mini-app):
 //
 //     GestorPinesIPad.compartido.pinear(imagen: foto)            // UIImage
@@ -437,26 +437,6 @@ public final class GestorPinesIPad: ObservableObject {
         guardarPagina(pin)
         refrescar()
         return true
-    }
-
-    /// Mientras se fotografia lo que se ve, la capa no se pinta.
-    @Published private(set) var sinCapa = false
-
-    /// «Fijar como pin» de un visor sin fichero que pinear (un dibujo, un
-    /// plano, una pagina web): una foto de lo que se ve en la ventana, sin
-    /// los pines de encima.
-    public func pinearLoQueSeVe() {
-        guard !sinCapa else { return }
-        sinCapa = true
-        Task { [weak self] in
-            // Que se pinte una vez sin la capa.
-            try? await Task.sleep(for: .milliseconds(80))
-            guard let self else { return }
-            let foto = CapturadorIPad.compartido.fotoDeLaApp(despuesDePintar: true)
-            self.sinCapa = false
-            guard let foto else { return avisarFalloPin() }
-            self.pinear(imagen: foto)
-        }
     }
 
     /// Pinea una pagina de un PDF como foto suelta (sin las demas): para un

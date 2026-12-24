@@ -2048,7 +2048,6 @@ public struct VisorPlanoIPad: View {
             }
             VStack(spacing: 8) {
                 BarraVisorIPad(tipo: "Plano", icono: "square.grid.3x3", titulo: titulo, formato: url.lastPathComponent,
-                               alFijar: { GestorPinesIPad.compartido.pinearLoQueSeVe() },
                                masOpciones: masDeLaBarra) { botones }
                     .seVaAlMoverse(!barrasVisibles)
                 if visor.anotando && clase != .compact {

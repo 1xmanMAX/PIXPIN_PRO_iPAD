@@ -136,12 +136,8 @@ struct IslaDeEscribir: View {
         }
         .padding(.horizontal, MedidasIsla.rellenoX * f)
         .padding(.vertical, MedidasIsla.rellenoY * f)
-        .background {
-            RoundedRectangle(cornerRadius: MedidasIsla.radio * f)
-                .fill(Paleta.chat.isla)
-                .overlay(RoundedRectangle(cornerRadius: MedidasIsla.radio * f)
-                    .strokeBorder(Paleta.chat.islaBorde, lineWidth: 1))
-        }
+        // De cristal, como las pastillas de arriba.
+        .cristal(RoundedRectangle(cornerRadius: (MedidasIsla.radio + MedidasIsla.rellenoY) * f, style: .continuous))
         .padding(.horizontal, MedidasIsla.margenX * f)
         .padding(.top, MedidasIsla.arriba * f)
         .padding(.bottom, MedidasIsla.abajo * f)
@@ -185,7 +181,7 @@ struct IslaDeEscribir: View {
                 if !hayTexto { clip }
             }
         }
-        .background(Paleta.chat.campo,
+        .background(Paleta.chat.campo.opacity(0.55),
                     in: RoundedRectangle(cornerRadius: min(MedidasIsla.radio * f, MedidasIsla.fila * f / 2)))
     }
 

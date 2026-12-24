@@ -83,6 +83,8 @@ public final class EntornoApp: ObservableObject {
             MainActor.assumeIsolated { self?.acabarElFondo() }
         }
         Task { [weak self] in
+            // Lo cambiado aqui que nadie tiene aun: una vuelta antes de dormir.
+            if let s = self?.sincro, !s.ocupado, s.quedaPorMandar { await s.sincronizarAhora() }
             // Lo que este a medias se acaba (como mucho lo que iOS deje).
             while let s = self?.sincro, s.ocupado {
                 try? await Task.sleep(for: .milliseconds(500))

@@ -131,7 +131,10 @@ pub mod letras_lienzo;
 // Las palabras magicas de Pinear (iPad, 25-oct; `pindesk_pin::magia`).
 pub mod magia;
 // Fusionar paginas del PDF del proyecto en un lienzo (iPad, 25-oct).
+pub mod arrastrar_original;
 pub mod fusionar_paginas;
+pub mod pdf_del_proyecto;
+pub mod por_que_se_cerro;
 // La zona al chat como sublienzo y el salto por su enlace (iPad, 25-oct).
 pub mod marcas_lienzo;
 // Marcar el texto leyendo en los lectores (Windows a5b3c24 y a4fd8c8).
@@ -150,6 +153,7 @@ pub mod zona_al_chat;
 pub mod archivar_chats;
 pub mod avisos_de_tareas;
 pub mod bandeja;
+pub mod barra_inferior;
 pub mod base_rapida;
 pub mod calendario_google;
 pub mod carpetas;
@@ -162,7 +166,6 @@ pub mod editar_fuera;
 pub mod ejemplos;
 pub mod figuras_del_servidor;
 pub mod figuras_propias;
-pub mod barra_inferior;
 pub mod funciones_que_uso;
 pub mod horario;
 pub mod informe_de_fallo;

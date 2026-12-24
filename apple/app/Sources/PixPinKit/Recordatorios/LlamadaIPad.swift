@@ -2,7 +2,7 @@
 // una nota de voz con hora y cada clase del horario suenan como si
 // llamaran.
 //
-// - **Sonando**: la tarjeta «Llamada entrante» en el centro, encima de todo
+// - **Sonando**: la pantalla de llamada (`PantallaDeLlamada.swift`), encima de todo
 //   lo de la app (tambien de los visores y los pines: una `UIWindow` propia
 //   a nivel de alerta), con quien llama, Contestar y Colgar, y un tono de
 //   llamada en bucle. Si nadie contesta en 45 s se corta y queda dicho como
@@ -35,8 +35,9 @@ import UIKit
 enum Llamada {
     /// Cuanto suena antes de darla por perdida (`SEGUNDOS_SONANDO`).
     static let segundosSonando: TimeInterval = 45
-    /// Lo que tarda en colgar sola tras acabar la nota.
-    static let colgarTras: TimeInterval = 0.9
+    /// Lo que tarda en colgar sola tras acabar la nota: da tiempo a oirla
+    /// otra vez o a marcarla hecha.
+    static let colgarTras: TimeInterval = 8
     /// Los minutos de «Volver a llamar en» (`VOLVER_EN` del movil).
     static let volverEn = [5, 15, 30, 60, 120]
     /// El volumen «al oido» y el del altavoz.
@@ -126,24 +127,7 @@ enum TonoLlamada {
             var s = Int16(max(-1, min(1, v)) * Double(Int16.max)).littleEndian
             withUnsafeBytes(of: &s) { pcm.append(contentsOf: $0) }
         }
-        var d = Data()
-        func u32(_ v: UInt32) { var x = v.littleEndian; withUnsafeBytes(of: &x) { d.append(contentsOf: $0) } }
-        func u16(_ v: UInt16) { var x = v.littleEndian; withUnsafeBytes(of: &x) { d.append(contentsOf: $0) } }
-        d.append(contentsOf: Array("RIFF".utf8))
-        u32(UInt32(36 + pcm.count))
-        d.append(contentsOf: Array("WAVE".utf8))
-        d.append(contentsOf: Array("fmt ".utf8))
-        u32(16)
-        u16(1) // PCM
-        u16(1) // mono
-        u32(UInt32(muestrasPorSegundo))
-        u32(UInt32(muestrasPorSegundo * 2))
-        u16(2)
-        u16(16)
-        d.append(contentsOf: Array("data".utf8))
-        u32(UInt32(pcm.count))
-        d.append(pcm)
-        return d
+        return Sintetizador.cabecera(bytes: pcm.count, porSegundo: muestrasPorSegundo) + pcm
     }
 
     /// Donde lo busca el sistema para las notificaciones.
@@ -153,14 +137,21 @@ enum TonoLlamada {
             .appendingPathComponent(nombre)
     }
 
-    /// Lo deja en `Library/Sounds` si aun no esta (fuera del hilo principal:
+    /// Cual esta escrito (el fichero se llama siempre igual: asi una alarma
+    /// ya puesta suena con el timbre nuevo).
+    private static let claveEscrito = "PixPinTimbreEscrito"
+
+    /// Lo deja en `Library/Sounds` si no esta el elegido (fuera del hilo principal:
     /// son 1,2 MB). Devuelve donde esta.
     @discardableResult
     static func preparar() -> URL? {
         guard let url else { return nil }
-        if FileManager.default.fileExists(atPath: url.path) { return url }
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        return (try? wav().write(to: url, options: .atomic)) != nil ? url : nil
+        let t = TimbreDeLlamada.elegido, marca = "\(t.rawValue)-1"
+        if UserDefaults.standard.string(forKey: claveEscrito) == marca,
+           FileManager.default.fileExists(atPath: url.path) { return url }
+        guard Sintetizador.escribir(t.wav(), en: url) else { return nil }
+        UserDefaults.standard.set(marca, forKey: claveEscrito)
+        return url
     }
 }
 
@@ -206,6 +197,11 @@ final class ModeloLlamada: ObservableObject {
 
     var nombre: String { Llamada.titulo(llamada.nombre) }
 
+    /// En el iPhone se oye por el auricular, como una llamada (con
+    /// «Altavoz», por el altavoz); el iPad no lo tiene: bajito o fuerte.
+    private let auricular = UIDevice.current.userInterfaceIdiom == .phone
+    private var volumen: Float { auricular || altavoz ? Llamada.volumenAltavoz : Llamada.volumenAlOido }
+
     /// La sesion de audio de reproducir (suena aunque el iPad este en
     /// silencio: es una llamada).
     private func sesion(activa: Bool) {
@@ -214,8 +210,19 @@ final class ModeloLlamada: ObservableObject {
             try? s.setCategory(.playback, mode: .spokenAudio)
             try? s.setActive(true)
         } else {
+            UIDevice.current.isProximityMonitoringEnabled = false
             try? s.setActive(false, options: .notifyOthersOnDeactivation)
         }
+    }
+
+    /// Ya contestada: al auricular, y la pantalla se apaga al acercarlo.
+    private func alOido() {
+        guard auricular else { return }
+        let s = AVAudioSession.sharedInstance()
+        try? s.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothA2DP])
+        try? s.setActive(true)
+        try? s.overrideOutputAudioPort(altavoz ? .speaker : .none)
+        UIDevice.current.isProximityMonitoringEnabled = !altavoz
     }
 
     /// Empieza a sonar: el tono por el altavoz, en bucle (una llamada se
@@ -227,6 +234,9 @@ final class ModeloLlamada: ObservableObject {
             p.play()
             timbre = p
         }
+        if TonoDeAviso.vibra {
+            Vibrador.compartido.repetir(TimbreDeLlamada.elegido.golpes, cada: TimbreDeLlamada.vuelta)
+        }
         desde = Date()
         let r = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.latir() }
@@ -237,15 +247,15 @@ final class ModeloLlamada: ObservableObject {
 
     func contestar() {
         guard fase == .sonando, dicho == nil else { return }
-        timbre?.stop()
-        timbre = nil
+        callarTimbre()
         let p = llamada.audio.isEmpty ? nil : try? AVAudioPlayer(contentsOf: URL(fileURLWithPath: llamada.audio))
         guard p != nil || textoALeer != nil else {
             colgar()
             return
         }
+        alOido()
         if let p {
-            p.volume = altavoz ? Llamada.volumenAltavoz : Llamada.volumenAlOido
+            p.volume = volumen
             p.play()
             voz = p
         } else {
@@ -261,14 +271,65 @@ final class ModeloLlamada: ObservableObject {
         leido = true
         let u = AVSpeechUtterance(string: t)
         u.voice = AVSpeechSynthesisVoice(language: "es-ES")
-        u.volume = altavoz ? Llamada.volumenAltavoz : Llamada.volumenAlOido
+        u.volume = volumen
         habla.speak(u)
     }
 
     func cambiarAltavoz() {
         guard fase == .contestada else { return }
         altavoz.toggle()
-        voz?.volume = altavoz ? Llamada.volumenAltavoz : Llamada.volumenAlOido
+        voz?.volume = volumen
+        guard auricular else { return }
+        try? AVAudioSession.sharedInstance().overrideOutputAudioPort(altavoz ? .speaker : .none)
+        UIDevice.current.isProximityMonitoringEnabled = !altavoz
+    }
+
+    private func callarTimbre() {
+        timbre?.stop()
+        timbre = nil
+        Vibrador.compartido.callar()
+    }
+
+    /// **Otra vez**: la nota desde el principio, o la voz que la lee.
+    func repetir() {
+        guard fase == .contestada, dicho == nil, ia == nil else { return }
+        habla.stopSpeaking(at: .immediate)
+        leido = false
+        acaboEn = nil
+        if let voz {
+            voz.currentTime = 0
+            voz.play()
+        } else {
+            leer()
+        }
+    }
+
+    /// **Hecha**: tacha la tarea por la que llama, y cuelga.
+    func hecha() {
+        guard let tarea, dicho == nil else { return }
+        callarVoces()
+        dicho = "Hecha"
+        let (nucleo, chat) = (self.nucleo, llamada.chat)
+        Task {
+            let ok = await Task.detached(priority: .userInitiated) {
+                (try? nucleo.tacharTareaRecordada(chat: chat, lista: tarea.lista, indice: tarea.indice)) == true
+            }.value
+            if ok { Recordatorios.avisarCambio(chat: chat, tarea: true) } else { dicho = "La tarea ya no está" }
+            try? await Task.sleep(for: .seconds(1))
+            colgar()
+        }
+    }
+
+    /// **Ver**: cuelga y va a la tarea (o al mensaje) en su chat.
+    func ver() {
+        colgar()
+        Recordatorios.abrir(chat: llamada.chat, mensaje: tarea?.lista ?? llamada.mensaje, nucleo: nucleo)
+    }
+
+    private func callarVoces() {
+        callarTimbre()
+        voz?.stop()
+        habla.stopSpeaking(at: .immediate)
     }
 
     func colgar() {
@@ -276,11 +337,8 @@ final class ModeloLlamada: ObservableObject {
         colgada = true
         reloj?.invalidate()
         reloj = nil
-        timbre?.stop()
-        voz?.stop()
-        habla.stopSpeaking(at: .immediate)
+        callarVoces()
         ia?.colgar()
-        timbre = nil
         voz = nil
         sesion(activa: false)
         cerrar?()
@@ -291,9 +349,7 @@ final class ModeloLlamada: ObservableObject {
         guard dicho == nil else { return }
         let cuando = Llamada.horaDeVolver(Date(), minutos: minutos)
         let (nucleo, chat, mensaje) = (self.nucleo, llamada.chat, llamada.mensaje)
-        timbre?.stop()
-        voz?.stop()
-        habla.stopSpeaking(at: .immediate)
+        callarVoces()
         if esDelHorario {
             Recordatorios.compartido.posponerHorario(id: mensaje, nombre: llamada.nombre, a: cuando)
             dicho = "Te vuelve a llamar a las \(AtajosDeHora.legible(cuando, ahora: Date()))"
@@ -325,6 +381,8 @@ final class ModeloLlamada: ObservableObject {
     }
 
     private func latir() {
+        // Con lo ultimo ya dicho («Hecha», «Te vuelve a llamar…») cuelga quien lo dijo.
+        guard dicho == nil else { return }
         let ahora = Date()
         if fase == .contestada, acaboEn == nil, voz?.isPlaying != true {
             // Tras la nota, la voz lee lo apuntado; acaba cuando calla.
@@ -360,131 +418,6 @@ final class ModeloLlamada: ObservableObject {
                   categoria: .llamada, titulo: "Llamada perdida", texto: "Llamada perdida · \(nombre)",
                   datos: datos),
             sonar: false)
-    }
-}
-
-// MARK: - La vista
-
-struct VistaLlamada: View {
-    @ObservedObject var m: ModeloLlamada
-    private let texto = Color(hex: 0xF5F5F7)
-    /// En el movil la llamada ocupa la pantalla (como en Android).
-    @Environment(\.horizontalSizeClass) private var clase
-
-    var body: some View {
-        ZStack {
-            if clase == .compact {
-                fondo.ignoresSafeArea()
-            } else {
-                Color.black.opacity(0.45).ignoresSafeArea()
-            }
-            tarjeta
-        }
-    }
-
-    private var fondo: some View {
-        VStack(spacing: 0) {
-            Color(hex: 0x101A33).frame(height: 296)
-            Color(hex: 0x05070F)
-        }
-    }
-
-    private var tarjeta: some View {
-        VStack(spacing: 0) {
-            Group {
-                if m.fase == .contestada {
-                    TimelineView(.periodic(from: m.desde, by: 1)) { c in
-                        Text(FormatoVoz.marca(ms: Int64(max(0, c.date.timeIntervalSince(m.desde)) * 1000)))
-                    }
-                    .monospacedDigit()
-                } else {
-                    Text("Llamada entrante")
-                }
-            }
-            .font(.system(size: 15)).foregroundStyle(texto.opacity(0.7)).padding(.top, 30)
-            ZStack {
-                Circle().fill(Color.white.opacity(0.12)).frame(width: 112, height: 112)
-                Image(systemName: m.esDelHorario ? "graduationcap.fill" : "person.fill")
-                    .font(.system(size: 50)).foregroundStyle(texto)
-            }
-            .padding(.top, 26)
-            Text(m.nombre).font(.system(size: 26)).foregroundStyle(texto).lineLimit(2)
-                .multilineTextAlignment(.center).padding(.horizontal, 16).padding(.top, 18)
-            if !m.detalle.isEmpty {
-                Text(m.detalle).font(.system(size: 15)).foregroundStyle(texto.opacity(0.75))
-                    .multilineTextAlignment(.center).padding(.horizontal, 16).padding(.top, 6)
-            }
-            Spacer()
-            if let ia = m.ia {
-                EstadoDeLaIa(c: ia, texto: texto).padding(.horizontal, 18).padding(.bottom, 20)
-            } else if let dicho = m.dicho {
-                Text(dicho).font(.system(size: 15)).foregroundStyle(texto).padding(.bottom, 24)
-            } else {
-                volver
-            }
-            redondos.padding(.bottom, 30)
-        }
-        .frame(width: clase == .compact ? nil : 360, height: clase == .compact ? nil : 560)
-        .frame(maxWidth: clase == .compact ? .infinity : nil, maxHeight: clase == .compact ? .infinity : nil)
-        .background { if clase != .compact { fondo } }
-        .clipShape(RoundedRectangle(cornerRadius: clase == .compact ? 0 : 22))
-        .shadow(color: .black.opacity(0.5), radius: 24, y: 8)
-        .environment(\.colorScheme, .dark)
-        .accessibilityElement(children: .contain)
-    }
-
-    private var volver: some View {
-        VStack(spacing: 10) {
-            Text("Volver a llamar en").font(.system(size: 13)).foregroundStyle(texto.opacity(0.7))
-            HStack(spacing: 0) {
-                ForEach(Llamada.volverEn, id: \.self) { min in
-                    Spacer(minLength: 0)
-                    Button { m.volver(en: min) } label: {
-                        Text(Llamada.rotulo(deVolver: min)).font(.system(size: 14)).foregroundStyle(texto)
-                            .padding(.horizontal, 11).padding(.vertical, 10)
-                            .background(Color.white.opacity(0.14), in: Capsule())
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Volver a llamar en \(Llamada.rotulo(deVolver: min))")
-                }
-                Spacer(minLength: 0)
-            }
-        }
-        .padding(.bottom, 34)
-    }
-
-    private var redondos: some View {
-        HStack {
-            if m.fase == .sonando {
-                redondo("phone.down.fill", fondo: Paleta.v2.rojo, rotulo: "Colgar") { m.colgar() }
-                    .keyboardShortcut(.cancelAction)
-                Spacer()
-                redondo("phone.fill", fondo: Paleta.v2.verde, rotulo: "Contestar") { m.contestar() }
-                    .keyboardShortcut(.defaultAction)
-            } else {
-                redondo("speaker.wave.2.fill", fondo: m.altavoz ? texto : Color.white.opacity(0.16),
-                        tinta: m.altavoz ? .black : texto, rotulo: "Altavoz") { m.cambiarAltavoz() }
-                Spacer()
-                redondo("phone.down.fill", fondo: Paleta.v2.rojo, rotulo: "Colgar") { m.colgar() }
-                    .keyboardShortcut(.cancelAction)
-            }
-        }
-        .padding(.horizontal, 58)
-    }
-
-    private func redondo(_ icono: String, fondo: Color, tinta: Color? = nil, rotulo: String,
-                         accion: @escaping () -> Void) -> some View {
-        VStack(spacing: 6) {
-            Button(action: accion) {
-                Image(systemName: icono).font(.system(size: 28)).foregroundStyle(tinta ?? texto)
-                    .frame(width: 72, height: 72).background(fondo, in: Circle())
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(rotulo)
-            Text(rotulo).font(.system(size: 13)).foregroundStyle(texto.opacity(0.7))
-        }
     }
 }
 

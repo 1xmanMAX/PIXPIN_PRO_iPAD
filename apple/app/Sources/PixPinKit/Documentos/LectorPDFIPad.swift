@@ -643,7 +643,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
             return
         }
         // `tintas`: la foto de la barra de anotar.
-        if UserDefaults.standard.string(forKey: "PixPinModo") == "tintas" { elegir("lapiz") }
+        if ["tintas", "estilo"].contains(UserDefaults.standard.string(forKey: "PixPinModo") ?? "") { elegir("lapiz") }
         guard let doc = vistaPDF.document else { return }
         vistaPDF.layoutIfNeeded()
         if lectura.zoom.isFinite, abs(lectura.zoom - 1) > 0.01 {
@@ -2062,11 +2062,6 @@ private struct CuerpoLectorIPad: View {
 
     private var barra: some View {
         BarraVisorIPad(tipo: tipo, icono: icono, titulo: modelo.titulo, archivo: c.url.lastPathComponent,
-                       alFijar: {
-                           if let doc = c.vistaPDF.document {
-                               _ = GestorPinesIPad.compartido.pinear(documentoPdf: doc, pagina: c.modelo.pagina)
-                           }
-                       },
                        alRenombrar: { c.empezarRenombrar() }) {
             botonesDeAndroid
             if !compacto { botonesDelIPad }

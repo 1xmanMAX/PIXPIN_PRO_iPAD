@@ -45,15 +45,8 @@ public struct VistaTareas: View {
     @AppStorage("PixPinTareasVista") private var vistaGuardada = "kanban"
     /// En el Horario, si se ve el domingo (el boton de la barra).
     @AppStorage("PixPinHorarioDomingo") private var conDomingo = false
-    @State private var nueva = ""
-    @State private var imagenes: [URL] = []
-    @State private var elegidas: [PhotosPickerItem] = []
-    /// El clip: las fotos o los archivos que se estan eligiendo.
-    @State private var eligiendoFotos = false
-    @State private var eligiendoArchivos = false
-    /// El microfono (Windows e766ffbd, Android 0.280): dicta y guarda la
-    /// grabacion como adjunto de la tarea, para «Con mi voz».
-    @StateObject private var dictado = DictadoAsistente()
+    /// La lista que se ve en el movil: adonde va lo que se apunte.
+    @State private var aLaVista: String?
     /// Donde se apunta: vacio el Inbox, o una asignatura (Windows, 18-oct).
     @State private var destino = ""
     @State private var asignaturas: [String] = []
@@ -127,6 +120,7 @@ public struct VistaTareas: View {
     private func apuntarEnLaLista(_ l: ListaTareas) {
         if vista == .horario { cambiarVista(.kanban) }
         elegirDestino(destinoDeLaLista(l: l, asignaturas: asignaturas))
+        aLaVista = "\(l.chat)/\(l.mensaje)"
         enLaCaja = true
     }
 
@@ -167,6 +161,7 @@ public struct VistaTareas: View {
         modelo.busqueda = ""
         destino = ""
         apuntarEn = l
+        aLaVista = "\(l.chat)/\(l.mensaje)"
         resaltada = l.tareas.first(where: { !$0.hecha }).map { TareaConLista(lista: l, tarea: $0).id }
     }
 
@@ -195,25 +190,12 @@ public struct VistaTareas: View {
                                      apuntarEn = nil
                                  })
             } else {
-                caja
-                if let quedara = ComoQuedaraTarea.vista(nueva) {
-                    // Mientras se escribe, como quedara (lo entiende el nucleo).
-                    Text(quedara)
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(Paleta.v2.gris)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.leading, 46).padding(.trailing, 16).padding(.bottom, 8)
-                        .background(Paleta.v2.fondo)
-                        .accessibilityLabel("Quedará así: \(quedara)")
-                }
-                Paleta.v2.linea.frame(height: 1)
                 Group {
                     // Solo el Kanban: la rejilla de Tarjetas se quito (Windows
                     // aaf73429, Android a05992b9, Mac ceabe1d).
                     if clase == .compact {
                         // En el movil (como Android): las columnas de lado.
-                        KanbanDeLado(modelo: modelo, acciones: acciones, alApuntarEn: { apuntarEnLaLista($0) })
+                        KanbanDeLado(modelo: modelo, acciones: acciones, alApuntarEn: { apuntarEnLaLista($0) }, aLaVista: $aLaVista)
                     } else {
                         TableroKanban(modelo: modelo, acciones: acciones, alApuntarEn: { apuntarEnLaLista($0) })
                     }
@@ -226,9 +208,25 @@ public struct VistaTareas: View {
                     if modelo.cargado, modelo.grupos.isEmpty,
                        modelo.busqueda.trimmingCharacters(in: .whitespaces).isEmpty {
                         ContentUnavailableView("Sin tareas", systemImage: "checklist",
-                                               description: Text("Las listas de tareas de tus chats aparecen aquí."))
+                                               description: Text("Escribe la primera abajo."))
                     }
                 }
+                .overlay(alignment: .bottom) {
+                    if let t = modelo.borrada {
+                        AvisoAbajo(texto: "Borrada: \(t.tarea.texto)") { Task { await modelo.deshacer() } }
+                    } else if let e = modelo.error {
+                        AvisoAbajo(texto: e, esError: true)
+                    } else if let a = modelo.avisoGrupo {
+                        // Lo que se acaba de archivar (o de volver), con su «Deshacer».
+                        AvisoAbajo(texto: a.texto, deshacer: a.deshacer.isEmpty ? nil : { Task { await modelo.deshacerArchivo() } })
+                    }
+                }
+                BarraDeApuntar(pista: pistaDeLaCaja, foco: $enLaCaja, apuntar: apuntar) {
+                    // En el movil se apunta en la lista que se ve; aqui se
+                    // ven varias: se elige.
+                    if clase != .compact { libro.padding(.leading, 6) }
+                }
+                .background(Paleta.v2.fondo)
             }
         }
         .ventanaConCabecera()
@@ -238,16 +236,6 @@ public struct VistaTareas: View {
                 Button(v.rotulo) { cambiarVista(v) }
                     .keyboardShortcut(KeyEquivalent(v.letraAtajo), modifiers: [.control, .command])
                     .hidden()
-            }
-        }
-        .overlay(alignment: .bottom) {
-            if let t = modelo.borrada {
-                AvisoAbajo(texto: "Borrada: \(t.tarea.texto)") { Task { await modelo.deshacer() } }
-            } else if let e = modelo.error {
-                AvisoAbajo(texto: e, esError: true)
-            } else if let a = modelo.avisoGrupo {
-                // Lo que se acaba de archivar (o de volver), con su «Deshacer».
-                AvisoAbajo(texto: a.texto, deshacer: a.deshacer.isEmpty ? nil : { Task { await modelo.deshacerArchivo() } })
             }
         }
         .sheet(isPresented: $creandoGrupo) {
@@ -260,6 +248,13 @@ public struct VistaTareas: View {
             }
             .presentationDetents([.medium, .large])
         }
+        .onChange(of: aLaVista) { _, k in
+            guard clase == .compact, let k, let l = modelo.lista(clave: k) else { return }
+            elegirDestino(destinoDeLaLista(l: l, asignaturas: asignaturas))
+        }
+        .onChange(of: modelo.grupos.first?.clave, initial: true) { _, k in
+            if clase == .compact, aLaVista == nil { aLaVista = k }
+        }
         .onChange(of: claveElegida, initial: true) { _, k in modelo.elegida = k }
         .task {
             ArranqueOrganizar.apuntar()
@@ -267,6 +262,7 @@ public struct VistaTareas: View {
             asignaturas = await ModeloTareas.asignaturasFuera(de: modelo)
         }
         .onAppear {
+            Llamada.paraLasCapturas(nucleo: modelo.nucleo)
             irAVista(VistaTareas.vistaPedida?.rawValue)
             irALista(VistaTareas.listaPedida)
         }
@@ -290,16 +286,6 @@ public struct VistaTareas: View {
         // ventana en el Mac: lo tachado se va a «Hechas».
         .onDisappear { modelo.soltarQuietas() }
         .onChange(of: fase) { _, f in if f == .background { modelo.soltarQuietas() } }
-        .onChange(of: elegidas) { _, items in
-            guard !items.isEmpty else { return }
-            elegidas = []
-            Task { await traer(items) }
-        }
-        .photosPicker(isPresented: $eligiendoFotos, selection: $elegidas, matching: .images)
-        .fileImporter(isPresented: $eligiendoArchivos, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
-            if case let .success(urls) = r { traerArchivos(urls) }
-        }
-        .onDisappear { dictado.parar() }
         .sheet(item: $corrigiendo) { t in
             HojaTexto(titulo: "Corregir la tarea", pista: "Tarea", inicial: t.tarea.texto,
                       boton: "Guardar") { nuevo in Task { await modelo.editar(t, a: nuevo) } }
@@ -310,8 +296,9 @@ public struct VistaTareas: View {
             }
         }
         .sheet(item: $fechando) { t in
-            HojaFecha(inicial: t.tarea.recuerda.map(fechaDeLocales) ?? Date().addingTimeInterval(3600)) { cuando in
-                Task { await modelo.recordar(t, en: cuando) }
+            HojaDeAviso(tarea: t.tarea.texto, inicial: t.tarea.recuerda.map(fechaDeLocales),
+                        conVoz: t.tarea.adjuntos.contains(where: \.audio), formaInicial: modelo.formaDe(t)) { a in
+                Task { await modelo.ponerAviso(t, a) }
             }
         }
         .sheet(isPresented: $horarioComoTexto) {
@@ -368,13 +355,30 @@ public struct VistaTareas: View {
                 }
                 // «＋ Nuevo grupo» (Android 0.280): su nombre y su uso.
                 BotonCabecera(icono: "plus.rectangle.on.rectangle", ayuda: Lengua.t("kanban-nuevo-grupo")) { creandoGrupo = true }
-                // La campana: lo que va a sonar (Windows a0d35a83, Mac 130eea2).
-                BotonCabecera(icono: "bell", ayuda: Lengua.t("rec-proximos")) { campana.toggle() }
-                    .popover(isPresented: $campana) { CampanaRecordatorios().presentationCompactAdaptation(.popover) }
+                botonDeLaCampana
                 BotonCabecera(icono: "arrow.clockwise", ayuda: "Releer") { Task { await modelo.cargar() } }
                     .keyboardShortcut("r")
             }
         }
+    }
+
+    /// **La campana**: lo que va a sonar, con cuantas hay.
+    private var botonDeLaCampana: some View {
+        let n = modelo.conHora.count
+        return BotonCabecera(icono: n > 0 ? "bell.fill" : "bell", ayuda: Lengua.t("rec-proximos")) { campana.toggle() }
+            .overlay(alignment: .topTrailing) {
+                if n > 0 {
+                    Text("\(n)").font(.system(size: 11, weight: .bold)).monospacedDigit().foregroundStyle(.white)
+                        .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18).background(Color.red, in: Capsule())
+                        .offset(x: 3, y: -3).allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+            .popover(isPresented: $campana) {
+                CampanaRecordatorios()
+                    .presentationCompactAdaptation(.sheet)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
     }
 
     /// Los grupos archivados, para traerlos de vuelta.
@@ -403,7 +407,8 @@ public struct VistaTareas: View {
     /// el titulo y un boton (releer, o el «⋯» del Horario con lo suyo); el
     /// conmutador de vistas y el buscador bajan a su fila (`barraCompacta`).
     private var cabeceraCompacta: some View {
-        Cabecera("Tareas", subtitulo: subtitulo) {
+        Cabecera("Tareas", subtitulo: subtitulo,
+                 buscador: vista == .horario ? nil : BuscadorCabecera($modelo.busqueda, pista: "Buscar tareas o #etiqueta")) {
             if vista == .horario {
                 Menu {
                     Toggle(isOn: $conDomingo) { Label("Domingo", systemImage: "calendar") }
@@ -428,9 +433,7 @@ public struct VistaTareas: View {
                 }
                 .accessibilityLabel(Lengua.t("v2menus-mas"))
             } else {
-                // La campana: lo que va a sonar (Windows a0d35a83, Mac 130eea2).
-                BotonCabecera(icono: "bell", ayuda: Lengua.t("rec-proximos")) { campana.toggle() }
-                    .popover(isPresented: $campana) { CampanaRecordatorios().presentationCompactAdaptation(.popover) }
+                botonDeLaCampana
                 // En el movil, «⋯»: nuevo grupo, los archivados y releer.
                 Menu {
                     Button { creandoGrupo = true } label: {
@@ -457,13 +460,10 @@ public struct VistaTareas: View {
     }
 
     /// La fila de debajo de la barra en el movil: las tres vistas a todo lo
-    /// ancho y, fuera del Horario, el buscador.
+    /// ancho (buscar es la lupa de la barra).
     private var barraCompacta: some View {
         VStack(spacing: 8) {
             SegmentosCabecera(VistaDeTareas.todas.map { ($0, $0.rotulo) }, eleccion: eleccion)
-            if vista != .horario {
-                CajaBuscador(buscador: BuscadorCabecera($modelo.busqueda, pista: "Buscar: texto o #etiqueta"))
-            }
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 12)
@@ -476,60 +476,6 @@ public struct VistaTareas: View {
         let pendientes = modelo.listas.reduce(0) { $0 + Int($1.pendientes) }
         let listas = modelo.listas.count == 1 ? "1 lista" : "\(modelo.listas.count) listas"
         return "\(listas) · \(pendientes) pendientes"
-    }
-
-    /// La caja de apuntar (`urgente`, `#etiqueta`, `recordar a las 5`…: lo
-    /// entiende el nucleo como en Windows).
-    private var caja: some View {
-        HStack(spacing: 10) {
-            if clase != .compact {
-                Image(systemName: "plus.circle.fill").foregroundStyle(Paleta.v2.acento).font(.system(size: 20))
-            }
-            TextField("", text: $nueva,
-                      prompt: Text(pistaDeLaCaja).foregroundStyle(Paleta.v2.gris))
-                .textFieldStyle(.plain)
-                .foregroundStyle(Paleta.v2.texto)
-                .submitLabel(.done)
-                .focused($enLaCaja)
-                .onSubmit(apuntar)
-            if !imagenes.isEmpty {
-                Button { imagenes = [] } label: {
-                    Label("\(imagenes.count)", systemImage: "xmark.circle")
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Paleta.v2.cuerpo)
-                .accessibilityLabel("\(imagenes.count) adjuntos; tocar para quitarlos")
-            }
-            // El libro (Windows 71bf70f, `destino::opciones`): el Inbox, las
-            // asignaturas del horario y todas las demas listas.
-            libro
-            // El clip: fotos y cualquier archivo, en un solo boton.
-            Menu {
-                Button { eligiendoFotos = true } label: {
-                    Label(Lengua.t("tareas-adjuntar-galeria"), systemImage: "photo")
-                }
-                Button { eligiendoArchivos = true } label: {
-                    Label(Lengua.t("tareas-adjuntar-archivo"), systemImage: "folder")
-                }
-            } label: {
-                Image(systemName: "paperclip").font(.system(size: 17)).frame(minWidth: 28, minHeight: 28)
-            }
-            .foregroundStyle(Paleta.v2.gris)
-            .accessibilityLabel(Lengua.t("tareas-adjuntar"))
-            Button(action: microfono) {
-                Image(systemName: dictado.escuchando ? "mic.fill" : "mic")
-                    .font(.system(size: 17)).frame(minWidth: 28, minHeight: 28)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(dictado.escuchando ? Color.red : Paleta.v2.gris)
-            .accessibilityLabel(dictado.escuchando ? "Dejar de dictar" : "Dictar la tarea")
-            BotonCabecera(icono: clase == .compact ? "arrow.up" : nil, rotulo: clase == .compact ? "" : "Apuntar",
-                          ayuda: "Apuntar", activo: true, accion: apuntar)
-                .disabled(nueva.trimmingCharacters(in: .whitespaces).isEmpty && imagenes.isEmpty)
-        }
-        .padding(.horizontal, clase == .compact ? 12 : 16)
-        .padding(.vertical, 10)
-        .background(Paleta.v2.fondo)
     }
 
     /// **El libro** de la caja: adonde va lo apuntado (el Inbox, una
@@ -557,15 +503,11 @@ public struct VistaTareas: View {
         .help(pistaDelDestino)
     }
 
-    /// Lo que pone la caja vacia: adonde ira lo apuntado (el «+» de una
-    /// lista o el libro la cambian).
+    /// Lo que pone la caja vacia: adonde ira lo apuntado (en el movil, la
+    /// lista que se ve; con el «+» de una lista o el libro, la elegida).
     private var pistaDeLaCaja: String {
-        if let l = apuntarEn, destino.isEmpty {
-            return Lengua.t("tareas-apuntar-en-pista", ["lista": l.titulo.isEmpty ? "Tareas" : l.titulo])
-        }
-        if !destino.isEmpty { return "Nueva tarea de \(destino)…" }
-        return clase == .compact ? "Apuntar (urgente, #etiqueta, a las 5)"
-            : "Apuntar en el Inbox (urgente, #etiqueta, recordar a las 5)"
+        let donde = destino.isEmpty ? apuntarEn.map { $0.titulo.isEmpty ? "Tareas" : $0.titulo } : destino
+        return donde.map { "Añadir a «\($0)»…" } ?? "Añadir una tarea…"
     }
 
     /// La pista del libro (`tareas-destino-pista`), con lo elegido detras.
@@ -605,61 +547,10 @@ public struct VistaTareas: View {
         )
     }
 
-    private func apuntar() {
-        let texto = nueva
-        let fotos = imagenes
-        guard !texto.trimmingCharacters(in: .whitespaces).isEmpty || !fotos.isEmpty else { return }
-        nueva = ""
-        imagenes = []
+    private func apuntar(_ texto: String, _ adjuntos: [URL], _ aviso: AvisoElegido?) {
         let donde = destino
         let lista = donde.isEmpty ? apuntarEn : nil
-        Task {
-            await modelo.apuntar(texto, imagenes: fotos, asignatura: donde, en: lista)
-            enLaCaja = true
-        }
-    }
-
-    /// **El microfono de Tareas**: lo dicho va a la caja y la grabacion se
-    /// adjunta. Pulsarlo otra vez lo suelta.
-    private func microfono() {
-        if dictado.escuchando { return dictado.parar() }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("grabacion-\(UUID().uuidString).m4a")
-        Task {
-            await dictado.empezar(caja: nueva, grabarEn: url, alTexto: { nueva = $0 }, alAcabar: { t in
-                nueva = t
-                if let g = dictado.grabacion { imagenes.append(g) }
-            })
-            if let a = dictado.aviso { CuadrosIPad.avisar(a) }
-        }
-    }
-
-    /// Los archivos elegidos, copiados con su nombre: el permiso de Archivos
-    /// se acaba al soltarlos.
-    private func traerArchivos(_ urls: [URL]) {
-        for url in urls {
-            let accedido = url.startAccessingSecurityScopedResource()
-            defer { if accedido { url.stopAccessingSecurityScopedResource() } }
-            let carpeta = FileManager.default.temporaryDirectory.appendingPathComponent("tarea-\(UUID().uuidString)")
-            let copia = carpeta.appendingPathComponent(url.lastPathComponent)
-            do {
-                try FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
-                try FileManager.default.copyItem(at: url, to: copia)
-                imagenes.append(copia)
-            } catch {
-                CuadrosIPad.avisar(Lengua.t("tareas-adjunto-no-se-pudo"))
-            }
-        }
-    }
-
-    /// Las fotos elegidas, a temporales que el nucleo se lleva al apuntar.
-    private func traer(_ items: [PhotosPickerItem]) async {
-        for item in items {
-            guard let datos = try? await item.loadTransferable(type: Data.self) else { continue }
-            let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
-            let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent("pixpin-tarea-\(UUID().uuidString).\(ext)")
-            if (try? datos.write(to: url)) != nil { imagenes.append(url) }
-        }
+        Task { await modelo.apuntar(texto, imagenes: adjuntos, asignatura: donde, en: lista, aviso: aviso) }
     }
 }
 
@@ -1057,31 +948,13 @@ struct FilaTarea: View {
             }
         } label: { Label("Etiquetas", systemImage: "number") }
         if !t.tarea.hecha {
-            Menu {
-                ForEach(AtajosDeHora.atajos(ahora: Date()), id: \.titulo) { a in
-                    Button(a.titulo) { acciones.recordar(a.cuando) }
-                }
-                // La hoja propia de dia y hora (Windows fee52fc5, Mac a7c7e79).
-                Button {
-                    let acciones = self.acciones
-                    HojaDeFecha.pedir(titulo: Lengua.t("fecha-titulo-recordar"),
-                                      inicial: t.tarea.recuerda.map(HojaDeFecha.fecha)) { acciones.recordar($0) }
-                } label: { Label(Lengua.t("fecha-elegir"), systemImage: "calendar") }
-            } label: { Label(Lengua.t("chat-recordar"), systemImage: "alarm") }
+            // La hora y la forma, en la misma hoja que al apuntarla.
+            Button { acciones.elegirHora() } label: {
+                Label(t.tarea.recuerda == nil ? "Recordarme o llamarme…" : "Cambiar el aviso…", systemImage: "alarm")
+            }
         }
         if t.tarea.recuerda != nil {
-            Button { acciones.recordar(nil) } label: { Label(Lengua.t("chat-recordatorio-quitar"), systemImage: "alarm.waves.left.and.right") }
-            // Como avisa a su hora (Windows ad70080e, Mac 426659a).
-            Menu {
-                ForEach([UInt8(1), 2, 3], id: \.self) { n in
-                    Button(Lengua.t("mr-tarea-nivel-\(n)")) { acciones.nivel(n) }
-                }
-                // 4, con mi voz (Windows e766ffbd): suena su grabacion; solo
-                // si la tarea la lleva.
-                if t.tarea.adjuntos.contains(where: \.audio) {
-                    Button(Lengua.t("aviso-nivel-4")) { acciones.nivel(4) }
-                }
-            } label: { Label(Lengua.t("mr-tarea-como-avisa"), systemImage: "bell.badge") }
+            Button { acciones.recordar(nil) } label: { Label(Lengua.t("chat-recordatorio-quitar"), systemImage: "bell.slash") }
         }
         let otras = listas.filter { $0.mensaje != t.lista.mensaje || $0.chat != t.lista.chat }
         if !otras.isEmpty {
@@ -1236,6 +1109,8 @@ struct TarjetaTarea: View {
     @ObservedObject var modelo: ModeloTareas
     let acciones: AccionesTarea
     var resaltada = false
+    /// El de su grupo, en el borde.
+    var color: Color?
     /// El lado de la tarjeta (`LADO_CUADRADO` de Windows).
     static let lado: CGFloat = 200
     @Environment(\.colorScheme) private var esquema
@@ -1264,7 +1139,7 @@ struct TarjetaTarea: View {
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay {
             RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(resaltada ? Paleta.v2.acento : Color.primary.opacity(0.08), lineWidth: resaltada ? 2 : 1)
+                .strokeBorder(resaltada ? Paleta.v2.acento : color?.opacity(0.4) ?? Color.primary.opacity(0.08), lineWidth: resaltada ? 2 : 1)
         }
         // Con varias fotos, los bordes de detras: uno con dos, dos con mas.
         .background(alignment: .topTrailing) {
@@ -1345,6 +1220,8 @@ struct KanbanDeLado: View {
     @ObservedObject var modelo: ModeloTareas
     let acciones: (TareaConLista) -> AccionesTarea
     var alApuntarEn: (ListaTareas) -> Void = { _ in }
+    /// La columna que se ve (su clave), y adonde ir.
+    @Binding var aLaVista: String?
 
     /// El ancho de una columna con `ancho` de pantalla.
     static func anchoColumna(_ ancho: CGFloat) -> CGFloat {
@@ -1371,6 +1248,7 @@ struct KanbanDeLado: View {
             }
             .contentMargins(.horizontal, 12, for: .scrollContent)
             .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $aLaVista)
             .scrollIndicators(.hidden)
         }
     }
@@ -1392,7 +1270,7 @@ struct ColumnaKanban: View {
             // Las mismas tarjetas que la vista Tarjetas (con su foto).
             ForEach(modelo.tareas(g.arriba, de: l), id: \.indice) { t in
                 let x = TareaConLista(lista: l, tarea: t)
-                TarjetaTarea(t: x, modelo: modelo, acciones: acciones(x))
+                TarjetaTarea(t: x, modelo: modelo, acciones: acciones(x), color: Color(hex: g.desde))
             }
             let hechas = modelo.tareas(g.hechas, de: l)
             if !hechas.isEmpty {
@@ -1405,9 +1283,14 @@ struct ColumnaKanban: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
-        .background(encima ? Paleta.v2.cajaElegida : Paleta.v2.tarjeta, in: RoundedRectangle(cornerRadius: 12))
+        .background {
+            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(encima ? Paleta.v2.cajaElegida : Paleta.v2.tarjeta)
+                .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(hex: g.desde).opacity(0.05)) }
+        }
         .overlay {
-            if encima { RoundedRectangle(cornerRadius: 12).strokeBorder(Paleta.v2.acento, lineWidth: 2) }
+            // El marco, del color del grupo (como Android).
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(encima ? Paleta.v2.acento : Color(hex: g.desde).opacity(0.75), lineWidth: encima ? 2.5 : 1.5)
         }
         .dropDestination(for: String.self) { ids, _ in
             var alguna = false
@@ -1475,35 +1358,6 @@ struct HojaTexto: View {
         guard !t.isEmpty else { return }
         hecho(t)
         cerrar()
-    }
-}
-
-/// Elegir la fecha y la hora de recordar una tarea.
-struct HojaFecha: View {
-    let inicial: Date
-    let hecho: (Date) -> Void
-    @State private var cuando = Date()
-    @Environment(\.dismiss) private var cerrar
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                DatePicker("Cuándo", selection: $cuando, in: Date()..., displayedComponents: [.date, .hourAndMinute])
-                    .datePickerStyle(.graphical)
-            }
-            .navigationTitle(Lengua.t("chat-recordar"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(Lengua.t("chat-cancelar-caja")) { cerrar() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Poner") {
-                        hecho(cuando)
-                        cerrar()
-                    }
-                }
-            }
-        }
-        .onAppear { cuando = max(inicial, Date().addingTimeInterval(60)) }
     }
 }
 

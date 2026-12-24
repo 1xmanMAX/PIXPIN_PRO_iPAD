@@ -228,7 +228,7 @@ public final class CentroAvisos: NSObject, ObservableObject {
         let contenido = UNMutableNotificationContent()
         contenido.title = a.titulo
         contenido.body = a.texto
-        contenido.sound = a.sonido.map { UNNotificationSound(named: UNNotificationSoundName($0)) } ?? .default
+        contenido.sound = a.sonido.map { UNNotificationSound(named: UNNotificationSoundName($0)) } ?? TonoDeAviso.deNotificacion
         if a.categoria == .llamada {
             // Que se oiga aunque haya un modo de concentracion (si el
             // usuario lo deja en los ajustes de la app).
@@ -446,8 +446,7 @@ final class VentanaAvisos {
         if ventana == nil { ventana = crearVentana() }
         ventana?.isHidden = false
         if sonar {
-            // El «tri-tono» de los avisos del sistema.
-            AudioServicesPlaySystemSound(1007)
+            TonoDeAviso.elegido.sonar()
         }
     }
 

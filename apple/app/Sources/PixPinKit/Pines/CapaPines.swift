@@ -90,7 +90,6 @@ public struct CapaPines: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
-            .opacity(gestor.sinCapa ? 0 : 1)
             .animation(.snappy, value: gestor.panelAbierto)
             .animation(.snappy, value: pila.visible)
             .onAppear {
