@@ -18,6 +18,11 @@ fn carpeta() -> Option<PathBuf> {
     CARPETA.lock().ok()?.clone()
 }
 
+/// `<datos>/registros`, una vez puesta al arrancar.
+pub(crate) fn carpeta_de_registros() -> Option<PathBuf> {
+    carpeta()
+}
+
 /// **Al arrancar**: pone la carpeta (`<datos>/registros`), el gancho del
 /// panico (que guarda el informe y sigue con el gancho de antes), recoge el
 /// apunta en el registro si la sesion anterior no se cerro bien y abre la
@@ -39,8 +44,13 @@ pub fn informe_al_arrancar(datos: String, version: String) -> Option<String> {
             antes(info);
         }));
     });
-    if let Some(ultimo) = f::sesion_anterior_sin_cerrar(&c) {
-        eprintln!("PinDesk: la sesion anterior no se cerro bien (ultimo paso: {ultimo})");
+    // Lo que quedo de la sesion anterior, para «Por qué se cerró PinDesk»
+    // (`crate::por_que_se_cerro`): antes de abrir la nueva.
+    if let Some(anterior) = f::sesion_anterior(&c) {
+        eprintln!("PinDesk: la sesion anterior no se cerro bien (ultimo paso: {})", anterior.ultimo_paso);
+        if let Ok(mut g) = crate::por_que_se_cerro::ANTERIOR.lock() {
+            *g = Some(anterior);
+        }
     }
     f::abrir_sesion(&c, &version);
     f::paso("PinDesk arranca");

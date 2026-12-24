@@ -591,6 +591,11 @@ struct MenuDeMensaje<Propias: View>: View {
                     Navegacion.compartida.abrir(.nota(chat: c.chat, mensaje: m))
                 } label: { Label(Lengua.t("chat-editar-nota"), systemImage: "square.and.pencil") }
             }
+            // «Fusionar en un lienzo» (Windows `fusionar_paginas.rs`, Mac
+            // 6208314d): paginas de un PDF juntas en un lienzo nuevo.
+            if c.sePuedeFusionar(m) {
+                Button { c.fusionarPaginas(m) } label: { Label(Lengua.t("fusionar-paginas"), systemImage: "rectangle.split.3x1") }
+            }
             // «Editar en Word…» (Windows, Android 0.223, Mac 6da35fb): el
             // archivo de verdad en otra app del iPad; lo guardado vuelve con
             // la chapa «Editado».

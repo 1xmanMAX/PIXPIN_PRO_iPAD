@@ -66,7 +66,17 @@ public final class FondoLienzo {
             documento = nil
             tamano = CGSize(width: img.width, height: img.height)
         case let .paginaPDF(url, n):
-            guard let doc = CGPDFDocument(url as CFURL), let p = doc.page(at: n + 1) else { return nil }
+            // El fondo sin lo que el movil cocio dentro (si no, lo anotado se
+            // ve doble) y, si el documento esta roto, rehecho desde su copia
+            // limpia (`pdf_del_proyecto.rs` de Windows).
+            let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("PinDesk", isDirectory: true).path
+            let limpio = URL(fileURLWithPath: pdfSinLoCocido(cache: cache, documento: url.path, pagina: UInt32(max(0, n))))
+            var leido = CGPDFDocument(limpio as CFURL)
+            if leido?.page(at: n + 1) == nil, let sano = repararPdfDelProyecto(documento: url.path) {
+                leido = CGPDFDocument(URL(fileURLWithPath: sano) as CFURL)
+            }
+            guard let doc = leido, let p = doc.page(at: n + 1) else { return nil }
             let natural = FondoLienzo.tamanoNatural(p)
             guard natural.width > 0, natural.height > 0 else { return nil }
             imagen = nil

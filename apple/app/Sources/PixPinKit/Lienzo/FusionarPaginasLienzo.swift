@@ -9,9 +9,10 @@
 // pintan las paginas (Core Graphics, fuera del hilo principal) y se eligen.
 //
 // Se pide desde las figuras del lienzo de un chat cuyo proyecto tiene PDF
-// («Fusionar páginas del PDF…»); otras zonas pueden presentar
-// `HojaFusionarPaginas` o llamar a `FusionarPaginasIPad.fusionar`.
+// («Fusionar páginas del PDF…») y desde el menu de un PDF del chat
+// («Fusionar en un lienzo», Mac 6208314d): la misma hoja, con miniaturas.
 
+import PDFKit
 import PixPinCore
 import SwiftUI
 import UIKit
@@ -68,20 +69,13 @@ public enum FusionarPaginasIPad {
 
     /// **Junta `paginas` (desde 0) del PDF del proyecto `chat`** en un lienzo
     /// nuevo y devuelve su mensaje, para abrirlo. `nil` si no salio.
-    public static func fusionar(nucleo: Nucleo, chat: String, paginas: [Int]) async -> MensajeChat? {
+    public static func fusionar(nucleo: Nucleo, chat: String, pdf: URL? = nil, paginas: [Int]) async -> MensajeChat? {
         await Task.detached(priority: .userInitiated) { () -> MensajeChat? in
-            guard let ruta = nucleo.pdfDelProyecto(chat: chat) else { return nil }
-            let hechas = pintar(pdf: URL(fileURLWithPath: ruta), paginas: paginas)
+            guard let url = pdf ?? nucleo.pdfDelProyecto(chat: chat).map({ URL(fileURLWithPath: $0) }) else { return nil }
+            let hechas = pintar(pdf: url, paginas: paginas)
             guard !hechas.isEmpty else { return nil }
             return try? nucleo.fusionarPaginas(chat: chat, paginas: hechas)
         }.value
-    }
-
-    /// Cuantas paginas tiene el PDF del proyecto (0 si no tiene).
-    public static func cuantasPaginas(nucleo: Nucleo, chat: String) -> Int {
-        guard let ruta = nucleo.pdfDelProyecto(chat: chat),
-              let doc = CGPDFDocument(URL(fileURLWithPath: ruta) as CFURL) else { return 0 }
-        return doc.numberOfPages
     }
 }
 
@@ -93,12 +87,20 @@ public struct HojaFusionarPaginas: View {
     let hecho: (MensajeChat) -> Void
 
     @Environment(\.dismiss) private var cerrar
-    @State private var total = 0
+    @StateObject private var pintor: PintorDeMiniaturas
+    private let pdf: URL?
+    private let total: Int
     @State private var elegidas: Set<Int> = []
     @State private var trabajando = false
     @State private var fallo: String?
 
-    public init(nucleo: Nucleo, chat: String, hecho: @escaping (MensajeChat) -> Void) {
+    /// `pdf`: el de un mensaje; sin el, el del proyecto.
+    public init(nucleo: Nucleo, chat: String, pdf: URL? = nil, hecho: @escaping (MensajeChat) -> Void) {
+        let url = pdf ?? nucleo.pdfDelProyecto(chat: chat).map { URL(fileURLWithPath: $0) }
+        let doc = url.flatMap { PDFDocument(url: $0) } ?? PDFDocument()
+        self.pdf = pdf
+        total = doc.pageCount
+        _pintor = StateObject(wrappedValue: PintorDeMiniaturas(doc, tinta: { _ in nil }))
         self.nucleo = nucleo
         self.chat = chat
         self.hecho = hecho
@@ -108,21 +110,18 @@ public struct HojaFusionarPaginas: View {
 
     public var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    ForEach(0 ..< total, id: \.self) { i in
-                        Toggle("Página \(i + 1)", isOn: Binding(
-                            get: { elegidas.contains(i) },
-                            set: { si in
-                                if si { if elegidas.count < tope { elegidas.insert(i) } } else { elegidas.remove(i) }
-                            }))
+            ScrollView {
+                VStack(spacing: 14) {
+                    if let fallo {
+                        Label(fallo, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
                     }
-                } footer: {
                     Text("Juntas en un lienzo nuevo, separadas, cada una en su marco. De 2 a \(tope) páginas.")
+                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12)], spacing: 14) {
+                        ForEach(0 ..< total, id: \.self) { i in pagina(i) }
+                    }
                 }
-                if let fallo {
-                    Section { Label(fallo, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
-                }
+                .padding(16)
             }
             .navigationTitle(elegidas.count >= 2
                 ? nombreDePaginasFusionadas(paginas: elegidas.sorted().map { UInt32($0) })
@@ -139,12 +138,34 @@ public struct HojaFusionarPaginas: View {
                 }
             }
         }
-        .task {
-            let nucleo = self.nucleo, chat = self.chat
-            total = await Task.detached(priority: .userInitiated) {
-                FusionarPaginasIPad.cuantasPaginas(nucleo: nucleo, chat: chat)
-            }.value
+    }
+
+    private func pagina(_ i: Int) -> some View {
+        let si = elegidas.contains(i)
+        return Button {
+            if si { elegidas.remove(i) } else if elegidas.count < tope { elegidas.insert(i) }
+        } label: {
+            VStack(spacing: 5) {
+                ZStack {
+                    if let foto = pintor.hechas[i] {
+                        Image(uiImage: foto).resizable().scaledToFit()
+                    } else {
+                        Color.secondary.opacity(0.12)
+                    }
+                }
+                .frame(height: 130)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 4)
+                        .strokeBorder(si ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: si ? 3 : 1)
+                }
+                Text("\(i + 1)").font(.caption).foregroundStyle(si ? Color.accentColor : Color.secondary)
+            }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .onAppear { pintor.pedir(i) }
+        .accessibilityLabel("Página \(i + 1)")
+        .accessibilityAddTraits(si ? .isSelected : [])
     }
 
     private func fusionar() {
@@ -152,7 +173,7 @@ public struct HojaFusionarPaginas: View {
         fallo = nil
         let paginas = elegidas.sorted()
         _ = Task<Void, Never> {
-            let m = await FusionarPaginasIPad.fusionar(nucleo: nucleo, chat: chat, paginas: paginas)
+            let m = await FusionarPaginasIPad.fusionar(nucleo: nucleo, chat: chat, pdf: pdf, paginas: paginas)
             trabajando = false
             guard let m else {
                 fallo = "No se pudieron fusionar las páginas."
@@ -162,6 +183,22 @@ public struct HojaFusionarPaginas: View {
             NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
             cerrar()
             hecho(m)
+        }
+    }
+}
+
+extension ChatAbierto {
+    /// Un PDF de mas de una pagina que esta en este aparato.
+    func sePuedeFusionar(_ m: MensajeChat) -> Bool { fichero(m)?.pathExtension.lowercased() == "pdf" }
+
+    /// **«Fusionar en un lienzo»**: elegir las paginas y abrir el lienzo.
+    func fusionarPaginas(_ m: MensajeChat) {
+        guard let url = fichero(m) else { return avisar(Lengua.t("fusionar-paginas-no")) }
+        let (chat, nucleo) = (self.chat, almacen.nucleo)
+        _ = ArribaUIKit.presentar(estilo: .formSheet, tamano: CGSize(width: 560, height: 640)) { _ in
+            HojaFusionarPaginas(nucleo: nucleo, chat: chat, pdf: url) { nuevo in
+                Navegacion.compartida.abrir(.lienzo(chat: chat, mensaje: nuevo, foto: nil))
+            }
         }
     }
 }
