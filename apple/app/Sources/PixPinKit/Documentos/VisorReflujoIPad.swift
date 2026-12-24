@@ -226,6 +226,10 @@ final class ModeloReflujoIPad: ObservableObject {
     @Published var nombreNuevo = ""
     /// **El candado del lado** (Android): con el puesto el dedo solo sube y
     /// baja, y a lo ancho se queda donde se dejo. Se recuerda.
+    /// El espacio para anotar que se ve a cada lado, en partes de la columna.
+    @Published var espacioIzq: CGFloat = 0
+    @Published var espacioDer: CGFloat = 0
+    @Published var tirandoEspacio = false
     @Published var sinLado = UserDefaults.standard.bool(forKey: "pixpin.lector.sinLado") {
         didSet { UserDefaults.standard.set(sinLado, forKey: "pixpin.lector.sinLado") }
     }
@@ -525,6 +529,11 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         let antes = fraccion()
         izq = a
         anchoPagina = max(b - a, 1)
+        let c = max(CGFloat(m.columna), 1)
+        let hay = (lectura?.columna ?? 0) > 0 || modelo.anotando
+        let lados = hay ? lectura.map { ladosDeLaColumna(lectura: $0, columna: m.columna) } ?? [] : []
+        modelo.espacioIzq = CGFloat(lados.first ?? 0) / c
+        modelo.espacioDer = CGFloat(lados.last ?? 0) / c
         altoPagina = CGFloat(m.alto) + renglon * 4
         let z = desplazar.zoomScale
         contenido.bounds = CGRect(x: 0, y: 0, width: anchoPagina, height: altoPagina)
@@ -640,6 +649,12 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         ctx.translateBy(x: -izq, y: 0)
         let enUnidades = CGRect(x: (sucio.minX + o.x) / z + izq, y: (sucio.minY + o.y) / z,
                                 width: sucio.width / z, height: sucio.height / z)
+        if let c = maqueta.map({ CGFloat($0.columna) }), modelo.espacioIzq + modelo.espacioDer > 0 {
+            for (r, x) in [(CGRect(x: -modelo.espacioIzq * c, y: 0, width: modelo.espacioIzq * c, height: altoPagina), CGFloat(0) - 8),
+                           (CGRect(x: c + 8, y: 0, width: modelo.espacioDer * c, height: altoPagina), c + 8)] where r.width > 12 {
+                PapelDeLosLados.pintar(r, hoja: x, paso: 22, tinta: colores.texto, fondo: nil, u: 1 / z, en: ctx, sucio: enUnidades)
+            }
+        }
         pintar(en: ctx, sucio: enUnidades, linea: 1 / z, conTinta: true, marcar: true)
         pintarMarcos(en: ctx, k: z)
         ctx.restoreGState()
@@ -902,17 +917,42 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
     func ponerTipo(_ t: UInt8) { cambiarLetra { $0.tipo = t } }
     func ponerGrosor(_ g: UInt8) { cambiarLetra { $0.grosor = g } }
 
-    /// **Un paso mas o menos de espacio a un lado** para anotar.
-    func espacio(izquierda: Bool, mas: Bool) {
-        guard let l = lectura else { return }
-        guard let nueva = otroEspacioDeLado(lectura: l, columnaMedida: columna, izquierda: izquierda, mas: mas) else {
-            avisar(mas ? "No cabe más espacio a ese lado" : "Ya no hay espacio a ese lado")
-            return
-        }
+    /// **El espacio para anotar de un lado**: `f` partes de la columna (0,
+    /// ninguno). La primera vez fija la columna (`otro_espacio_de_lado`).
+    func ponerEspacio(izquierda: Bool, _ f: CGFloat, fin: Bool) {
+        guard var l = lectura else { return }
+        let encajada = desplazar.contentSize.width <= desplazar.bounds.width + 2
         let fijaAhora = l.columna == 0
-        ponerLectura(nueva)
-        if fijaAhora { guardarLecturaYa() } else { guardarLectura() }
-        ponerLimites()
+        let deAntes = modelo.espacioIzq
+        // Lo que se ve ahora (sin tocar, anotando, los dos tercios).
+        let i = izquierda ? f : modelo.espacioIzq, d = izquierda ? modelo.espacioDer : f
+        if fijaAhora {
+            if f <= 0 { return }
+            l.columna = UInt32(max(columna.rounded(), 1))
+        }
+        let c = CGFloat(l.columna)
+        l.lados = LadosReflujo(izq: UInt32((min(max(i, 0), CuentasDeEspacio.topeDeLectura) * c).rounded(.down)),
+                               der: UInt32((min(max(d, 0), CuentasDeEspacio.topeDeLectura) * c).rounded(.down)))
+        if l != lectura {
+            let donde = fraccion(), x = desplazar.contentOffset.x, z = desplazar.zoomScale
+            ponerLectura(l)
+            ponerLimites()
+            if encajada {
+                // Todo a la vista: la hoja se encoge lo justo.
+                desplazar.zoomScale = max(desplazar.minimumZoomScale, min(1, desplazar.bounds.width / anchoPagina))
+                irA(fraccion: donde)
+            } else {
+                // Ampliada, el texto no se mueve.
+                desplazar.contentOffset.x = max(-desplazar.contentInset.left, x + (modelo.espacioIzq - deAntes) * c * z)
+            }
+        }
+        if fin { if fijaAhora { guardarLecturaYa() } else { guardarLectura() } }
+    }
+
+    /// El ancho de la columna en pantalla si no se ve todo a lo ancho.
+    var hojaAmpliada: CGFloat? {
+        guard let m = maqueta, desplazar.contentSize.width > desplazar.bounds.width + 2 else { return nil }
+        return CGFloat(m.columna) * desplazar.zoomScale
     }
 
     // MARK: Anotar
@@ -1328,6 +1368,7 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
 
     func ponerMarca(emoji: String) {
         guard var l = lectura else { return }
+        if emoji == VozAlta.emojiDeVoz { return leerDesdeAqui() }
         l.marcadores = conMarcadorDeLectura(marcadores: l.marcadores, fraccion: fraccion(), emoji: emoji,
                                             ahora: UInt64(Date().timeIntervalSince1970 * 1000))
         modelo.poniendoMarca = false
@@ -1431,6 +1472,23 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         return m.paraLeer.map { Int($0) < m.colocados.count ? min(max(m.colocados[Int($0)].y / alto, 0), 1) : 0 }
     }
 
+    /// **El verde, aqui** (Android `ponerElVerdeAqui`): se leera desde lo que
+    /// asoma arriba; si ya se escucha, sigue desde ahi.
+    private func leerDesdeAqui() {
+        guard var l = lectura, let m = maqueta else { return }
+        modelo.poniendoMarca = false
+        let idx = m.paraLeer.map { Int($0) }.filter { $0 < m.colocados.count }
+        guard !idx.isEmpty else { return avisar("Este documento no tiene texto que leer") }
+        let y = arriba, fr = fracciones(m)
+        let i = idx.firstIndex { CGFloat(m.colocados[$0].y + m.colocados[$0].alto) > y + 4 } ?? 0
+        l.voz = VozReflujo(parrafo: UInt32(i), fraccion: i < fr.count ? fr[i] : 0)
+        ponerLectura(l)
+        guardarLecturaYa()
+        if escuchando { voz.leer(desde: i) }
+        pagina.setNeedsDisplay()
+        avisar("Se leerá desde aquí")
+    }
+
     /// **Escuchar**: con la voz puesta, play/pausa; si no, se empieza por el
     /// verde o, si no hay, por lo que asoma arriba.
     func escuchar() {
@@ -1451,7 +1509,7 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         let desde = lectura?.voz.flatMap { parrafoDelVerde(fracciones: fr, verde: $0) }.map { Int($0) } ?? porArriba
         let parrafos = idx.map { m.colocados[$0].texto }
         let muestra = String(parrafos.dropFirst(desde).prefix(40).joined(separator: " ").prefix(4000))
-        let idioma = VozAlta.idiomaParaLeer(muestra: muestra, lang: "", delEquipo: VozAlta.idiomaDeLaApp)
+        let idioma = VozAlta.idiomaParaLeer(muestra: muestra, lang: "", delEquipo: "es")
         let titulo = documento.map { $0.titulo() }.flatMap { $0.isEmpty ? nil : $0 }
             ?? (modelo.nombre as NSString).deletingPathExtension
         let ruta = url.path, nucleo = self.nucleo
@@ -2203,6 +2261,15 @@ private struct CuerpoReflujoIPad: View {
                               conDedo: modelo.conDedo, alternarDedo: { c.alternarDedo() })
                     .seVaAlMoverse(!aLaVista)
             }
+            // Un tirador en cada canto: el espacio para anotar.
+            if !avance.activo, !modelo.poniendoMarca, !marcos.activo, !marcar.visible, !(voz.leyendo && c.escuchando) {
+                TiradoresDeEspacio(izquierda: modelo.espacioIzq, derecha: modelo.espacioDer, tope: CuentasDeEspacio.topeDeLectura,
+                                   abajo: BarrasDeTinta.bajoLosTiradores(compacto: compacto, anotando: modelo.anotando),
+                                   hoja: { c.hojaAmpliada },
+                                   poner: { izq, f, fin in c.ponerEspacio(izquierda: izq, f, fin: fin) },
+                                   tirando: $modelo.tirandoEspacio)
+                    .seVaAlMoverse(!aLaVista && !modelo.tirandoEspacio)
+            }
             // **El riel de lectura** a la izquierda (Android): la flechita baja
             // a medida que se lee; escuchando, en ambar.
             if !modelo.anotando { rielDeLectura.seVaAlMoverse(!aLaVista) }
@@ -2225,7 +2292,7 @@ private struct CuerpoReflujoIPad: View {
                             if modelo.marcas.indices.contains(i) { c.quitarMarca(modelo.marcas[i]) }
                             return nil
                         },
-                        poner: { c.ponerMarca(emoji: $0) })
+                        poner: { c.ponerMarca(emoji: $0) }, conVerde: true)
                 }
                 if let aviso = modelo.aviso {
                     Text(aviso).font(.callout).padding(.horizontal, 12).padding(.vertical, 6)
@@ -2238,7 +2305,6 @@ private struct CuerpoReflujoIPad: View {
                 }
                 // En el iPhone la barrita de marcar va abajo (no cabe encima).
                 if compacto { BarritaMarcarAbajo(modelo: marcar) }
-                if compacto, !marcar.visible { abajoCompacto }
             }
             .padding(.bottom, BarrasDeTinta.abajo(compacto: compacto, anotando: modelo.anotando))
             .animation(.easeOut(duration: 0.15), value: marcar.visible)
@@ -2278,19 +2344,6 @@ private struct CuerpoReflujoIPad: View {
     private func alternarBuscar() {
         modelo.buscando.toggle()
         if modelo.buscando { enBuscar = true } else { c.dejarDeBuscar() }
-    }
-
-    /// **Abajo en el iPhone** (como Android), leyendo: los mandos de los lados (espacio a cada lado y el
-    /// candado).
-    @ViewBuilder private var abajoCompacto: some View {
-        if !modelo.anotando, !avance.activo, !modelo.poniendoMarca, !marcos.activo, !(voz.leyendo && c.escuchando) {
-            MandosDeLados(pasosIzq: 0, pasosDer: 0, tope: nil, sinLado: modelo.sinLado,
-                          cambiar: { izquierda, mas in c.espacio(izquierda: izquierda, mas: mas) },
-                          alCandado: {
-                              modelo.sinLado.toggle()
-                              c.avisar(modelo.sinLado ? "De lado, bloqueado: solo sube y baja" : "Se mueve a todas partes")
-                          })
-        }
     }
 
     /// Escribir (si se puede) o la letra, escuchar y, el ultimo, compartir;
@@ -2352,7 +2405,7 @@ private struct CuerpoReflujoIPad: View {
     }
 
     /// Lo del «⋯»: en el iPhone buscar y el indice; y siempre imprimir, el
-    /// nombre, paginar, los espacios (en el iPad) y los marcadores.
+    /// nombre, paginar, el candado del lado y los marcadores.
     @ViewBuilder private var opcionesMas: some View {
             if compacto {
                 Button { alternarBuscar() } label: { Label("Buscar", systemImage: "magnifyingglass") }
@@ -2375,16 +2428,12 @@ private struct CuerpoReflujoIPad: View {
             if let alPaginar {
                 Button(action: alPaginar) { Label("Ver paginado (como Word)", systemImage: "doc.richtext") }
             }
-            if !compacto {
-                Divider()
-                Button("Más espacio a la izquierda") { c.espacio(izquierda: true, mas: true) }
-                Button("Menos espacio a la izquierda") { c.espacio(izquierda: true, mas: false) }
-                Button("Más espacio a la derecha") { c.espacio(izquierda: false, mas: true) }
-                Button("Menos espacio a la derecha") { c.espacio(izquierda: false, mas: false) }
-                Button { modelo.sinLado.toggle() } label: {
-                    Label(modelo.sinLado ? "Desbloquear el desplazamiento de lado" : "Bloquear el desplazamiento de lado",
-                          systemImage: modelo.sinLado ? "lock.open" : "lock")
-                }
+            Button {
+                modelo.sinLado.toggle()
+                c.avisar(modelo.sinLado ? "De lado, bloqueado: solo sube y baja" : "Se mueve a todas partes")
+            } label: {
+                Label(modelo.sinLado ? "Desbloquear el desplazamiento de lado" : "Bloquear el desplazamiento de lado",
+                      systemImage: modelo.sinLado ? "lock.open" : "lock")
             }
             if !modelo.marcas.isEmpty {
                 Divider()

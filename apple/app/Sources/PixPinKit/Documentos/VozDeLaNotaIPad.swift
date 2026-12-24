@@ -66,7 +66,7 @@ final class VozDeLaNotaIPad: LectorEnganchado {
         let ns = texto as NSString
         let parrafos = rangos.map { sinMarcas(ns.substring(with: $0)) }
         let muestra = String(parrafos.prefix(40).joined(separator: " ").prefix(4000))
-        let idioma = VozAlta.idiomaParaLeer(muestra: muestra, lang: "", delEquipo: VozAlta.idiomaDeLaApp)
+        let idioma = VozAlta.idiomaParaLeer(muestra: muestra, lang: "", delEquipo: "es")
         let nota = VozDeLaNotaIPad(vista: vista, rangos: rangos)
         guard voz.arrancar(LeerEnVoz.Documento(clave: clave, titulo: titulo, parrafos: parrafos, idioma: idioma),
                            lector: nota) else { return false }

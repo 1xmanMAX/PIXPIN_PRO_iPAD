@@ -95,12 +95,12 @@ public struct GeometriaHoja: Equatable, Sendable {
         CGAffineTransform(translationX: rect.minX, y: rect.minY).scaledBy(x: escala, y: escala)
     }
 
-    /// Los espacios para anotar a cada lado, en la vista (tres cuartos de la
-    /// hoja por lado, `vista::espacios_del_pdf`).
-    public func espacios(_ bits: UInt8) -> (izquierda: CGRect?, derecha: CGRect?) {
-        let m = rect.width * 0.75
+    /// Los espacios para anotar a cada lado, en la vista (en partes de la
+    /// hoja; como mucho tres cuartos, `vista::espacios_del_pdf`).
+    public func espacios(_ bits: UInt8, izq a: CGFloat = 0.75, der b: CGFloat = 0.75) -> (izquierda: CGRect?, derecha: CGRect?) {
+        let (m, n) = (rect.width * a, rect.width * b)
         let izq = bits & 1 != 0 ? CGRect(x: rect.minX - m, y: rect.minY, width: m, height: rect.height) : nil
-        let der = bits & 2 != 0 ? CGRect(x: rect.maxX, y: rect.minY, width: m, height: rect.height) : nil
+        let der = bits & 2 != 0 ? CGRect(x: rect.maxX, y: rect.minY, width: n, height: rect.height) : nil
         return (izq, der)
     }
 

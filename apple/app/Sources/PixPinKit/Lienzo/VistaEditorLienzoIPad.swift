@@ -1154,6 +1154,15 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
 
     override public var canBecomeFirstResponder: Bool { editor.escribiendo() }
 
+    /// El boton de ocultar el teclado: termina el texto.
+    private lazy var barraDelTeclado = BarraDelTeclado.siHaceFalta { [weak self] in
+        guard let self else { return }
+        _ = self.editor.terminarTexto()
+        self.trasCambio()
+        self.setNeedsDisplay()
+    }
+    override public var inputAccessoryView: UIView? { barraDelTeclado }
+
     public var hasText: Bool { true }
 
     public func insertText(_ text: String) {

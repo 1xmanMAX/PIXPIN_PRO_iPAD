@@ -1673,6 +1673,15 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
 
     override var canBecomeFirstResponder: Bool { escribiendo }
 
+    private lazy var barraDelTeclado = BarraDelTeclado.siHaceFalta { [weak self] in
+        guard let self, let a = self.visor.anotador else { return }
+        _ = a.editor.terminarTexto()
+        a.trasCambio()
+        self.encima.pintarDeNuevo()
+        self.ajustarTeclado()
+    }
+    override var inputAccessoryView: UIView? { barraDelTeclado }
+
     /// El teclado sale mientras se escribe un texto y se va al terminar.
     func ajustarTeclado() {
         if escribiendo, !isFirstResponder {

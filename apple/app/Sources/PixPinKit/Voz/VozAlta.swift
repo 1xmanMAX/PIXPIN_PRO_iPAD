@@ -57,6 +57,20 @@ public enum VozAlta {
         return min(max(tasa, minimo), maximo)
     }
 
+    /// Lo contrario de `tasaDeApple`: cuantas veces mas deprisa es una tasa
+    /// (para un audio ya hecho; a 2× sonaba a 1,5×).
+    static func velocidad(deTasa tasa: Float) -> Float {
+        let d = tasa - AVSpeechUtteranceDefaultSpeechRate
+        return min(max(1 + (d >= 0 ? d / 0.25 : d / 0.4), 0.5), 2)
+    }
+
+    /// **Si es una voz natural del aparato** (o la que se eligio a mano): se
+    /// lee con ella; si no, con las de Microsoft. Las compactas y las
+    /// «mejoradas» de Apple suenan a robot al lado de ellas.
+    static func esNatural(_ v: AVSpeechSynthesisVoice) -> Bool {
+        v.quality == .premium || preferida(lengua: v.language) == v.identifier
+    }
+
     // MARK: Los trozos
 
     /// **Un texto, en trozos que la voz admita**, como `voz_alta::cortes`: se
@@ -253,7 +267,8 @@ public enum VozAlta {
             var n = 0
             if !pais.isEmpty, suPais == pais { n += 100 } else if suPais == paisDelMac { n += 50 }
             switch v.quality {
-            case .premium: n += 20
+            // Las naturales, por delante del acento.
+            case .premium: n += 200
             case .enhanced: n += 10
             default: break
             }

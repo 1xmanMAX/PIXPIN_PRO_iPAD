@@ -3,8 +3,8 @@
 //
 // - PDF y PowerPoint (los que pagina `pixpin-office`): el lector con tinta
 //   (`LectorPDFIPad`); el PowerPoint, ademas, se presenta.
-// - Word y EPUB: la lectura seguida con su tinta (`VisorReflujoIPad`), como
-//   el Mac y Windows; un Word se puede ver tambien paginado (el lector).
+// - Word: sus hojas, como en Word (el lector); en «⋯», tambien seguido.
+// - EPUB: la lectura seguida con su tinta (`VisorReflujoIPad`).
 // - Un CSV o un TSV suelto (fuera de un chat): la tabla de solo ver
 //   (`TablaSueltaIPad`).
 // - Excel, OpenDocument y CSV de un chat: la hoja de calculo del nucleo
@@ -181,23 +181,24 @@ struct TextoSueltoIPad: View {
     }
 }
 
-/// Un Word o un libro: seguido; un Word, tambien paginado como Office (el
-/// lector con tinta por hojas), como «Leer» y «Leer y anotar» del Mac.
+/// Un libro, seguido; **un Word, siempre como en Word** (sus hojas, el lector
+/// con tinta por hojas; el usuario, 24-dic) y, si se pide en «⋯», seguido.
 private struct ReflujoOPaginadoIPad: View {
     let url: URL
     let titulo: String
     let nucleo: Nucleo
     let chat: String?
-    @State private var paginado = false
+    @State private var seguido = false
 
     private var esWord: Bool { TiposDeDocumento.clase(de: url) == .officePaginado }
 
     var body: some View {
-        if paginado || (esWord && !seAbreEnElVisor(nombre: url.lastPathComponent)) {
-            LectorPDFIPad(url: url, titulo: titulo, nucleo: nucleo, chat: chat)
+        if esWord, !seguido || !seAbreEnElVisor(nombre: url.lastPathComponent) {
+            LectorPDFIPad(url: url, titulo: titulo, nucleo: nucleo, chat: chat,
+                          alLeerSeguido: seAbreEnElVisor(nombre: url.lastPathComponent) ? { seguido = true } : nil)
         } else {
             VisorReflujoIPad(url: url, titulo: titulo, nucleo: nucleo,
-                             alPaginar: esWord ? { paginado = true } : nil, chat: chat)
+                             alPaginar: esWord ? { seguido = false } : nil, chat: chat)
         }
     }
 }

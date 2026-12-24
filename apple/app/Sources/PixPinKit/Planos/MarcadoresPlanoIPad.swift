@@ -479,6 +479,16 @@ final class CapaTintaMarcador3DIPad: UIView, UIKeyInput, UIPencilInteractionDele
 
     override var canBecomeFirstResponder: Bool { escribiendo }
 
+    private lazy var barraDelTeclado = BarraDelTeclado.siHaceFalta { [weak self] in
+        guard let self else { return }
+        _ = self.editor?.terminarTexto()
+        self.modelo?.refrescarBarra()
+        self.modelo?.revisarCambios()
+        self.setNeedsDisplay()
+        self.ajustarTeclado()
+    }
+    override var inputAccessoryView: UIView? { barraDelTeclado }
+
     func ajustarTeclado() {
         if escribiendo, !isFirstResponder {
             becomeFirstResponder()

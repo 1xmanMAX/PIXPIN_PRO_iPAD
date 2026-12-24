@@ -5,6 +5,8 @@
 // SHA-256), un mensaje de ajustes y el texto en SSML; vuelve el MP3 a trozos.
 //
 // No es un servicio oficial: si falla, el lector vuelve a la voz del Mac.
+// **Se usan si el iPhone no tiene una voz natural** (las «premium» de Apple,
+// que se bajan en sus Ajustes) ni se eligio otra: ver `VozAlta.esNatural`.
 // **El texto se manda a Microsoft.** Lo leido se guarda en la cache (un MP3
 // por voz y texto): volver a oir un parrafo no gasta red.
 
@@ -25,15 +27,17 @@ enum EdgeVoz {
 
     /// **La voz de Microsoft para un idioma**: la natural de su lengua; si
     /// no se conoce, una multilingue (lee cualquier idioma).
-    static func voz(para idioma: String) -> String {
-        let l = idioma.lowercased()
+    static func voz(para idioma: String, region: String? = Locale.current.region?.identifier) -> String {
+        var l = idioma.lowercased().replacingOccurrences(of: "_", with: "-")
+        // Sin pais, el acento de donde se vive («es» en Peru, Camila).
+        if l.count == 2, let region { l += "-" + region.lowercased() }
         let lengua = String(l.prefix(2))
         let porPais: [String: String] = [
             "es-es": "es-ES-ElviraNeural", "es-mx": "es-MX-DaliaNeural", "es-pe": "es-PE-CamilaNeural",
             "es-ar": "es-AR-ElenaNeural", "es-co": "es-CO-SalomeNeural", "es-us": "es-US-PalomaNeural",
             "en-gb": "en-GB-SoniaNeural", "pt-pt": "pt-PT-RaquelNeural",
         ]
-        if let v = porPais[String(l.replacingOccurrences(of: "_", with: "-").prefix(5))] { return v }
+        if let v = porPais[String(l.prefix(5))] { return v }
         let porLengua: [String: String] = [
             "es": "es-MX-DaliaNeural", "en": "en-US-AvaNeural", "pt": "pt-BR-FranciscaNeural",
             "fr": "fr-FR-DeniseNeural", "de": "de-DE-KatjaNeural", "it": "it-IT-ElsaNeural",
@@ -195,26 +199,63 @@ final class AltavozMicrosoft: NSObject, Altavoz, AVAudioPlayerDelegate {
     private(set) var vozDeAhora: String?
     /// Fallo una vez: se vuelve al Mac un rato.
     private var caidaHasta = Date.distantPast
+    /// El idioma del documento, para el acento (la voz del aparato puede ser
+    /// de otro pais). Sin el, el de la voz.
+    var idioma: String?
+    /// Lo que se esta bajando, para no pedirlo dos veces.
+    private var bajando: [String: Task<URL, Error>] = [:]
+
+    /// Si `voz` se dice con Microsoft: puestas, y sin una natural del aparato
+    /// ni una elegida a mano.
+    static func toca(_ voz: AVSpeechSynthesisVoice?) -> Bool {
+        EdgeVoz.activas && !(voz.map(VozAlta.esNatural) ?? false)
+    }
+
+    private func nombre(_ voz: AVSpeechSynthesisVoice?) -> String {
+        EdgeVoz.voz(para: idioma ?? voz?.language ?? VozAlta.idiomaDeLaApp)
+    }
+
+    /// Como se llama la que va a leer, para la barra.
+    func rotulo(_ voz: AVSpeechSynthesisVoice?) -> String {
+        Self.toca(voz) ? EdgeVoz.nombre(nombre(voz)) : voz.map(VozAlta.nombre(de:)) ?? ""
+    }
+
+    private func mp3(_ t: String, _ nombre: String) async throws -> URL {
+        let clave = nombre + "|" + t
+        if let t = bajando[clave] { return try await t.value }
+        let tarea = Task.detached(priority: .userInitiated) { try await EdgeVoz.mp3(t, voz: nombre) }
+        bajando[clave] = tarea
+        defer { bajando[clave] = nil }
+        return try await tarea.value
+    }
+
+    /// **Lo siguiente, ya bajado**: sin silencios entre un parrafo y otro.
+    func preparar(_ texto: String, voz: AVSpeechSynthesisVoice?) {
+        guard Self.toca(voz), Date() > caidaHasta, !texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let n = nombre(voz)
+        Task { _ = try? await mp3(texto, n) }
+    }
 
     func hablar(_ texto: String, voz: AVSpeechSynthesisVoice?, tasa: Float,
                 alDecir: @escaping @MainActor (NSRange) -> Void, alAcabar: @escaping @MainActor () -> Void) {
         callar()
-        guard EdgeVoz.activas, Date() > caidaHasta, !texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard Self.toca(voz), Date() > caidaHasta, !texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return delMac.hablar(texto, voz: voz, tasa: tasa, alDecir: alDecir, alAcabar: alAcabar)
         }
         vuelta += 1
         let mia = vuelta
-        let nombre = EdgeVoz.voz(para: voz?.language ?? VozAlta.idiomaDeLaApp)
+        let nombre = self.nombre(voz)
         vozDeAhora = nombre
+        // Que suene aunque el iPhone este en silencio (es leer, no avisar).
+        ReproductorVoz.sesionDeEscuchar()
         self.alAcabar = alAcabar
         Task {
             do {
-                let url = try await EdgeVoz.mp3(texto, voz: nombre)
+                let url = try await self.mp3(texto, nombre)
                 guard mia == self.vuelta else { return }
                 let p = try AVAudioPlayer(contentsOf: url)
                 p.enableRate = true
-                // `tasa` es la de AVSpeech: 0,5 es la normal.
-                p.rate = max(0.5, min(2, tasa / AVSpeechUtteranceDefaultSpeechRate))
+                p.rate = VozAlta.velocidad(deTasa: tasa)
                 p.delegate = self
                 self.reproductor = p
                 p.play()

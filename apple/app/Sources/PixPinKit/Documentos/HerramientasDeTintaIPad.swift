@@ -283,6 +283,12 @@ final class HerramientasDeTinta {
         ajustarTeclado()
     }
 
+    /// Se oculto el teclado: el texto se da por terminado.
+    fileprivate func dejarDeEscribir() {
+        if let ed = escribiendo, ed.terminarTexto() { cambiado() }
+        ajustarTeclado()
+    }
+
     /// El teclado sale mientras se escribe un texto y se va al terminar.
     func ajustarTeclado(en vista: UIView? = nil) {
         if escribiendo != nil {
@@ -313,6 +319,9 @@ final class TecladoDeTinta: UIView, UIKeyInput {
     required init?(coder: NSCoder) { fatalError("init(coder:) no se usa") }
 
     override var canBecomeFirstResponder: Bool { tinta?.escribiendo != nil }
+
+    private lazy var barraDelTeclado = BarraDelTeclado.siHaceFalta { [weak self] in self?.tinta?.dejarDeEscribir() }
+    override var inputAccessoryView: UIView? { barraDelTeclado }
 
     var hasText: Bool { true }
     func insertText(_ text: String) { tinta?.teclear(text) }
@@ -361,23 +370,18 @@ final class TecladoDeTinta: UIView, UIKeyInput {
 
 /// **La barra del lienzo sobre un documento**: arriba en el iPad (con el
 /// panel de estilo a la izquierda) y abajo en el iPhone, con lo suyo del
-/// visor (dibujar con el dedo, los espacios de los lados) y la papelera de
+/// visor (dibujar con el dedo) y la papelera de
 /// lo elegido.
 struct BarrasDeTinta: View {
     let tinta: HerramientasDeTinta
     var arriba: CGFloat = 58
     let conDedo: Bool
     let alternarDedo: () -> Void
-    /// Los espacios para anotar a cada lado (el PDF: 1 izquierda, 2 derecha).
-    var espacios: UInt8?
-    var alternarEspacio: ((UInt8) -> Void)?
 
     var body: some View {
         if let m = tinta.modelo {
-            BarraConExtras(modelo: m, arriba: arriba, siempre: espacios != nil || !DedoSinLapiz.esTelefono,
-                           extras: AnyView(ExtrasDeTinta(modelo: m, conDedo: conDedo, espacios: espacios,
-                                                         alternarDedo: alternarDedo,
-                                                         alternarEspacio: alternarEspacio,
+            BarraConExtras(modelo: m, arriba: arriba, siempre: !DedoSinLapiz.esTelefono,
+                           extras: AnyView(ExtrasDeTinta(modelo: m, conDedo: conDedo, alternarDedo: alternarDedo,
                                                          borrar: { tinta.borrarElegido() })))
         }
     }
@@ -397,14 +401,15 @@ struct BarrasDeTinta: View {
 
     /// Lo que ocupa la barra abajo en el iPhone: lo demas de abajo va encima.
     static func abajo(compacto: Bool, anotando: Bool) -> CGFloat { compacto && anotando ? 116 : 12 }
+
+    /// Y los tiradores de los espacios, encima de deshacer y rehacer.
+    static func bajoLosTiradores(compacto: Bool, anotando: Bool) -> CGFloat { compacto ? (anotando ? 124 : 20) : 56 }
 }
 
 private struct ExtrasDeTinta: View {
     @ObservedObject var modelo: ModeloEditorLienzo
     let conDedo: Bool
-    let espacios: UInt8?
     let alternarDedo: () -> Void
-    let alternarEspacio: ((UInt8) -> Void)?
     let borrar: () -> Void
 
     var body: some View {
@@ -412,14 +417,6 @@ private struct ExtrasDeTinta: View {
             // En el iPhone no hay que elegir: un dedo pinta y dos mueven.
             if !DedoSinLapiz.esTelefono {
                 boton(conDedo ? "hand.draw.fill" : "hand.draw", "Dibujar con el dedo", conDedo, alternarDedo)
-            }
-            if let espacios, let alternarEspacio {
-                boton("rectangle.lefthalf.inset.filled", "Espacio para anotar a la izquierda", espacios & 1 != 0) {
-                    alternarEspacio(1)
-                }
-                boton("rectangle.righthalf.inset.filled", "Espacio para anotar a la derecha", espacios & 2 != 0) {
-                    alternarEspacio(2)
-                }
             }
             if modelo.hayElegidos { boton("trash", "Borrar lo elegido", false, borrar) }
         }

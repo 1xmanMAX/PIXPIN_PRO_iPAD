@@ -2,6 +2,51 @@ import PixPinCore
 import XCTest
 @testable import PixPinKit
 
+final class EspaciosParaAnotarTests: XCTestCase {
+    /// El borde de la hoja queda bajo el dedo, encajada o ampliada.
+    func testElEspacioSigueAlDedo() {
+        typealias C = CuentasDeEspacio
+        for (f, otro) in [(CGFloat(0.25), CGFloat(0)), (0.5, 0.3), (0.6, 0.75)] {
+            let encajada = C.enPantalla(f, otro: otro, vista: 390, hoja: nil)
+            XCTAssertEqual(C.tirando(encajada, otro: otro, vista: 390, hoja: nil, tope: 0.75), f, accuracy: 1e-6)
+            let ampliada = C.enPantalla(f, otro: otro, vista: 390, hoja: 700)
+            XCTAssertEqual(ampliada, f * 700, accuracy: 1e-6)
+            XCTAssertEqual(C.tirando(ampliada, otro: otro, vista: 390, hoja: 700, tope: 0.75), f, accuracy: 1e-6)
+        }
+        // Casi cerrado es cerrado, y no pasa del tope.
+        XCTAssertEqual(C.tirando(10, otro: 0, vista: 390, hoja: nil, tope: 0.75), 0)
+        XCTAssertEqual(C.tirando(-80, otro: 0, vista: 390, hoja: nil, tope: 0.75), 0)
+        XCTAssertEqual(C.tirando(5_000, otro: 0, vista: 390, hoja: nil, tope: 0.75), 0.75)
+    }
+
+    func testCadaPDFRecuerdaSuEspacio() throws {
+        let d = try XCTUnwrap(UserDefaults(suiteName: "pruebas.espacios"))
+        d.removePersistentDomain(forName: "pruebas.espacios")
+        // Lo puesto en otro aparato: los tres cuartos de siempre.
+        XCTAssertEqual(AnchosDeEspacio.leer("/a/adjuntos/x.pdf", en: d).izq, 0.75)
+        AnchosDeEspacio.guardar("/a/adjuntos/x.pdf", izq: 0.3, der: 0.5, en: d)
+        // La carpeta de la app cambia al actualizar.
+        let v = AnchosDeEspacio.leer("/otra/adjuntos/x.pdf", en: d)
+        XCTAssertEqual(v.izq, 0.3, accuracy: 1e-9)
+        XCTAssertEqual(v.der, 0.5, accuracy: 1e-9)
+    }
+}
+
+final class VozNaturalTests: XCTestCase {
+    func testLaVelocidadDeUnAudioEsLaPedida() {
+        for v in VozAlta.velocidades {
+            XCTAssertEqual(VozAlta.velocidad(deTasa: VozAlta.tasaDeApple(v)), v, accuracy: 1e-3)
+        }
+    }
+
+    func testElAcentoEsElDeDondeSeVive() {
+        XCTAssertEqual(EdgeVoz.voz(para: "es", region: "PE"), "es-PE-CamilaNeural")
+        XCTAssertEqual(EdgeVoz.voz(para: "es_ES", region: "PE"), "es-ES-ElviraNeural")
+        XCTAssertEqual(EdgeVoz.voz(para: "en", region: "PE"), "en-US-AvaNeural")
+        XCTAssertEqual(EdgeVoz.voz(para: "es", region: nil), "es-MX-DaliaNeural")
+    }
+}
+
 final class DocumentosTests: XCTestCase {
     func testCadaDocumentoVaASuVisor() {
         func visor(_ nombre: String, chat: Bool = true) -> VisorDeDocumento {

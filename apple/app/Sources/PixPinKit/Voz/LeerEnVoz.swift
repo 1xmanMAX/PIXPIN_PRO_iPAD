@@ -55,6 +55,12 @@ protocol Altavoz: AnyObject {
     func pausar()
     func seguir()
     func callar()
+    /// Lo que se dira despues (para tenerlo listo).
+    func preparar(_ texto: String, voz: AVSpeechSynthesisVoice?)
+}
+
+extension Altavoz {
+    func preparar(_ texto: String, voz: AVSpeechSynthesisVoice?) {}
 }
 
 @MainActor
@@ -171,9 +177,12 @@ public final class LeerEnVoz: ObservableObject {
         actual = 0
         leyendo = false
         reanudarEn = 0
-        nombreVoz = altavoz is AltavozMicrosoft && EdgeVoz.activas
-            ? EdgeVoz.nombre(EdgeVoz.voz(para: v?.language ?? doc.idioma))
-            : v.map(VozAlta.nombre(de:)) ?? ""
+        if let m = altavoz as? AltavozMicrosoft {
+            m.idioma = doc.idioma
+            nombreVoz = m.rotulo(v)
+        } else {
+            nombreVoz = v.map(VozAlta.nombre(de:)) ?? ""
+        }
         MandosDelSistema.compartidos.tomar(self, porPasos: true)
         alDia()
         return true
@@ -313,6 +322,7 @@ public final class LeerEnVoz: ObservableObject {
         altavoz.hablar(texto, voz: voz, tasa: VozAlta.tasaDeApple(velocidad),
                        alDecir: { [weak self] r in self?.alDecir(r, vuelta: esta) },
                        alAcabar: { [weak self] in self?.alAcabar(vuelta: esta) })
+        if actual + 1 < cuantos { altavoz.preparar(VozAlta.paraDecir(parrafos[actual + 1]), voz: voz) }
         alDia()
     }
 

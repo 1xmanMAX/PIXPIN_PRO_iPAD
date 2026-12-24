@@ -1,8 +1,10 @@
 // **Escuchar un PDF en voz alta** en el iPad (la L del lector de Windows y
 // del Mac): el texto de cada hoja (`PDFPage.string`) se corta en trozos con
 // `VozAlta.cortes` (en UTF-16, lo que pide `PDFPage.selection(for:)`) y se
-// dice con `AVSpeechSynthesizer`, trozo a trozo, resaltando en la hoja lo que
-// suena. El idioma y la voz salen de `VozAlta` (los mismos que el Mac).
+// dice trozo a trozo, resaltando en la hoja lo que suena y la palabra por la
+// que va. Con las mismas voces que los demas lectores (`AltavozMicrosoft`: la
+// natural del iPhone si la hay y, si no, las de Microsoft); antes iba siempre
+// con la del sistema, que sonaba a robot.
 //
 // Es la voz del lector, no la de la app (`LeerEnVoz` del Mac, que en el iPad
 // es de la zona de voz): suena mientras el visor esta abierto.
@@ -16,7 +18,7 @@ import UIKit
 final class VozDocumentoIPad: NSObject, ObservableObject {
     @Published private(set) var leyendo = false
     @Published private(set) var enPausa = false
-    @Published private(set) var velocidad: Float = 1
+    @Published private(set) var velocidad = VelocidadGuardada.leer(VelocidadGuardada.claveLeer, validas: VozAlta.velocidades)
     /// «Mónica · mejorada»: la voz que lee.
     @Published private(set) var nombreVoz = ""
 
@@ -31,24 +33,26 @@ final class VozDocumentoIPad: NSObject, ObservableObject {
         let texto: String
     }
 
-    private let sintetizador = AVSpeechSynthesizer()
+    private let altavoz: Altavoz
     private var trozos: [Trozo] = []
     private var actual = 0
     private var voz: AVSpeechSynthesisVoice?
     /// Cada frase que se da es otra vuelta: lo que avise una vieja no cuenta.
     private var vuelta = 0
-    private var dicha: [ObjectIdentifier: Int] = [:]
+    /// En pausa a media frase: seguir es seguir ahi.
+    private var aMedias = false
 
-    override init() {
+    init(altavoz: Altavoz? = nil) {
+        self.altavoz = altavoz ?? AltavozMicrosoft()
         super.init()
-        sintetizador.delegate = self
     }
 
     var vivo: Bool { leyendo || enPausa }
 
-    /// Empieza a leer `doc` desde la hoja `pagina` (o sigue si estaba en
-    /// pausa). Los trozos se cortan fuera del hilo principal.
-    func alternar(doc: PDFDocument?, pagina: Int) {
+    /// Empieza a leer `doc` desde la altura `dentro` (0 arriba, 1 abajo) de
+    /// la hoja `pagina`, o sigue si estaba en pausa. Los trozos se cortan
+    /// fuera del hilo principal.
+    func alternar(doc: PDFDocument?, pagina: Int, dentro: Double = 0) {
         if leyendo {
             pausar()
             return
@@ -84,10 +88,14 @@ final class VozDocumentoIPad: NSObject, ObservableObject {
                                                 delEquipo: Locale.current.identifier)
             self.voz = VozAlta.voz(para: idioma, preferida: VozAlta.preferida(lengua: idioma))
                 ?? AVSpeechSynthesisVoice(language: VozAlta.idiomaDeLaApp)
-            self.nombreVoz = self.voz.map { VozAlta.nombre(de: $0) } ?? ""
-            self.actual = hechos.firstIndex { $0.pagina >= pagina } ?? 0
-            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
-            try? AVAudioSession.sharedInstance().setActive(true)
+            if let m = self.altavoz as? AltavozMicrosoft {
+                m.idioma = idioma
+                self.nombreVoz = m.rotulo(self.voz)
+            } else {
+                self.nombreVoz = self.voz.map { VozAlta.nombre(de: $0) } ?? ""
+            }
+            self.actual = self.trozo(en: pagina, dentro: dentro)
+            ReproductorVoz.sesionDeEscuchar()
             self.leyendo = true
             self.enPausa = false
             self.decir()
@@ -96,7 +104,8 @@ final class VozDocumentoIPad: NSObject, ObservableObject {
 
     func pausar() {
         guard leyendo else { return }
-        sintetizador.pauseSpeaking(at: .word)
+        altavoz.pausar()
+        aMedias = true
         leyendo = false
         enPausa = true
     }
@@ -105,17 +114,21 @@ final class VozDocumentoIPad: NSObject, ObservableObject {
         guard enPausa else { return }
         enPausa = false
         leyendo = true
-        if sintetizador.isPaused { sintetizador.continueSpeaking() } else { decir() }
+        if aMedias {
+            aMedias = false
+            altavoz.seguir()
+        } else {
+            decir()
+        }
     }
 
     /// Para del todo y apunta donde se quedo.
     func parar() {
         let estaba = vivo
-        vuelta += 1
-        sintetizador.stopSpeaking(at: .immediate)
+        callar()
         leyendo = false
         enPausa = false
-        vistaPDF?.clearSelection()
+        vistaPDF?.highlightedSelections = nil
         if estaba, actual < trozos.count { apuntar(trozos[actual]) }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
@@ -123,11 +136,8 @@ final class VozDocumentoIPad: NSObject, ObservableObject {
     /// La velocidad siguiente (1×, 1,25×...): sigue desde el trozo que sonaba.
     func otraVelocidad() {
         velocidad = VozAlta.siguienteVelocidad(velocidad)
-        if leyendo {
-            vuelta += 1
-            sintetizador.stopSpeaking(at: .immediate)
-            decir()
-        }
+        VelocidadGuardada.guardar(velocidad, clave: VelocidadGuardada.claveLeer)
+        if leyendo { decir() } else { callar() }
     }
 
     func siguiente() { saltar(1) }
@@ -136,11 +146,35 @@ final class VozDocumentoIPad: NSObject, ObservableObject {
     private func saltar(_ d: Int) {
         guard !trozos.isEmpty else { return }
         actual = max(0, min(actual + d, trozos.count - 1))
-        if leyendo {
-            vuelta += 1
-            sintetizador.stopSpeaking(at: .immediate)
-            decir()
+        if leyendo { decir() } else { callar() }
+    }
+
+    /// **Seguir leyendo desde otro sitio** (se puso ahi el marcador verde).
+    func irA(pagina: Int, dentro: Double) {
+        guard vivo, !trozos.isEmpty else { return }
+        actual = trozo(en: pagina, dentro: dentro)
+        if leyendo { decir() } else { callar() }
+    }
+
+    /// El trozo por el que se empieza: el que pasa por esa altura o el
+    /// siguiente.
+    private func trozo(en pagina: Int, dentro: Double) -> Int {
+        let deLaHoja = trozos.indices.filter { trozos[$0].pagina == pagina }
+        if dentro > 0.001, !deLaHoja.isEmpty, let p = vistaPDF?.document?.page(at: pagina) {
+            let b = p.bounds(for: .cropBox)
+            if let i = deLaHoja.first(where: { i in
+                guard b.height > 0, let s = p.selection(for: trozos[i].rango)?.bounds(for: p) else { return false }
+                return Double((b.maxY - s.minY) / b.height) > dentro + 0.005
+            }) { return i }
+            return trozos.firstIndex { $0.pagina > pagina } ?? deLaHoja[0]
         }
+        return trozos.firstIndex { $0.pagina >= pagina } ?? 0
+    }
+
+    private func callar() {
+        vuelta += 1
+        aMedias = false
+        altavoz.callar()
     }
 
     private func decir() {
@@ -148,24 +182,36 @@ final class VozDocumentoIPad: NSObject, ObservableObject {
             acabar()
             return
         }
-        let t = trozos[actual]
-        resaltar(t)
-        let frase = AVSpeechUtterance(string: t.texto)
-        frase.voice = voz
-        frase.rate = VozAlta.tasaDeApple(velocidad)
-        vuelta += 1
-        dicha[ObjectIdentifier(frase)] = vuelta
-        sintetizador.speak(frase)
+        callar()
+        let t = trozos[actual], esta = vuelta
+        resaltar(t, palabra: nil)
+        altavoz.hablar(t.texto, voz: voz, tasa: VozAlta.tasaDeApple(velocidad),
+                       alDecir: { [weak self] r in
+                           guard let self, self.vuelta == esta else { return }
+                           self.resaltar(t, palabra: NSRange(location: t.rango.location + r.location, length: r.length))
+                       },
+                       alAcabar: { [weak self] in
+                           guard let self, self.vuelta == esta, self.leyendo else { return }
+                           self.actual += 1
+                           self.decir()
+                       })
+        if actual + 1 < trozos.count { altavoz.preparar(trozos[actual + 1].texto, voz: voz) }
     }
 
-    private func resaltar(_ t: Trozo) {
-        guard let v = vistaPDF, let p = v.document?.page(at: t.pagina),
-              let sel = p.selection(for: t.rango) else { return }
-        sel.color = UIColor.systemYellow.withAlphaComponent(0.45)
-        v.setCurrentSelection(sel, animate: false)
+    /// Lo que suena, en amarillo, y la palabra, mas fuerte. (No como texto
+    /// elegido: sacaba la barrita de marcar.)
+    private func resaltar(_ t: Trozo, palabra: NSRange?) {
+        guard let v = vistaPDF, let p = v.document?.page(at: t.pagina), let sel = p.selection(for: t.rango) else { return }
+        sel.color = UIColor.systemYellow.withAlphaComponent(0.35)
+        var todas = [sel]
+        if let palabra, let s = p.selection(for: palabra) {
+            s.color = UIColor.systemOrange.withAlphaComponent(0.6)
+            todas.append(s)
+        }
+        v.highlightedSelections = todas
         // Solo se mueve la vista si lo que suena no se ve.
-        let caja = v.convert(sel.bounds(for: p), from: p)
-        if !v.bounds.insetBy(dx: 0, dy: 60).intersects(caja) { v.go(to: sel) }
+        let caja = v.convert((todas.last ?? sel).bounds(for: p), from: p)
+        if !v.bounds.insetBy(dx: 0, dy: 60).intersects(caja) { v.go(to: todas.last ?? sel) }
     }
 
     private func apuntar(_ t: Trozo) {
@@ -181,22 +227,7 @@ final class VozDocumentoIPad: NSObject, ObservableObject {
     private func acabar() {
         leyendo = false
         enPausa = false
-        vistaPDF?.clearSelection()
+        vistaPDF?.highlightedSelections = nil
         actual = 0
-    }
-
-    private func acabo(_ id: ObjectIdentifier) {
-        guard leyendo, dicha.removeValue(forKey: id) == vuelta else { return }
-        actual += 1
-        decir()
-    }
-}
-
-extension VozDocumentoIPad: AVSpeechSynthesizerDelegate {
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        let id = ObjectIdentifier(utterance)
-        DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated { self?.acabo(id) }
-        }
     }
 }

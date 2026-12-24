@@ -72,7 +72,15 @@ final class ModeloLectorIPad: ObservableObject {
     /// La pastilla y el riel a la vista (en el iPhone se van al mover la hoja
     /// y vuelven con un toque, como Android).
     @Published var aLaVista = true
+    /// Los espacios para anotar puestos (1 izquierda, 2 derecha: lo que
+    /// viaja) y cuanto mide cada uno, en partes de la hoja.
     @Published var espacios: UInt8 = 0
+    @Published var anchoIzq: CGFloat = CuentasDeEspacio.deUnToque
+    @Published var anchoDer: CGFloat = CuentasDeEspacio.deUnToque
+    /// Tirando de un espacio: los mandos no se van.
+    @Published var tirandoEspacio = false
+    var espacioIzq: CGFloat { espacios & 1 != 0 ? anchoIzq : 0 }
+    var espacioDer: CGFloat { espacios & 2 != 0 ? anchoDer : 0 }
     @Published var marcas: [MarcaDocumento] = []
     @Published var pagina = 0
     @Published var paginas = 0
@@ -441,6 +449,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
             }.value
             guard !self.cerrado else { return }
             self.modelo.espacios = lectura.espacios
+            (self.modelo.anchoIzq, self.modelo.anchoDer) = AnchosDeEspacio.leer(ruta)
             self.modelo.marcas = lectura.marcas
             self.donde = lectura.donde
             if !nombre.isEmpty { self.modelo.nombre = nombre }
@@ -796,10 +805,12 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     /// `pagina`: la hoja dentro de la capa.
     func pintar(_ i: Int, en ctx: CGContext, pagina: CGRect, sucio: CGRect) {
         let g = GeometriaHoja(rect: pagina)
-        let (izq, der) = g.espacios(modelo.espacios)
-        ctx.setFillColor(UIColor(white: 1, alpha: 0.92).cgColor)
-        for r in [izq, der].compactMap({ $0 }) where r.intersects(sucio) {
-            ctx.fill(r)
+        let (izq, der) = g.espacios(modelo.espacios, izq: modelo.anchoIzq, der: modelo.anchoDer)
+        for (r, x) in [(izq, pagina.minX), (der, pagina.maxX)] {
+            guard let r else { continue }
+            PapelDeLosLados.pintar(r, hoja: x, paso: pagina.width / 42, tinta: UIColor.black.cgColor,
+                                   fondo: UIColor(red: 0.985, green: 0.985, blue: 0.965, alpha: 1).cgColor,
+                                   u: 1 / max(vistaPDF.scaleFactor, 0.2), en: ctx, sucio: sucio)
         }
         defer { pintarMarcos(i, en: ctx, pagina: pagina, sucio: sucio) }
         guard let ed = editores[i] else { return }
@@ -1358,11 +1369,11 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
 
     private func ponerMargenes() {
         guard let p = vistaPDF.document?.page(at: 0) else { return }
-        let ancho = p.bounds(for: vistaPDF.displayBox).width * 0.75
+        let ancho = p.bounds(for: vistaPDF.displayBox).width
         // En el iPhone la hoja llega a los lados.
         let borde: CGFloat = DedoSinLapiz.esTelefono ? 0 : 4
-        let izq: CGFloat = modelo.espacios & 1 != 0 ? ancho : borde
-        let der: CGFloat = modelo.espacios & 2 != 0 ? ancho : borde
+        let izq: CGFloat = max(borde, ancho * modelo.espacioIzq)
+        let der: CGFloat = max(borde, ancho * modelo.espacioDer)
         vistaPDF.pageBreakMargins = UIEdgeInsets(top: 4, left: izq, bottom: 4, right: der)
         vistaPDF.layoutDocumentView()
         for h in hojas.values {
@@ -1371,14 +1382,51 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         }
     }
 
-    /// Un espacio para anotar a un lado (1 izquierda, 2 derecha).
-    func alternarEspacio(_ lado: UInt8) {
-        // Antes de cambiarlos, Rust apunta el marco de la tinta de antes con
-        // los espacios de ahora (`fijar_lo_viejo`): se guarda ya.
-        guardarLectura()
-        modelo.espacios = (modelo.espacios ^ lado) & 3
-        ponerMargenes()
-        guardarLectura()
+    /// **El espacio para anotar de un lado**: `f` partes de la hoja (0,
+    /// ninguno). `fin`: se solto el tirador, se guarda.
+    func ponerEspacio(izquierda: Bool, _ f: CGFloat, fin: Bool) {
+        let lado: UInt8 = izquierda ? 1 : 2
+        let antes = modelo.espacios, ahora = f > 0 ? antes | lado : antes & ~lado
+        let ancho = izquierda ? modelo.anchoIzq : modelo.anchoDer
+        if ahora != antes || (f > 0 && f != ancho) {
+            // Antes de cambiarlos, Rust apunta el marco de la tinta de antes
+            // con los espacios de ahora (`fijar_lo_viejo`): se guarda ya.
+            if ahora != antes { guardarLectura() }
+            let deAntes = modelo.espacioIzq
+            modelo.espacios = ahora
+            if f > 0 { if izquierda { modelo.anchoIzq = f } else { modelo.anchoDer = f } }
+            sinPerderElSitio(alAbrir: modelo.espacioIzq - deAntes) { ponerMargenes() }
+        }
+        if fin {
+            guardarLectura()
+            AnchosDeEspacio.guardar(url.path, izq: modelo.anchoIzq, der: modelo.anchoDer)
+        }
+    }
+
+    /// El ancho de la hoja en pantalla si esta ampliada a mano.
+    var hojaAmpliada: CGFloat? {
+        guard !vistaPDF.autoScales, let p = vistaPDF.currentPage else { return nil }
+        return p.bounds(for: vistaPDF.displayBox).width * vistaPDF.scaleFactor
+    }
+
+    /// Hace `cambio` (que mueve las hojas) y deja a la vista lo mismo de
+    /// antes: encajada, vuelve a encajar a la misma altura; ampliada, el
+    /// texto no se mueve aunque se abra sitio a su izquierda (`alAbrir`).
+    private func sinPerderElSitio(alAbrir: CGFloat, _ cambio: () -> Void) {
+        guard let d = Self.desplazador(en: vistaPDF), d.contentSize.height > 1 else { return cambio() }
+        let encajada = vistaPDF.autoScales, corre = (hojaAmpliada ?? 0) * alAbrir
+        let medio = (d.contentOffset.y + d.bounds.height / 2) / d.contentSize.height
+        let x = d.contentOffset.x
+        cambio()
+        if encajada {
+            vistaPDF.scaleFactor = vistaPDF.scaleFactorForSizeToFit
+            vistaPDF.autoScales = true
+        }
+        vistaPDF.layoutIfNeeded()
+        let arriba = -d.adjustedContentInset.top
+        let y = medio * d.contentSize.height - d.bounds.height / 2
+        let tope = max(arriba, d.contentSize.height - d.bounds.height + d.adjustedContentInset.bottom)
+        d.contentOffset = CGPoint(x: encajada ? d.contentOffset.x : max(0, x + corre), y: min(max(y, arriba), tope))
     }
 
     func ponerMarca(emoji: String) {
@@ -1386,10 +1434,16 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         let g = geometria(p)
         let centro = CGPoint(x: g.rect.midX, y: max(vistaPDF.bounds.minY + 80, g.rect.minY))
         let (x, y) = g.sitio(de: centro, pagina: indice(p))
-        modelo.marcas = conMarca(modelo.marcas, x: x, y: y, emoji: emoji,
+        // El verde es uno solo: ponerlo en otro sitio lo mueve, y si se esta
+        // escuchando se sigue desde ahi.
+        let verde = emoji == VozAlta.emojiDeVoz
+        modelo.marcas = conMarca(verde ? modelo.marcas.filter { $0.emoji != emoji } : modelo.marcas, x: x, y: y, emoji: emoji,
                                  ahora: Int64(Date().timeIntervalSince1970 * 1000))
         modelo.poniendoMarca = false
         guardarLectura()
+        guard verde else { return }
+        voz.irA(pagina: Int(y.rounded(.down)), dentro: y - y.rounded(.down))
+        avisar("Se leerá desde aquí")
     }
 
     /// El verde de la voz: donde se dejo de escuchar (uno por documento).
@@ -1431,7 +1485,13 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     }
 
     func escuchar() {
-        voz.alternar(doc: vistaPDF.document, pagina: modelo.pagina)
+        // Desde el verde, si lo hay; si no, desde la hoja que se ve.
+        if let v = modelo.marcas.first(where: { $0.emoji == VozAlta.emojiDeVoz }), v.y.isFinite, v.y >= 0 {
+            let hoja = v.y.rounded(.down)
+            voz.alternar(doc: vistaPDF.document, pagina: Int(hoja), dentro: v.y - hoja)
+        } else {
+            voz.alternar(doc: vistaPDF.document, pagina: modelo.pagina)
+        }
     }
 }
 
@@ -1792,15 +1852,19 @@ struct LectorPDFIPad: View {
     @StateObject private var c: ControladorLectorIPad
 
     private let chat: String?
+    private let alLeerSeguido: (() -> Void)?
 
     /// `chat`: el del documento, si es de uno (alli va el PDF reorganizado).
-    init(url: URL, titulo: String, nucleo: Nucleo, chat: String? = nil) {
+    /// `alLeerSeguido`: un Word se puede ver tambien como un libro.
+    init(url: URL, titulo: String, nucleo: Nucleo, chat: String? = nil, alLeerSeguido: (() -> Void)? = nil) {
         self.chat = chat
+        self.alLeerSeguido = alLeerSeguido
         _c = StateObject(wrappedValue: ControladorLectorIPad(url: url, nucleo: nucleo, titulo: titulo))
     }
 
     var body: some View {
-        CuerpoLectorIPad(c: c, modelo: c.modelo, voz: c.voz, marcos: c.marcos, avance: c.avance, marcar: c.marcar, chat: chat)
+        CuerpoLectorIPad(c: c, modelo: c.modelo, voz: c.voz, marcos: c.marcos, avance: c.avance, marcar: c.marcar, chat: chat,
+                         alLeerSeguido: alLeerSeguido)
     }
 }
 
@@ -1813,6 +1877,7 @@ private struct CuerpoLectorIPad: View {
     /// La barrita de marcar el texto leyendo.
     @ObservedObject var marcar: ModeloMarcar
     let chat: String?
+    let alLeerSeguido: (() -> Void)?
     @ObservedObject private var noche = ModoNoche.compartido
     /// Presentando el PowerPoint a pantalla completa.
     @State private var presentando = false
@@ -1905,9 +1970,18 @@ private struct CuerpoLectorIPad: View {
             }
             if modelo.anotando, !modelo.completa {
                 BarrasDeTinta(tinta: c.tinta, arriba: arriba, conDedo: modelo.conDedo,
-                              alternarDedo: { c.alternarDedo() }, espacios: modelo.espacios,
-                              alternarEspacio: { c.alternarEspacio($0) })
+                              alternarDedo: { c.alternarDedo() })
                     .seVaAlMoverse(!aLaVista)
+            }
+            // Un tirador en cada canto: el espacio para anotar.
+            if !modelo.completa, !modelo.soloTexto, !modelo.maquetando, !avance.activo, !modelo.poniendoMarca,
+               !marcos.activo, !voz.vivo, !marcar.visible {
+                TiradoresDeEspacio(izquierda: modelo.espacioIzq, derecha: modelo.espacioDer, tope: CuentasDeEspacio.topeDelPDF,
+                                   abajo: BarrasDeTinta.bajoLosTiradores(compacto: compacto, anotando: modelo.anotando),
+                                   hoja: { c.hojaAmpliada },
+                                   poner: { izq, f, fin in c.ponerEspacio(izquierda: izq, f, fin: fin) },
+                                   tirando: $modelo.tirandoEspacio)
+                    .seVaAlMoverse(!aLaVista && !modelo.tirandoEspacio)
             }
             // **El riel de lectura** a la izquierda (Android): la flechita baja
             // con las hojas que se van leyendo.
@@ -1930,14 +2004,14 @@ private struct CuerpoLectorIPad: View {
                 if modelo.poniendoMarca {
                     PanelDeMarcadores(
                         filas: modelo.marcas.map { m in
-                            FilaDeVisor(id: "\(m.id)", insignia: m.emoji, titulo: "Página \(Int(m.y.rounded(.down)) + 1)")
+                            FilaDeVisor(id: "\(m.id)", insignia: m.emoji, titulo: "Página \(Int(m.y.rounded(.down)) + 1)" + (m.emoji == VozAlta.emojiDeVoz ? " · leer desde aquí" : ""))
                         },
                         ir: { i in if modelo.marcas.indices.contains(i) { c.ir(a: modelo.marcas[i]) } },
                         quitar: { i in
                             if modelo.marcas.indices.contains(i) { c.quitarMarca(modelo.marcas[i]) }
                             return nil
                         },
-                        poner: { c.ponerMarca(emoji: $0) })
+                        poner: { c.ponerMarca(emoji: $0) }, conVerde: true)
                 }
                 if voz.vivo {
                     BarraVozIPad(voz: voz)
@@ -1953,7 +2027,6 @@ private struct CuerpoLectorIPad: View {
                 }
                 // En el iPhone la barrita de marcar va abajo (no cabe encima).
                 if compacto { BarritaMarcarAbajo(modelo: marcar) }
-                if compacto, !marcar.visible { abajoCompacto }
             }
             .padding(.bottom, BarrasDeTinta.abajo(compacto: compacto, anotando: modelo.anotando))
             .animation(.easeOut(duration: 0.15), value: marcar.visible)
@@ -1987,6 +2060,13 @@ private struct CuerpoLectorIPad: View {
         }
         .onAppear {
             c.abrir()
+            // Lo anotado leyendolo seguido va con su letra: aqui no se ve.
+            if alLeerSeguido != nil, c.nucleo.hayTintaDeReflujo(documento: c.url.path) {
+                c.avisar("Tus notas de antes: ⋯ › Leer seguido")
+            }
+            if UserDefaults.standard.string(forKey: "PixPinModo") == "espacios" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { c.ponerEspacio(izquierda: false, 0.5, fin: false) }
+            }
             if UserDefaults.standard.string(forKey: "PixPinModo") == "hojas" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { modelo.miniaturas = true }
             } else if UserDefaults.standard.string(forKey: "PixPinModo") == "compartir" {
@@ -2011,18 +2091,6 @@ private struct CuerpoLectorIPad: View {
             Spacer()
         }
         .frame(maxHeight: .infinity, alignment: .center)
-    }
-
-    /// **Abajo en el iPhone** (como Android), leyendo: los mandos de los
-    /// lados (espacio a la izquierda y a la derecha).
-    @ViewBuilder private var abajoCompacto: some View {
-        if !modelo.completa, !modelo.anotando, !avance.activo, !modelo.poniendoMarca, !marcos.activo, !voz.vivo {
-            MandosDeLados(pasosIzq: Int(modelo.espacios & 1), pasosDer: Int((modelo.espacios >> 1) & 1), tope: 1,
-                          cambiar: { izquierda, mas in
-                              let lado: UInt8 = izquierda ? 1 : 2
-                              if mas != (modelo.espacios & lado != 0) { c.alternarEspacio(lado) }
-                          })
-        }
     }
 
     private var esPresentacion: Bool { CuentasDiapositivas.sePresenta(c.url) }
@@ -2117,6 +2185,9 @@ private struct CuerpoLectorIPad: View {
         if !modelo.maquetando, modelo.paginas > 0 {
             Button { modelo.miniaturas = true } label: { Label("Miniaturas", systemImage: "square.grid.2x2") }
         }
+        if let alLeerSeguido {
+            Button(action: alLeerSeguido) { Label("Leer seguido (como un libro)", systemImage: "book") }
+        }
         if esPresentacion {
             Button { c.escuchar() } label: {
                 Label(voz.leyendo ? "Leyendo en voz alta" : "Escuchar",
@@ -2191,6 +2262,9 @@ private struct BarraVozIPad: View {
 /// Elegir el emoticono de un marcador nuevo (los de Windows).
 struct TiraEmojisMarca: View {
     let elegir: (String) -> Void
+    /// **El verde delante** (Android `conVerde`): desde donde se lee en voz
+    /// alta. Hay uno por documento; ponerlo lo mueve.
+    var conVerde = false
 
     var body: some View {
         // Si no caben todos, se desliza (en el iPhone).
@@ -2204,6 +2278,19 @@ struct TiraEmojisMarca: View {
 
     private var fila: some View {
         HStack(spacing: 2) {
+            if conVerde {
+                Button { elegir(VozAlta.emojiDeVoz) } label: {
+                    HStack(spacing: 6) {
+                        Text(VozAlta.emojiDeVoz).font(.system(size: 20))
+                        Text("Leer aquí").font(.system(size: 14, weight: .medium)).foregroundStyle(Color.primary)
+                    }
+                    .padding(.horizontal, 12).frame(height: 38)
+                    .background(Color.green.opacity(0.2), in: Capsule())
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Empezar a leer aquí")
+            }
             ForEach(Array(emojisDeMarcas().enumerated()), id: \.offset) { _, e in
                 Button { elegir(e) } label: {
                     Text(e).font(.system(size: 24)).frame(width: 42, height: 42).contentShape(Rectangle())
