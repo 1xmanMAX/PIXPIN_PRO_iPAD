@@ -33,10 +33,6 @@ enum MedidasBarraLienzo {
     static let filaMenu: CGFloat = 32
     static let rellenoMenu: CGFloat = 6
     static let bajoLaBarra: CGFloat = 6
-    /// El panel de estilo, debajo de la barra (16 + 40 + 24).
-    static let yPanel: CGFloat = 80
-    /// El panel compacto (`panel_lateral::ANCHO_LOGICO`): 168 de ancho.
-    static let anchoPanel: CGFloat = 168
 }
 
 /// Los colores de la barra, del tema claro u oscuro de Excalidraw
@@ -174,15 +170,9 @@ struct BarraHerramientasLienzo: View {
         }
     }
 
-    /// Si el panel de estilo tiene algo que hacer (lo mismo que lo ensena
-    /// al lado en el iPad).
-    private var hayEstilo: Bool {
-        modelo.hayElegidos || !HerramientaLienzo.sinEstilo.contains(modelo.herramienta)
-    }
-
     /// **En el iPhone, abajo**: las herramientas, un boton por grupo, en una
-    /// fila de todo el ancho que se desliza, con la paleta del estilo al
-    /// final (abre su hoja); deshacer y rehacer, encima en su capsula, al
+    /// fila de todo el ancho que se desliza (el estilo va en su punto, a la
+    /// izquierda); deshacer y rehacer, encima en su capsula, al
     /// alcance del pulgar. Solo la captura lleva ✕: en lo demas se sale con
     /// el mismo boton con que se entro. Los grupos se despliegan encima
     /// (`MenuGrupoLienzo`).
@@ -208,17 +198,6 @@ struct BarraHerramientasLienzo: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: MedidasBarraLienzo.hueco) {
                     ForEach(fila, id: \.self) { b in boton(b, tema: tema) }
-                    if hayEstilo {
-                        Button { modelo.desplegado = nil; modelo.estiloEnHoja = true } label: {
-                            Image(systemName: "paintpalette")
-                                .font(.system(size: 17))
-                                .foregroundStyle(tema.icono)
-                                .frame(width: MedidasBarraLienzo.lado, height: MedidasBarraLienzo.lado)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Estilo")
-                    }
                 }
                 .padding(MedidasBarraLienzo.relleno)
             }
@@ -556,30 +535,6 @@ struct MenuRestoLienzo: View {
                 Text(h.titulo)
             }
         }
-    }
-}
-
-/// **La hoja del estilo en el iPhone**: el mismo panel de al lado, con su
-/// titulo y «Listo».
-struct HojaEstiloLienzo: View {
-    @ObservedObject var modelo: ModeloEditorLienzo
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                PanelEstiloLienzo(modelo: modelo)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-            }
-            .navigationTitle("Estilo")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Listo") { modelo.estiloEnHoja = false }
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
     }
 }
 

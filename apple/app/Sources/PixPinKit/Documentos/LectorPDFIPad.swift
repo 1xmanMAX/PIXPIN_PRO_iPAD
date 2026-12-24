@@ -643,7 +643,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
             return
         }
         // `tintas`: la foto de la barra de anotar.
-        if UserDefaults.standard.string(forKey: "PixPinModo") == "tintas" { elegir("lapiz") }
+        if ["tintas", "estilo"].contains(UserDefaults.standard.string(forKey: "PixPinModo") ?? "") { elegir("lapiz") }
         guard let doc = vistaPDF.document else { return }
         vistaPDF.layoutIfNeeded()
         if lectura.zoom.isFinite, abs(lectura.zoom - 1) > 0.01 {

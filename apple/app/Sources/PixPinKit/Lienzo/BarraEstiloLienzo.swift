@@ -1,18 +1,9 @@
-// **El panel de estilo del lienzo**: color del trazo, fondo, relleno,
-// grosor, linea, trazo a mano y opacidad. Es el panel lateral de Windows
-// (`pixpin-ui/src/panel_lateral.rs`, el de Excalidraw): una isla a la
-// izquierda, bajo la barra, con sus secciones en el orden de Excalidraw.
-// **Compacto** (Windows, 24-oct: «la barra de propiedades ocupa mucha de la
-// visualizacion, redisenala y pon un boton para mostrarla y quitarla»): 168
-// de ancho en vez de 200, menos relleno y aire, botones de 28, cuatro por
-// fila; el boton de quitarlo va solo en el lienzo del Mac (`BotonPlegarPanel`). Lo
-// que se elige queda para lo proximo que se dibuje y, si hay algo elegido,
-// se le aplica en un paso de deshacer (`EditorLienzo.cambiarEstilo`, ver
-// `pixpin-nucleo/src/editor_estilo.rs`). Lo que ensena es `EditorLienzo.estilo`:
-// el de lo elegido o, sin nada, el «actual».
-//
-// Del Mac, con lo minimo para el iPad: «otro color» es el selector de
-// colores del sistema (`ColorPicker`) en vez del panel de colores de AppKit.
+// **Las opciones del estilo del lienzo** (los colores, los grosores, las
+// lineas...: `pixpin-ui/src/panel_lateral.rs`, el de Excalidraw) y el
+// selector de color entero. Lo que se elige queda para lo proximo que se
+// dibuje y, si hay algo elegido, se le aplica en un paso de deshacer
+// (`EditorLienzo.cambiarEstilo`, `pixpin-nucleo/src/editor_estilo.rs`). Se
+// manejan desde el punto del estilo (`PuntoDelEstilo.swift`).
 
 import PixPinCore
 import SwiftUI
@@ -198,7 +189,7 @@ private struct Muestra: View {
 }
 
 /// El damero de lo transparente.
-private struct Damero: View {
+struct Damero: View {
     var body: some View {
         Canvas { ctx, tam in
             ctx.fill(Path(CGRect(origin: .zero, size: tam)), with: .color(.white))
@@ -214,158 +205,6 @@ private struct Damero: View {
                 fila += 1
             }
         }
-    }
-}
-
-/// Un boton de opcion de 28 (relleno, grosor, linea, trazo a mano).
-private struct BotonOpcion: View {
-    let icono: IconoLienzo
-    let elegida: Bool
-    let tema: TemaBarraLienzo
-    let ayuda: String
-    let accion: () -> Void
-
-    @State private var encima = false
-
-    var body: some View {
-        Button(action: accion) {
-            IconoLienzoVista(icono: icono, lado: 15, color: elegida ? tema.activoIcono : tema.icono)
-                .frame(width: 28, height: 28)
-                .background(elegida ? tema.activoFondo : (encima ? tema.hover : tema.separador.opacity(0.6)),
-                            in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8)
-                    .strokeBorder(elegida ? tema.menuIconoElegido : Color.clear, lineWidth: 1))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { encima = $0 }
-        .help(ayuda)
-        .accessibilityLabel(ayuda)
-    }
-}
-
-/// **El panel de estilo**, en su isla de 168 a la izquierda (el compacto de
-/// Windows).
-struct PanelEstiloLienzo: View {
-    @ObservedObject var modelo: ModeloEditorLienzo
-
-    private var estilo: EstiloLienzo { modelo.estilo }
-
-    var body: some View {
-        let tema = TemaBarraLienzo.de(modelo)
-        VStack(alignment: .leading, spacing: 8) {
-            seccion("Trazo", tema) {
-                HStack(spacing: 3) {
-                    ForEach(OpcionesEstiloLienzo.trazos) { o in
-                        Button { modelo.cambiarEstilo(.trazo(color: o.valor)) } label: {
-                            Muestra(color: o.valor, elegida: OpcionesEstiloLienzo.igual(estilo.trazo, o.valor),
-                                    tema: tema)
-                        }
-                        .buttonStyle(.plain)
-                        .help("Trazo: \(o.nombre)")
-                    }
-                    otroColor(estilo.trazo, tema: tema, ayuda: Lengua.t("lienzo-panel-personalizado")) {
-                        .trazo(color: $0)
-                    }
-                }
-            }
-            seccion("Fondo", tema) {
-                HStack(spacing: 3) {
-                    ForEach(OpcionesEstiloLienzo.fondos) { o in
-                        Button { modelo.cambiarEstilo(.fondo(color: o.valor)) } label: {
-                            Muestra(color: o.valor, elegida: OpcionesEstiloLienzo.igual(estilo.fondo, o.valor),
-                                    tema: tema)
-                        }
-                        .buttonStyle(.plain)
-                        .help("Fondo: \(o.nombre)")
-                    }
-                    otroColor(estilo.fondo, tema: tema, ayuda: Lengua.t("lienzo-panel-personalizado")) {
-                        .fondo(color: $0)
-                    }
-                }
-            }
-            // Sin fondo no hay nada que rayar (`con_fondo` de Windows).
-            if estilo.fondo != nil {
-                seccion("Relleno", tema) {
-                    opciones(OpcionesEstiloLienzo.rellenos, tema: tema,
-                             elegida: { OpcionesEstiloLienzo.mismo(estilo.relleno, $0) },
-                             icono: OpcionesEstiloLienzo.icono) { modelo.cambiarEstilo(.relleno(relleno: $0)) }
-                }
-            }
-            seccion("Grosor del trazo", tema) {
-                opciones(OpcionesEstiloLienzo.grosores, tema: tema,
-                         elegida: { OpcionesEstiloLienzo.mismo(estilo.grosor, $0) },
-                         icono: OpcionesEstiloLienzo.icono) { modelo.cambiarEstilo(.grosor(grosor: $0)) }
-            }
-            seccion("Estilo del trazo", tema) {
-                opciones(OpcionesEstiloLienzo.lineas, tema: tema,
-                         elegida: { OpcionesEstiloLienzo.mismo(estilo.linea, $0) },
-                         icono: OpcionesEstiloLienzo.icono) { modelo.cambiarEstilo(.linea(linea: $0)) }
-            }
-            seccion("Trazo a mano", tema) {
-                opciones(OpcionesEstiloLienzo.rugosidades, tema: tema,
-                         elegida: { abs(estilo.rugosidad - $0) < 0.5 },
-                         icono: { OpcionesEstiloLienzo.icono(rugosidad: $0) }) {
-                    modelo.cambiarEstilo(.rugosidad(valor: $0))
-                }
-            }
-            seccion("Opacidad", tema) {
-                Slider(value: Binding(get: { Double(estilo.opacidad) * 100 },
-                                      set: { modelo.cambiarEstilo(.opacidad(valor: Float($0 / 100))) }),
-                       in: 0...100, step: 10)
-                    .controlSize(.small)
-                    .tint(tema.menuIconoElegido)
-            }
-            // Lo elegido, a la biblioteca de figuras (la fila «Acciones» del
-            // panel de Windows: «Guardar en figuras»).
-            if modelo.hayElegidos, modelo.nucleo != nil, modelo.editorFuera == nil {
-                seccion("Acciones", tema) {
-                    Button { modelo.guardarComoFigura() } label: {
-                        Label("Guardar en figuras", systemImage: "rectangle.stack.badge.plus")
-                            .font(.system(size: 12))
-                            .foregroundStyle(tema.icono)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Guardar lo elegido en tus figuras")
-                }
-            }
-        }
-        .padding(8)
-        .frame(width: MedidasBarraLienzo.anchoPanel, alignment: .leading)
-        .modifier(IslaLienzo(tema: tema))
-    }
-
-    private func seccion(_ titulo: String, _ tema: TemaBarraLienzo,
-                         @ViewBuilder _ contenido: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(titulo).font(.system(size: 11)).foregroundStyle(tema.icono.opacity(0.75))
-            contenido()
-        }
-    }
-
-    private func opciones<V>(_ lista: [OpcionEstiloLienzo<V>], tema: TemaBarraLienzo,
-                             elegida: @escaping (V) -> Bool, icono: @escaping (V) -> IconoLienzo,
-                             accion: @escaping (V) -> Void) -> some View {
-        // Cuatro por fila (los rellenos son cinco: el quinto baja).
-        let filas = stride(from: 0, to: lista.count, by: 4).map { Array(lista[$0..<min($0 + 4, lista.count)]) }
-        return VStack(alignment: .leading, spacing: 6) {
-            ForEach(filas.indices, id: \.self) { f in
-                HStack(spacing: 6) {
-                    ForEach(filas[f]) { o in
-                        BotonOpcion(icono: icono(o.valor), elegida: elegida(o.valor), tema: tema, ayuda: o.nombre) {
-                            accion(o.valor)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /// La muestra del color de ahora tras una raya: abre el color avanzado
-    /// (Windows f7599df9) en su globo.
-    private func otroColor(_ actual: ColorEstilo?, tema: TemaBarraLienzo, ayuda: String,
-                           mando: @escaping (ColorEstilo) -> CambioDeEstilo) -> some View {
-        OtroColorLienzo(modelo: modelo, actual: actual, tema: tema, ayuda: ayuda, mando: mando)
     }
 }
 
@@ -387,12 +226,12 @@ struct SelectorColorAvanzado: View {
     @State private var recientes: [ColorEstilo] = []
     @State private var arrastrando = false
 
-    private let ancho: CGFloat = 188
+    private let ancho: CGFloat = 264
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 12) {
             cuadro
-            tira(alto: 12) {
+            tira(alto: 24) {
                 LinearGradient(colors: stride(from: 0.0, through: 1.0, by: 1.0 / 6).map {
                     Color(hue: $0, saturation: 1, brightness: 1)
                 }, startPoint: .leading, endPoint: .trailing)
@@ -400,9 +239,9 @@ struct SelectorColorAvanzado: View {
                 hsv = ColorHsv(h: tonoDeLaTira(x: x), s: hsv.s, v: hsv.v)
                 aplicar(colorDeHsv(valor: hsv))
             }
-            tira(alto: 12) {
+            tira(alto: 24) {
                 ZStack {
-                    DameroColor()
+                    Damero()
                     LinearGradient(colors: [OpcionesEstiloLienzo.color(colorDeHsv(valor: hsv)).opacity(0),
                                             OpcionesEstiloLienzo.color(colorDeHsv(valor: hsv))],
                                    startPoint: .leading, endPoint: .trailing)
@@ -470,8 +309,8 @@ struct SelectorColorAvanzado: View {
             LinearGradient(colors: [.black.opacity(0), .black], startPoint: .top, endPoint: .bottom)
             Circle()
                 .strokeBorder(marcaClaraSobre(fondo: colorDeHsv(valor: hsv)) ? Color.white : Color.black,
-                              lineWidth: 2)
-                .frame(width: 12, height: 12)
+                              lineWidth: 3)
+                .frame(width: 24, height: 24)
                 .position(x: CGFloat(hsv.s) * ancho, y: (1 - CGFloat(hsv.v)) * alto)
         }
         .frame(width: ancho, height: alto)
@@ -496,8 +335,8 @@ struct SelectorColorAvanzado: View {
             RoundedRectangle(cornerRadius: 2)
                 .strokeBorder(Color.white, lineWidth: 2)
                 .shadow(radius: 1)
-                .frame(width: 6, height: alto + 4)
-                .offset(x: min(max(marca(), 0), 1) * (ancho - 6))
+                .frame(width: 10, height: alto)
+                .offset(x: min(max(marca(), 0), 1) * (ancho - 10))
         }
         .frame(width: ancho, height: alto)
         .clipShape(RoundedRectangle(cornerRadius: alto / 2))
@@ -549,116 +388,4 @@ struct SelectorColorAvanzado: View {
         if let o = leido.opacidad { modelo.cambiarEstilo(.opacidad(valor: o)) }
     }
 
-}
-
-/// El damero de lo transparente bajo la tira de la opacidad.
-private struct DameroColor: View {
-    var body: some View { Damero() }
-}
-
-/// La muestra del color de ahora que abre el color avanzado.
-private struct OtroColorLienzo: View {
-    @ObservedObject var modelo: ModeloEditorLienzo
-    let actual: ColorEstilo?
-    let tema: TemaBarraLienzo
-    let ayuda: String
-    let mando: (ColorEstilo) -> CambioDeEstilo
-    @State private var abierto = false
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Rectangle().fill(tema.separador).frame(width: 1, height: 20)
-            Button { abierto.toggle() } label: {
-                Muestra(color: actual, elegida: abierto, tema: tema)
-            }
-            .buttonStyle(.plain)
-            .help(ayuda)
-            .popover(isPresented: $abierto) {
-                SelectorColorAvanzado(modelo: modelo, actual: actual, tema: tema, mando: mando)
-                    // En el iPhone, tambien en su globo (no a pantalla entera).
-                    .presentationCompactAdaptation(.popover)
-            }
-        }
-    }
-}
-
-/// **El punto del estilo** (Windows fc686a43, Android 0.241 `PuntoDeEstilo`,
-/// Mac c60f45b): un boton redondo con el color de lo proximo, del tamaño de
-/// su grosor (el mismo para el lapiz y las figuras). Un toque saca o quita el
-/// panel; arrastrar desde el abre un abanico hacia el lienzo con los colores
-/// recientes y la paleta corta, y «…», que saca el panel con el selector
-/// entero. Soltar sobre uno lo elige; soltar fuera no cambia nada. Las
-/// cuentas son de `pindesk_ui::punto_de_estilo`.
-struct PuntoDeEstiloIPad: View {
-    @ObservedObject var modelo: ModeloEditorLienzo
-    let alTocar: () -> Void
-    static let lado: CGFloat = 40
-    @State private var abanico: [ColorEstilo]?
-    @State private var bajo: Int?
-
-    private var lado: CGFloat { Self.lado }
-    private var n: UInt32 { UInt32((abanico?.count ?? 0) + 1) }
-
-    var body: some View {
-        let dentro = CGFloat(ladoDelPuntoDeEstilo(grosor: modelo.estilo.grosor))
-        ZStack {
-            Circle()
-                .fill(OpcionesEstiloLienzo.color(modelo.estilo.trazo))
-                .overlay(Circle().strokeBorder(Color.black.opacity(0.18), lineWidth: 1))
-                .frame(width: min(dentro, lado - 8), height: min(dentro, lado - 8))
-        }
-        .frame(width: lado, height: lado)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: MedidasBarraLienzo.radio))
-        .contentShape(Rectangle())
-        .accessibilityLabel(modelo.panelEscondido ? "Mostrar las propiedades" : "Quitar las propiedades")
-        .gesture(
-            DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                .onChanged { v in
-                    let d = hypot(v.translation.width, v.translation.height)
-                    if abanico == nil, d >= CGFloat(umbralDelPuntoDeEstilo()) {
-                        abanico = abanicoDeEstilo(recientes: modelo.nucleo?.lienzoColoresRecientes() ?? [])
-                    }
-                    if abanico != nil {
-                        bajo = cualDelAbanicoDeEstilo(x: Float(v.location.x - lado / 2), y: Float(v.location.y - lado / 2), n: n)
-                            .map(Int.init)
-                    }
-                }
-                .onEnded { _ in
-                    defer { abanico = nil; bajo = nil }
-                    guard let colores = abanico else { return alTocar() }
-                    guard let i = bajo else { return }
-                    if i < colores.count {
-                        let c = colores[i]
-                        modelo.cambiarEstilo(.trazo(color: c))
-                        _ = modelo.nucleo?.apuntarColorReciente(color: c)
-                    } else {
-                        // «…»: el panel con el selector entero.
-                        modelo.panelEscondido = false
-                    }
-                }
-        )
-        .overlay(alignment: .topLeading) {
-            if let colores = abanico {
-                let sitios = sitiosDelAbanicoDeEstilo(n: n)
-                ZStack(alignment: .topLeading) {
-                    ForEach(Array(sitios.enumerated()), id: \.offset) { i, p in
-                        let bola: CGFloat = bajo == i ? 34 : 28
-                        Group {
-                            if i < colores.count {
-                                Circle().fill(OpcionesEstiloLienzo.color(colores[i]))
-                                    .overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
-                            } else {
-                                Circle().fill(.regularMaterial)
-                                    .overlay(Text("…").font(.headline))
-                            }
-                        }
-                        .frame(width: bola, height: bola)
-                        .shadow(radius: 2)
-                        .offset(x: lado / 2 + CGFloat(p.x) - bola / 2, y: lado / 2 + CGFloat(p.y) - bola / 2)
-                    }
-                }
-                .allowsHitTesting(false)
-            }
-        }
-    }
 }

@@ -402,29 +402,13 @@ struct EditorLienzoVistaIPad: View {
                     .padding(.horizontal, 16)
                     .padding(clase == .compact ? .bottom : .top, juntoALaBarra)
                     .frame(maxHeight: .infinity, alignment: clase == .compact ? .bottom : .top)
-                // En el iPhone el panel de estilo va en su hoja (la paleta).
-                let arribaDelPanel = arriba + MedidasBarraLienzo.yPanel - MedidasBarraLienzo.distanciaBorde
-                    + (filas - 1) * (MedidasBarraLienzo.lado + MedidasBarraLienzo.relleno)
-                let conEstilo = modelo.editando
-                    && (modelo.hayElegidos || !HerramientaLienzo.sinEstilo.contains(modelo.herramienta))
-                // **El punto del estilo** (Windows fc686a43, Android 0.241,
-                // Mac c60f45b): el color y el grosor de lo proximo; un toque
-                // saca o quita el panel (en el iPhone, su hoja) y arrastrar
-                // abre el abanico de colores.
-                if conEstilo, clase != .compact {
-                    PuntoDeEstiloIPad(modelo: modelo) { modelo.panelEscondido.toggle() }
-                        .padding(.leading, MedidasBarraLienzo.distanciaBorde)
-                        .padding(.top, arribaDelPanel)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                // **El punto del estilo**, a la izquierda: su color y su
+                // grosor, y desplegado sus propiedades.
+                if modelo.editando, modelo.hayElegidos || !HerramientaLienzo.sinEstilo.contains(modelo.herramienta) {
+                    EstiloEnSuPunto(modelo: modelo, alto: geo.size.height, arriba: clase == .compact ? arriba : arriba + altoDeBarra,
+                                    abajo: clase == .compact ? BarrasDeTinta.abajo(compacto: true, anotando: true) : 24)
                         .modifier(SeVaCon(quietud: modelo.quietud))
                         .zIndex(2)
-                }
-                if clase != .compact, !modelo.panelEscondido, conEstilo {
-                    PanelEstiloLienzo(modelo: modelo)
-                        .padding(.leading, MedidasBarraLienzo.distanciaBorde)
-                        .padding(.top, arribaDelPanel + PuntoDeEstiloIPad.lado + 8)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .modifier(SeVaCon(quietud: modelo.quietud))
                 }
                 if let error = modelo.error {
                     Text(error).font(.caption).foregroundStyle(.red).lineLimit(2)
@@ -452,7 +436,6 @@ struct EditorLienzoVistaIPad: View {
         .overlayPreferenceValue(AnclasGruposLienzo.self) { anclas in
             MenuGrupoLienzo(modelo: modelo, anclas: anclas)
         }
-        .sheet(isPresented: $modelo.estiloEnHoja) { HojaEstiloLienzo(modelo: modelo) }
         .photosPicker(isPresented: $modelo.pidiendoImagen, selection: $fotoElegida, matching: .images)
         .onChange(of: fotoElegida) { _, item in
             guard let item else { return }

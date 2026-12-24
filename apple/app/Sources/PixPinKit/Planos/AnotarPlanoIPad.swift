@@ -12,7 +12,7 @@
 //   manda la camara: la vista de Metal pasa los toques a la capa y lo de
 //   encima se pinta con el pintor del lienzo (`PintorLienzo`).
 // - Las barras (herramientas y estilo) son las del lienzo
-//   (`BarraHerramientasLienzo`, `PanelEstiloLienzo`) sobre un
+//   (`BarraHerramientasLienzo`, `EstiloEnSuPunto`) sobre un
 //   `ModeloEditorLienzo` con el editor de la capa; el teclado del texto lo
 //   lleva la vista del plano (`UIKeyInput`).
 // - Solo el lapiz pinta en cuanto se ha visto un Pencil (la palma no pinta);
@@ -223,14 +223,13 @@ struct BarrasLienzoEncima: View {
                         .padding(.top, arriba)
                         .padding(.horizontal, borde)
                 }
-                // En el iPhone el panel de estilo va en su hoja (la paleta).
-                if clase != .compact, !modelo.panelEscondido,
-                   modelo.hayElegidos || !HerramientaLienzo.sinEstilo.contains(modelo.herramienta) {
-                    PanelEstiloLienzo(modelo: modelo)
-                        .padding(.leading, MedidasBarraLienzo.distanciaBorde)
-                        .padding(.top, arriba + MedidasBarraLienzo.yPanel - MedidasBarraLienzo.distanciaBorde
-                            + (filas - 1) * (MedidasBarraLienzo.lado + MedidasBarraLienzo.relleno))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                // El punto del estilo, el mismo que en el lienzo.
+                if modelo.hayElegidos || !HerramientaLienzo.sinEstilo.contains(modelo.herramienta) {
+                    EstiloEnSuPunto(modelo: modelo, alto: geo.size.height,
+                                    arriba: clase == .compact ? arriba
+                                        : arriba + filas * (MedidasBarraLienzo.lado + 2 * MedidasBarraLienzo.relleno),
+                                    abajo: clase == .compact ? BarrasDeTinta.abajo(compacto: true, anotando: true) : 24)
+                        .zIndex(2)
                 }
                 if let error = modelo.error {
                     Text(error).font(.caption).foregroundStyle(.red).lineLimit(2)
@@ -243,7 +242,6 @@ struct BarrasLienzoEncima: View {
         .overlayPreferenceValue(AnclasGruposLienzo.self) { anclas in
             MenuGrupoLienzo(modelo: modelo, anclas: anclas)
         }
-        .sheet(isPresented: $modelo.estiloEnHoja) { HojaEstiloLienzo(modelo: modelo) }
         .onReceive(modelo.objectWillChange) { _ in
             // Tras el cambio (objectWillChange llega antes).
             DispatchQueue.main.async { alCambiar() }

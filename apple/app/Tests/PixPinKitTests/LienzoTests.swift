@@ -128,6 +128,30 @@ final class LienzoHerramientasTests: XCTestCase {
         XCTAssertTrue(OpcionesEstiloLienzo.igual(OpcionesEstiloLienzo.hex(0xe03131), OpcionesEstiloLienzo.trazos[1].valor))
     }
 
+    /// El punto del estilo: cada color del abanico se encuentra yendo hacia
+    /// el, cabe en la pantalla y no se pisa con el de al lado.
+    func testElAbanicoDelPuntoDelEstilo() {
+        let n = MedidasDelPunto.colores + 1
+        let sitios = MedidasDelPunto.sitios(n)
+        for (i, p) in sitios.enumerated() {
+            XCTAssertEqual(MedidasDelPunto.cual(p, de: n), i)
+            XCTAssertEqual(MedidasDelPunto.cual(CGPoint(x: p.x * 0.7, y: p.y * 0.7), de: n), i, "basta con ir hacia el")
+            XCTAssertGreaterThan(p.x, -MedidasDelPunto.margen)
+            if i > 0 { XCTAssertGreaterThan(hypot(p.x - sitios[i - 1].x, p.y - sitios[i - 1].y), MedidasDelPunto.bola) }
+        }
+        XCTAssertNil(MedidasDelPunto.cual(CGPoint(x: 5, y: 5), de: n), "volver al punto no cambia nada")
+        XCTAssertNil(MedidasDelPunto.cual(CGPoint(x: -90, y: 0), de: n))
+        // Con poco alto (el iPhone tumbado) las propiedades encogen, no se cortan.
+        XCTAssertEqual(MedidasDelPunto.mando(sitio: 600, cuantos: 7), 44)
+        XCTAssertLessThanOrEqual(MedidasDelPunto.punto + 14 + 7 * MedidasDelPunto.mando(sitio: 260, cuantos: 7), 260)
+        XCTAssertEqual(MedidasDelPunto.opcion(0, de: 4), 0)
+        XCTAssertEqual(MedidasDelPunto.opcion(500, de: 4), 3)
+        XCTAssertNil(MedidasDelPunto.opcion(-20, de: 4))
+        // La fila mas larga cabe en un iPhone de 375 sin tapar el riel.
+        let fila = MedidasDelPunto.margen + MedidasDelPunto.punto + MedidasDelPunto.hueco + 6 * MedidasDelPunto.opcion + 8
+        XCTAssertLessThan(fila, 375 - 60)
+    }
+
     func testElRelojDelGestoDePararse() {
         let p = ProgramadorDePrueba()
         let reloj = RelojFormaRapida(temblorPx: 8, programar: p.programar)
