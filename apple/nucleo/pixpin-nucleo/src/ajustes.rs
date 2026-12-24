@@ -66,6 +66,11 @@ pub struct AjustesMac {
     /// el estilo de color de las ventanas.
     #[uniffi(default = "clasico")]
     pub estilo_color: String,
+    /// **El tema Cosmos** (`tema_cosmos`, Windows `tema_cosmos.rs`, Android
+    /// «Modo noche › Cosmos»): los colores de noche y el cielo detras de la
+    /// lista de proyectos.
+    #[uniffi(default = false)]
+    pub tema_cosmos: bool,
     /// **El color del tema** (`color_tema`, Windows e4601bde): `de-siempre`,
     /// `negro`, `de-windows` (aqui, el color de enfasis del Mac) o uno de la
     /// paleta (`azul`, `verde-azulado`…), y el ultimo de la paleta elegido
@@ -187,6 +192,7 @@ impl From<&ajustes::Ajustes> for AjustesMac {
                 ajustes::EstiloColor::Clasico => "clasico",
             }
             .into(),
+            tema_cosmos: a.tema_cosmos,
             color_tema: a.color_tema.nombre().into(),
             color_tema_ultimo: a.color_tema_ultimo.map(|c| c.nombre().into()),
             llamada_voz: a.llamada.voz.clone(),
@@ -260,6 +266,7 @@ impl AjustesMac {
             "aurora" => ajustes::EstiloColor::Aurora,
             _ => ajustes::EstiloColor::Clasico,
         };
+        a.tema_cosmos = self.tema_cosmos;
         a.color_tema = ajustes::ColorTema::from(self.color_tema.clone());
         a.color_tema_ultimo = self.color_tema_ultimo.clone().map(ajustes::ColorTema::from);
         if a.color_tema.semilla().is_some() {

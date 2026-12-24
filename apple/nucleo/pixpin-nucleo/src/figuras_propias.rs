@@ -243,3 +243,47 @@ mod pruebas {
         let _ = std::fs::remove_dir_all(&r);
     }
 }
+
+/// **La figura vectorial de «Mías» en pixeles** (Windows
+/// `figura_vectorial::reserva_a_lado`, Android `94caf066`): lo tomado de un
+/// PDF se guarda como el SVG propio de la libreria; el Mac lo pinta a la
+/// medida que se va a ver (`lado`, el lado mayor en px, hasta 2048) para que
+/// salga nitido en la miniatura y al ponerlo. `None` si no es un SVG que se
+/// sepa pintar.
+#[uniffi::export]
+pub fn png_de_figura_vectorial(ruta: String, lado: u32) -> Option<Vec<u8>> {
+    use pindesk_motor2d::figuras_propias::vectorial;
+    let bytes = std::fs::read(&ruta).ok()?;
+    if bytes.len() > vectorial::MAX_BYTES || !vectorial::es_svg(&bytes) {
+        return None;
+    }
+    let d = vectorial::leer(std::str::from_utf8(&bytes).ok()?)?;
+    let lado = f64::from(lado.clamp(1, vectorial::LADO_DE_RESERVA));
+    let ancho = if d.ancho >= d.alto { lado } else { lado * d.ancho / d.alto.max(1e-9) };
+    let decodificar = |b: &[u8]| pindesk_codec::imagen::cargar_bytes(b).ok().map(|i| (i.ancho, i.alto, i.pixeles));
+    let (w, h, px) = vectorial::rasterizar(&d, (ancho.round() as u32).max(1), &decodificar)?;
+    pindesk_codec::imagen::codificar_png(&pindesk_codec::ImagenRgba { ancho: w, alto: h, pixeles: px }).ok()
+}
+
+#[cfg(test)]
+mod pruebas_vectorial {
+    #[test]
+    fn la_figura_vectorial_se_pinta_a_la_medida_pedida() {
+        let d = std::env::temp_dir().join(format!("pixpin-figura-vectorial-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let svg = d.join("f.svg");
+        std::fs::write(
+            &svg,
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" width="200" height="100"><path d="M0 0 L200 0 L200 100 Z" fill="#ff0000"/></svg>"##,
+        )
+        .unwrap();
+        let png = super::png_de_figura_vectorial(svg.display().to_string(), 400).expect("se pinta");
+        let i = pindesk_codec::imagen::cargar_bytes(&png).unwrap();
+        assert_eq!((i.ancho, i.alto), (400, 200), "el lado mayor, con su proporcion");
+        // Caso negativo: lo que no es un SVG no se pinta.
+        let png_falso = d.join("g.svg");
+        std::fs::write(&png_falso, b"no soy un svg").unwrap();
+        assert!(super::png_de_figura_vectorial(png_falso.display().to_string(), 400).is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

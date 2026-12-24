@@ -1796,6 +1796,7 @@ dependencies = [
  "pindesk-office-antiguos",
  "pindesk-paginas",
  "pindesk-pdf",
+ "pindesk-pixagent",
  "pindesk-proyecto",
  "pindesk-replanteo",
  "pindesk-sincro",
