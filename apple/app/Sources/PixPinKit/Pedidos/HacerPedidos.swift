@@ -242,7 +242,6 @@ public final class HacerPedidos {
         case "chat": await escribir(p)
         case "nota_nueva": await notaNueva(p)
         case "lienzo_nuevo": await lienzoNuevo(p)
-        case "al_lienzo": await alLienzo(p)
         case "lista_nueva": await listaNueva(p)
         case "tabla_nueva": await tablaNueva(p)
         case "anadir_tarea": await anadirTarea(p)
@@ -532,49 +531,6 @@ public final class HacerPedidos {
             Navegacion.compartida.abrir(.lienzo(chat: c, mensaje: m, foto: nil))
         } catch {
             avisar("No se pudo crear el lienzo: \(textoDeError(error))")
-        }
-    }
-
-    /// **Fotos y texto a un lienzo por su nombre** (Windows `pila_lienzo.rs`):
-    /// se apilan en una columna; si el lienzo está abierto, en vivo. Si no
-    /// hay ninguno con ese nombre, nace en el chat del pedido.
-    private func alLienzo(_ p: Pedido) async {
-        guard let almacen else { return }
-        let nombre = (p.texto("lienzo") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !nombre.isEmpty else { return avisar("al_lienzo sin el nombre del lienzo") }
-        let rutas = (p["imagenes"]?.lista ?? []).compactMap(\.texto)
-        for r in rutas where !FileManager.default.fileExists(atPath: r) {
-            return avisar("No existe la imagen «\(r)».")
-        }
-        let texto = p.texto("texto")
-        let proyecto = p.texto("proyecto")
-        let nucleo = almacen.nucleo
-        let pngs = await Task.detached(priority: .userInitiated) {
-            rutas.compactMap { r in
-                ImagenPegadaLienzo.png(de: .fichero(URL(fileURLWithPath: r)))
-            }
-        }.value
-        guard pngs.count == rutas.count else { return avisar("Eso no es una imagen.") }
-        var destino = await Task.detached { nucleo.lienzoPorNombre(nombre: nombre, proyecto: proyecto) }.value
-        if destino == nil {
-            guard let c = await chat(p["proyecto"]) else { return }
-            do {
-                let m = try await Task.detached { try nucleo.crearLienzo(chat: c, nombre: nombre) }.value
-                alFinal(m, en: c)
-                if let r = m.referencia { destino = LienzoPorNombre(chat: c, referencia: r, nombre: nombre) }
-            } catch {
-                return avisar("No se pudo crear el lienzo: \(textoDeError(error))")
-            }
-        }
-        guard let d = destino else { return }
-        do {
-            let hecho = try await Task.detached {
-                try nucleo.apilarEnLienzo(chat: d.chat, referencia: d.referencia, texto: texto, pngs: pngs)
-            }.value
-            if hecho.enVivo { NotificationCenter.default.post(name: .pixpinApilado, object: d.referencia, userInfo: ["fotos": hecho.fotos]) }
-            avisar(Lengua.t("pedido-al-lienzo", ["lienzo": d.nombre]))
-        } catch {
-            avisar("No se pudo apilar en el lienzo: \(textoDeError(error))")
         }
     }
 

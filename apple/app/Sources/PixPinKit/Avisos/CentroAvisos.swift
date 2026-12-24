@@ -26,6 +26,7 @@
 // arriba a la derecha, como el globo de Windows.
 
 import AudioToolbox
+import PixPinCore
 import SwiftUI
 import UIKit
 import UserNotifications
@@ -518,6 +519,16 @@ struct TarjetaAviso: View {
                              oscuro: esquema == .dark)
     }
 
+    private var tinta: Color {
+        guard let estilo else { return .primary }
+        return Color(argb: estilo.tinta)
+    }
+
+    private var borde: Color {
+        guard let estilo else { return Color(uiColor: .separator) }
+        return Color(argb: estilo.borde)
+    }
+
     /// La fuerza con que pide atencion; `nil`, quieta.
     private var atencion: AtencionDeTarjeta? {
         a.aviso.datos[AvisosRecordatorio.claveIntensidad].flatMap(Int.init).map { AtencionDeTarjeta(intensidad: $0) }
@@ -577,7 +588,7 @@ struct TarjetaAviso: View {
             }
         }
         .padding(12)
-        .foregroundStyle(estilo.map { Color(argb: $0.tinta) } ?? Color.primary)
+        .foregroundStyle(tinta)
         .shadow(color: estilo == nil ? .clear : .black.opacity(0.35), radius: 1, y: 1)
         .background {
             if let estilo {
@@ -587,7 +598,7 @@ struct TarjetaAviso: View {
             }
         }
         .overlay(RoundedRectangle(cornerRadius: 14)
-            .strokeBorder(estilo.map { Color(argb: $0.borde) } ?? Color(uiColor: .separator)))
+            .strokeBorder(borde))
         .overlay {
             if let atencion {
                 TimelineView(.animation(minimumInterval: 1.0 / 30, paused: false)) { ctx in
@@ -605,6 +616,15 @@ struct TarjetaAviso: View {
 /// de su tema en rejilla y con poca opacidad.
 private struct FondoDeTarjeta: View {
     let estilo: EstiloDeAviso
+    private static let paso: CGFloat = 34
+
+    private func emoji(fila f: Int, columna c: Int) -> some View {
+        let par = f % 2 == 0
+        let e: String = estilo.emojis.isEmpty ? "" : estilo.emojis[(f + c) % estilo.emojis.count]
+        let x: CGFloat = CGFloat(c) * Self.paso + (par ? Self.paso / 2 : 0) + 6
+        let y: CGFloat = CGFloat(f) * Self.paso + Self.paso / 2
+        return Text(e).font(.system(size: 18)).rotationEffect(.degrees(par ? -12 : 10)).position(x: x, y: y)
+    }
 
     var body: some View {
         RoundedRectangle(cornerRadius: 14)
@@ -612,17 +632,9 @@ private struct FondoDeTarjeta: View {
                                  startPoint: .topLeading, endPoint: .bottomTrailing))
             .overlay {
                 GeometryReader { g in
-                    let paso: CGFloat = 34
-                    let columnas = max(1, Int(g.size.width / paso) + 1)
-                    let filas = max(1, Int(g.size.height / paso) + 1)
-                    ForEach(0 ..< filas * columnas, id: \.self) { i in
-                        let (f, c) = (i / columnas, i % columnas)
-                        Text(estilo.emojis.isEmpty ? "" : estilo.emojis[(f + c) % estilo.emojis.count])
-                            .font(.system(size: 18))
-                            .rotationEffect(.degrees(f % 2 == 0 ? -12 : 10))
-                            .position(x: CGFloat(c) * paso + (f % 2 == 0 ? paso / 2 : 0) + 6,
-                                      y: CGFloat(f) * paso + paso / 2)
-                    }
+                    let columnas = max(1, Int(g.size.width / Self.paso) + 1)
+                    let filas = max(1, Int(g.size.height / Self.paso) + 1)
+                    ForEach(0 ..< filas * columnas, id: \.self) { i in emoji(fila: i / columnas, columna: i % columnas) }
                 }
                 .opacity(Double(estilo.opacidadDeEmojis))
                 .clipShape(RoundedRectangle(cornerRadius: 14))

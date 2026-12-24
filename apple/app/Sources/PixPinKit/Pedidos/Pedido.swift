@@ -137,9 +137,6 @@ public struct Pedido: Equatable, Sendable, CustomStringConvertible {
         // 1-nov (Windows dbbd4ec): la ventana de Tareas en una lista, o en la
         // de una asignatura.
         "abrir_lista",
-        // Mandar fotos y texto a un lienzo por su nombre (Windows
-        // `pila_lienzo.rs`).
-        "al_lienzo",
     ]
 
     public var accion: String
