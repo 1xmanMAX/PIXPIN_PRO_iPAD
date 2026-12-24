@@ -5,6 +5,7 @@
 
 import CoreGraphics
 @testable import PixPinKit
+import UIKit
 import XCTest
 
 final class IPhoneVozLienzoTests: XCTestCase {
@@ -57,6 +58,30 @@ final class IPhoneVozLienzoTests: XCTestCase {
     }
 
     // MARK: El dedo sin Pencil
+
+    func testUnDedoPintaYDosMueven() {
+        typealias Q = QueHaceElToque
+        // Un dedo, el lapiz o el raton empiezan; dos dedos a la vez, no.
+        XCTAssertEqual(Q.al(trazando: false, trazaElDedo: false, esDedo: true, dedos: 1), .empieza)
+        XCTAssertEqual(Q.al(trazando: false, trazaElDedo: false, esDedo: true, dedos: 2), .nada)
+        XCTAssertEqual(Q.al(trazando: false, trazaElDedo: false, esDedo: false, dedos: 1), .empieza)
+        // El segundo dedo deja el trazo del primero, pero no el del lapiz (la palma).
+        XCTAssertEqual(Q.al(trazando: true, trazaElDedo: true, esDedo: true, dedos: 2), .cancela)
+        XCTAssertEqual(Q.al(trazando: true, trazaElDedo: true, esDedo: false, dedos: 1), .releva)
+        XCTAssertEqual(Q.al(trazando: true, trazaElDedo: false, esDedo: true, dedos: 1), .nada)
+    }
+
+    @MainActor func testElTrazoDelDedoNoBloqueaMoverNiAcercar() {
+        let g = GestoDeTinta(target: nil, action: nil)
+        let hoja = UIScrollView()
+        let pellizco = UIPinchGestureRecognizer()
+        hoja.panGestureRecognizer.minimumNumberOfTouches = 2
+        g.trazaElDedo = true
+        XCTAssertFalse(g.canPrevent(pellizco))
+        XCTAssertFalse(g.canPrevent(hoja.panGestureRecognizer))
+        // El de un dedo si se lo quita: ese dedo esta pintando.
+        XCTAssertTrue(g.canPrevent(UITapGestureRecognizer()))
+    }
 
     func testElDedoPintaEnUnTelefono() {
         XCTAssertTrue(DedoSinLapiz.esTelefono(modelo: "iPhone15,2"))

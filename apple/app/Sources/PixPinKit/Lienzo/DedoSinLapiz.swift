@@ -6,10 +6,27 @@
 // como valor inicial de una propiedad.
 
 import Foundation
+import UIKit
 
 enum DedoSinLapiz {
     /// Si el aparato es un iPhone (o un iPod): alli el dedo pinta siempre.
     static let esTelefono: Bool = esTelefono(modelo: modeloDelAparato())
+
+    private static let clave = "pixpin.lapizVisto"
+
+    /// **Si el dedo pinta de entrada** al anotar un documento: en el iPhone,
+    /// siempre; en un iPad, mientras no se haya apoyado nunca un Pencil (ni
+    /// el sistema pida dibujar solo con el).
+    @MainActor static var pintaDeEntrada: Bool {
+        esTelefono || !(UserDefaults.standard.bool(forKey: clave) || UIPencilInteraction.prefersPencilOnlyDrawing)
+    }
+
+    /// Se apoyo un Pencil. `true` la primera vez en este aparato.
+    static func llegoUnLapiz() -> Bool {
+        guard !UserDefaults.standard.bool(forKey: clave) else { return false }
+        UserDefaults.standard.set(true, forKey: clave)
+        return true
+    }
 
     /// Si `modelo` («iPhone15,2», «iPad13,4», «arm64»...) es de un telefono.
     static func esTelefono(modelo: String) -> Bool {

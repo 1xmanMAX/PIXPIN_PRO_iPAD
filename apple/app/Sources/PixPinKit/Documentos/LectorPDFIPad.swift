@@ -86,7 +86,7 @@ final class ModeloLectorIPad: ObservableObject {
     @Published var completa = false
     /// El dedo tambien pinta (y se desplaza con dos dedos).
     /// En el iPhone (sin Pencil) se anota con el dedo de entrada.
-    @Published var conDedo = DedoSinLapiz.esTelefono
+    @Published var conDedo = DedoSinLapiz.pintaDeEntrada
     @Published var pidiendoPagina = false
     @Published var paginaPedida = ""
     @Published var puedeDeshacer = false
@@ -203,51 +203,6 @@ final class CapaHojaTintaIPad: UIView {
     }
 }
 
-// MARK: - El gesto de la tinta
-
-/// Recoge el Apple Pencil (y el dedo o el raton si toca) para la tinta.
-/// Empieza en cuanto se apoya: el desplazamiento de PDFKit no se lo lleva.
-final class GestoTintaIPad: UIGestureRecognizer {
-    weak var controlador: ControladorLectorIPad?
-    private var activo: UITouch?
-
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard activo == nil, let t = touches.first, let c = controlador, c.aceptar(t) else {
-            for t in touches where t !== activo { ignore(t, for: event) }
-            return
-        }
-        activo = t
-        state = .began
-        c.trazo(.pulsar, [t], vista: view)
-    }
-
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let a = activo, touches.contains(a) else { return }
-        let todos = event.coalescedTouches(for: a) ?? [a]
-        controlador?.trazo(.mover, todos, vista: view)
-        state = .changed
-    }
-
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let a = activo, touches.contains(a) else { return }
-        controlador?.trazo(.soltar, [a], vista: view)
-        activo = nil
-        state = .ended
-    }
-
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let a = activo, touches.contains(a) else { return }
-        controlador?.trazo(.cancelar, [a], vista: view)
-        activo = nil
-        state = .cancelled
-    }
-
-    override func reset() {
-        super.reset()
-        activo = nil
-    }
-}
-
 // MARK: - El controlador
 
 /// **Un documento abierto en el lector.**
@@ -261,7 +216,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     let vistaPDF = PDFViewLectorIPad()
     /// El modo «solo el texto» (se hace la primera vez que se entra).
     private(set) lazy var vistaSoloTexto = SoloTextoLectorIPad()
-    private let gesto = GestoTintaIPad(target: nil, action: nil)
+    private let gesto = GestoDeTinta(target: nil, action: nil)
     /// Un toque ensena la pastilla (Android).
     private let toqueBarras = ToqueQueEnsena()
     /// La pagina que sube sola.
@@ -363,7 +318,8 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         vistaPDF.pageOverlayViewProvider = self
         vistaPDF.isFindInteractionEnabled = true
         ponerFondo()
-        gesto.controlador = self
+        gesto.aceptar = { [weak self] t in self?.aceptar(t) ?? false }
+        gesto.trazo = { [weak self] fase, toques in self?.trazo(fase, toques, vista: self?.vistaPDF) }
         gesto.cancelsTouchesInView = true
         gesto.delaysTouchesBegan = false
         gesto.delegate = self
@@ -913,6 +869,13 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         ponerBarrita()
     }
 
+    /// El primer Pencil que se apoya en este iPad: desde ahi el dedo mueve.
+    private func verLapiz() {
+        guard DedoSinLapiz.llegoUnLapiz() else { return }
+        modelo.conDedo = false
+        actualizarGestos()
+    }
+
     func alternarDedo() {
         modelo.conDedo.toggle()
         actualizarGestos()
@@ -957,6 +920,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         if marcos.activo { return true }
         switch t.type {
         case .pencil:
+            verLapiz()
             if !modelo.anotando { elegir(ultimaHerramienta) }
             return true
         case .direct:
@@ -995,14 +959,17 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
             ultimoPunto = p
         }
         if fase == .soltar || fase == .cancelar {
-            conTinta.insert(i)
-            ultimaAnotada = i
-            ultimasMarcadas = nil
+            // Lo cancelado (era para mover con dos dedos) no cuenta.
+            if fase == .soltar {
+                conTinta.insert(i)
+                ultimaAnotada = i
+                ultimasMarcadas = nil
+                modelo.puedeDeshacer = true
+            }
             hojaDelTrazo = nil
             ultimoPunto = nil
             usar(i)
             programarGuardado()
-            modelo.puedeDeshacer = true
             // Una forma recien hecha vuelve a la flecha: la barra y las
             // demas hojas, con ella.
             let h = tinta.alLevantar(de: ed, en: primero.location(in: vistaPDF), vista: vistaPDF)

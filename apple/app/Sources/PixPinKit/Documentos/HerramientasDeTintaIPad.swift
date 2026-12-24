@@ -374,11 +374,24 @@ struct BarrasDeTinta: View {
 
     var body: some View {
         if let m = tinta.modelo {
-            BarrasLienzoEncima(modelo: m, arriba: arriba, botones: HerramientasDeTinta.barra,
-                               extras: AnyView(ExtrasDeTinta(modelo: m, conDedo: conDedo, espacios: espacios,
-                                                             alternarDedo: alternarDedo,
-                                                             alternarEspacio: alternarEspacio,
-                                                             borrar: { tinta.borrarElegido() })))
+            BarraConExtras(modelo: m, arriba: arriba, siempre: espacios != nil || !DedoSinLapiz.esTelefono,
+                           extras: AnyView(ExtrasDeTinta(modelo: m, conDedo: conDedo, espacios: espacios,
+                                                         alternarDedo: alternarDedo,
+                                                         alternarEspacio: alternarEspacio,
+                                                         borrar: { tinta.borrarElegido() })))
+        }
+    }
+
+    /// Los extras, solo si hay alguno (sin ellos quedaba la isla vacia).
+    private struct BarraConExtras: View {
+        @ObservedObject var modelo: ModeloEditorLienzo
+        let arriba: CGFloat
+        let siempre: Bool
+        let extras: AnyView
+
+        var body: some View {
+            BarrasLienzoEncima(modelo: modelo, arriba: arriba, botones: HerramientasDeTinta.barra,
+                               extras: siempre || modelo.hayElegidos ? extras : nil)
         }
     }
 
@@ -396,7 +409,10 @@ private struct ExtrasDeTinta: View {
 
     var body: some View {
         HStack(spacing: MedidasBarraLienzo.hueco) {
-            boton(conDedo ? "hand.draw.fill" : "hand.draw", "Dibujar con el dedo", conDedo, alternarDedo)
+            // En el iPhone no hay que elegir: un dedo pinta y dos mueven.
+            if !DedoSinLapiz.esTelefono {
+                boton(conDedo ? "hand.draw.fill" : "hand.draw", "Dibujar con el dedo", conDedo, alternarDedo)
+            }
             if let espacios, let alternarEspacio {
                 boton("rectangle.lefthalf.inset.filled", "Espacio para anotar a la izquierda", espacios & 1 != 0) {
                     alternarEspacio(1)

@@ -201,7 +201,7 @@ final class ModeloReflujoIPad: ObservableObject {
     /// `leer`, `lapiz`, `resaltador` o `borrador`.
     @Published var herramienta = "leer"
     /// En el iPhone (sin Pencil) se anota con el dedo de entrada.
-    @Published var conDedo = DedoSinLapiz.esTelefono
+    @Published var conDedo = DedoSinLapiz.pintaDeEntrada
     @Published var tamano: UInt32 = 100
     @Published var tipo: UInt8 = 0
     @Published var grosor: UInt8 = 1
@@ -276,48 +276,6 @@ final class DesplazarReflujoIPad: UIScrollView {
     }
 }
 
-/// Recoge el Apple Pencil (y el dedo o el raton si toca) para la tinta.
-final class GestoTintaReflujoIPad: UIGestureRecognizer {
-    var aceptar: ((UITouch) -> Bool)?
-    var trazo: ((FasePuntero, [UITouch]) -> Void)?
-    private var activo: UITouch?
-
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard activo == nil, let t = touches.first, aceptar?(t) == true else {
-            for t in touches where t !== activo { ignore(t, for: event) }
-            return
-        }
-        activo = t
-        state = .began
-        trazo?(.pulsar, [t])
-    }
-
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let a = activo, touches.contains(a) else { return }
-        trazo?(.mover, event.coalescedTouches(for: a) ?? [a])
-        state = .changed
-    }
-
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let a = activo, touches.contains(a) else { return }
-        trazo?(.soltar, [a])
-        activo = nil
-        state = .ended
-    }
-
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let a = activo, touches.contains(a) else { return }
-        trazo?(.cancelar, [a])
-        activo = nil
-        state = .cancelled
-    }
-
-    override func reset() {
-        super.reset()
-        activo = nil
-    }
-}
-
 // MARK: - El visor
 
 /// **Un Word o un libro abierto en la lectura seguida.**
@@ -340,7 +298,7 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
     private let toqueBarras = ToqueQueEnsena()
     private let contenido = UIView()
     let pagina = PaginaReflujoIPad()
-    private let gesto = GestoTintaReflujoIPad(target: nil, action: nil)
+    private let gesto = GestoDeTinta(target: nil, action: nil)
     /// **Elegir y marcar el texto leyendo**: la barrita y su color, lo
     /// elegido, la palabra de donde se empezo a arrastrar y la marca que
     /// espera a la columna fijada (la primera marca la fija y el texto se
@@ -1021,6 +979,13 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         if h != "leer" { soltarElegido() } else { ponerBarrita() }
     }
 
+    /// El primer Pencil que se apoya en este iPad: desde ahi el dedo mueve.
+    private func verLapiz() {
+        guard DedoSinLapiz.llegoUnLapiz() else { return }
+        modelo.conDedo = false
+        actualizarGestos()
+    }
+
     func alternarDedo() {
         modelo.conDedo.toggle()
         actualizarGestos()
@@ -1046,6 +1011,7 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         if marcos.activo { return true }
         switch t.type {
         case .pencil:
+            verLapiz()
             if !modelo.anotando { elegir(ultimaHerramienta) }
             return editor != nil
         case .direct:
