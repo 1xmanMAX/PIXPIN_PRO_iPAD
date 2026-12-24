@@ -8,11 +8,20 @@
 //! La pagina vive en la cache (`<raiz>/cache/obra/<huella>/<nombre>.html`,
 //! la misma de Windows) y se lee **en nombre del original**
 //! (`pindesk_proyecto::anotado::suplir`): lo anotado va al adjunto del chat y
-//! viaja como lo de cualquier documento. El `.mpp` binario no se abre aqui.
+//! viaja como lo de cualquier documento.
+//!
+//! **Los originales de MS Project** (`.mpp` de Project 98 a 2024, `.mpt`,
+//! `.mpx`) se leen con `lector-project`, la libreria propia en Rust que usa
+//! Android (`librerias/lector-project`). Si no puede (contrasena, version que
+//! no conoce, danado), una pagina lo explica. Como en Android, el `.xer` y el
+//! `.xml` tambien van primero por ella —trae los calendarios, y la Gantt
+//! sombrea los feriados de verdad— y, si no puede, por los de siempre.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use pindesk_cronogramas::Obra;
+use pindesk_cronogramas::lector_project::{self, Fallo};
 use pindesk_store::Catalogo;
 
 use crate::Nucleo;
@@ -30,9 +39,10 @@ pub struct PaginaDeObra {
     pub aviso: String,
 }
 
-/// Si `nombre` es un cronograma (`.xer`) o un presupuesto (`.bc3`).
+/// Si `nombre` es un cronograma (`.xer`, `.mpp`, `.mpt`, `.mpx`) o un
+/// presupuesto (`.bc3`).
 fn se_abre(nombre: &str) -> bool {
-    pindesk_cronogramas::se_lee(nombre)
+    pindesk_cronogramas::se_lee(nombre) || lector_project::es_original(nombre)
 }
 
 fn es_xml_de_project(ruta: &Path) -> bool {
@@ -48,7 +58,7 @@ fn es_xml_de_project(ruta: &Path) -> bool {
 }
 
 /// **Si el fichero de `ruta` se abre como pagina de obra**: un `.xer`, un
-/// `.bc3` o un `.xml` de MS Project.
+/// `.bc3`, un original de MS Project o su `.xml`.
 #[uniffi::export]
 pub fn es_de_obra(ruta: String) -> bool {
     let ruta = Path::new(&ruta);
@@ -72,6 +82,14 @@ impl pindesk_cronogramas::Textos for Rotulos<'_> {
 
     fn etiqueta(&self) -> String {
         self.0.idioma().etiqueta().to_string()
+    }
+
+    fn con_varios(&self, clave: &str, variables: &[(&str, &str)]) -> String {
+        let mut args = fluent_bundle::FluentArgs::new();
+        for (k, v) in variables {
+            args.set(*k, v.to_string());
+        }
+        self.0.t_args(clave, &args)
     }
 }
 
@@ -117,11 +135,25 @@ fn pagina(
 ) -> std::io::Result<Result<PathBuf, pindesk_cronogramas::NoSeLee>> {
     let bytes = std::fs::read(original)?;
     let nombre = pindesk_docs::nombre(original);
-    let obra = match pindesk_cronogramas::leer(&bytes, &nombre) {
-        Ok(o) => o,
-        Err(e) => return Ok(Err(e)),
+    let con_la_libreria = matches!(pindesk_docs::extension(&nombre).as_str(), "xer" | "xml")
+        .then(|| lector_project::leer(&bytes, &nombre).ok())
+        .flatten()
+        .filter(|p| !p.tareas.is_empty());
+    let html = if let Some(p) = con_la_libreria {
+        pindesk_cronogramas::pagina(&Obra::Cronograma(p), &Rotulos(textos))
+    } else if lector_project::es_original(&nombre) {
+        match lector_project::leer(&bytes, &nombre) {
+            Ok(p) => pindesk_cronogramas::pagina(&Obra::Cronograma(p), &Rotulos(textos)),
+            Err(Fallo::NoSeLee { codigo, mensaje }) => {
+                pindesk_cronogramas::pagina::no_se_lee(&nombre, codigo, &mensaje, &Rotulos(textos))
+            }
+        }
+    } else {
+        match pindesk_cronogramas::leer(&bytes, &nombre) {
+            Ok(o) => pindesk_cronogramas::pagina(&o, &Rotulos(textos)),
+            Err(e) => return Ok(Err(e)),
+        }
     };
-    let html = pindesk_cronogramas::pagina(&obra, &Rotulos(textos));
     let destino = pagina_de(raiz, original).ok_or_else(|| std::io::Error::other("sin huella"))?;
     let carpeta = destino.parent().ok_or_else(|| std::io::Error::other("sin carpeta"))?;
     std::fs::create_dir_all(carpeta)?;
@@ -165,9 +197,9 @@ mod pruebas {
     fn se_abren_el_xer_el_bc3_y_el_xml_de_project() {
         assert!(se_abre("Obra Las Palmas.xer"));
         assert!(se_abre("PRESUPUESTO.BC3"));
-        // Caso negativo: un .mpp sigue yendo a su programa; un .xml
-        // cualquiera, a lo suyo.
-        assert!(!se_abre("plan.mpp"));
+        assert!(se_abre("plan.mpp") && se_abre("PLANTILLA.MPT") && se_abre("viejo.mpx"));
+        // Caso negativo: un .xml cualquiera, a lo suyo.
+        assert!(!se_abre("plan.txt"));
         let dir = std::env::temp_dir().join(format!("pindesk-mac-obra-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let project = dir.join("casa.xml");
@@ -181,6 +213,30 @@ mod pruebas {
         assert!(es_de_obra(project.to_string_lossy().into()));
         assert!(!es_de_obra(otro.to_string_lossy().into()));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Un cronograma de Project y uno de Primavera, con sus tareas; y uno que
+    /// no es de Project, con la pagina que lo explica.
+    #[test]
+    fn los_originales_de_project_se_abren_como_en_android() {
+        let raiz = std::env::temp_dir().join(format!("pindesk-obra-project-{}", std::process::id()));
+        std::fs::create_dir_all(&raiz).unwrap();
+        let textos = Catalogo::nuevo(Idioma::Espanol);
+        let muestras = concat!(env!("CARGO_MANIFEST_DIR"), "/../pindesk-cronogramas/muestras");
+        for n in ["obra.mpx", "obra.xer", "casa.xml"] {
+            let bytes = std::fs::read(format!("{muestras}/{n}")).unwrap();
+            let p = lector_project::leer(&bytes, n).unwrap();
+            let f = raiz.join(n);
+            std::fs::write(&f, &bytes).unwrap();
+            let html = std::fs::read_to_string(pagina(&raiz, &f, &textos).unwrap().unwrap()).unwrap();
+            let t = p.tareas.iter().find(|t| t.nombre.chars().all(|c| c.is_alphanumeric() || c == ' ')).unwrap();
+            assert!(html.contains(&t.nombre), "{n}: falta «{}»", t.nombre);
+        }
+        let malo = raiz.join("plan.mpp");
+        std::fs::write(&malo, b"no es un plan").unwrap();
+        let html = std::fs::read_to_string(pagina(&raiz, &malo, &textos).unwrap().unwrap()).unwrap();
+        assert!(html.contains(&textos.t("obra-mpp-no-se-lee")), "{html}");
+        let _ = std::fs::remove_dir_all(&raiz);
     }
 
     #[test]

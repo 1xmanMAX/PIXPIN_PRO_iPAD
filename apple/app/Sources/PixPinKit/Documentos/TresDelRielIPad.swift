@@ -15,6 +15,8 @@ struct TresDelRiel<MenuMarcador: View, MenuMarco: View>: View {
     /// Sin fichero donde guardarlos, se ven apagados.
     var hayMarcador = true
     var hayLapiz = true
+    /// En un cuaderno no sale: la hoja ya es el marco.
+    var hayMarco = true
     var ayudaMarcador = "Poner un marcador"
     var marcando = false
     var anotando = false
@@ -55,7 +57,7 @@ struct TresDelRiel<MenuMarcador: View, MenuMarco: View>: View {
             }
             .modifier(ApagadoEnElRiel(si: !hayLapiz || !(suelto || anotando)))
         }
-        if ve.contains(Disponible.rielMarco) {
+        if hayMarco, ve.contains(Disponible.rielMarco) {
             BotonRielIPad(simbolo: "rectangle.dashed",
                           ayuda: enmarcando ? "Dejar de poner marcos" : "Marcos para imprimir",
                           encendido: enmarcando) {

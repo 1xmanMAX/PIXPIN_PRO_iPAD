@@ -63,6 +63,9 @@ final class LienzoLetrasSacarTests: XCTestCase {
         XCTAssertEqual(SacarLienzo.ques(.png, hayElegidos: false, hayMarcos: true), [.todo])
         XCTAssertEqual(SacarLienzo.ques(.web, hayElegidos: false, hayMarcos: true), [.todo, .marcos])
         XCTAssertEqual(SacarLienzo.ques(.pdf, hayElegidos: false, hayMarcos: false), [.todo])
+        // Un cuaderno sale por sus hojas, sin repetir el lienzo entero.
+        XCTAssertEqual(SacarLienzo.ques(.pdf, hayElegidos: false, hayMarcos: true, esCuaderno: true), [.marcos])
+        XCTAssertEqual(SacarLienzo.ques(.png, hayElegidos: false, hayMarcos: false, esCuaderno: true), [.marcos])
         XCTAssertEqual(SacarLienzo.nombre("Planta", 0, de: 1, extension: "svg"), "Planta.svg")
         XCTAssertEqual(SacarLienzo.nombre("Planta", 1, de: 3, extension: "png"), "Planta-2.png")
         XCTAssertFalse(SacarLienzo.nombre("a/b:c", 0, de: 1, extension: "pdf").contains("/"))

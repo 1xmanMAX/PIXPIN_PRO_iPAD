@@ -3672,6 +3672,13 @@ public func FfiConverterTypeDocumentoOffice_lower(_ value: DocumentoOffice) -> U
 public protocol DocumentoReflujoProtocol: AnyObject, Sendable {
     
     /**
+     * **Marca o desmarca la tarea del bloque `bloque`** de un Markdown
+     * (`ruta`, el que se abrio) y lo guarda. `false` si ese bloque no es una
+     * tarea o el fichero cambio en otro sitio: se vuelve a leer y ya esta.
+     */
+    func alternarCasilla(ruta: String, bloque: UInt32) throws  -> Bool
+    
+    /**
      * **Busca** en lo ultimo colocado (con la vineta de las listas y todo),
      * sin mirar mayusculas ni tildes, en orden de lectura.
      */
@@ -3778,6 +3785,22 @@ public static func abrir(ruta: String)throws  -> DocumentoReflujo  {
 }
     
 
+    
+    /**
+     * **Marca o desmarca la tarea del bloque `bloque`** de un Markdown
+     * (`ruta`, el que se abrio) y lo guarda. `false` si ese bloque no es una
+     * tarea o el fichero cambio en otro sitio: se vuelve a leer y ya esta.
+     */
+open func alternarCasilla(ruta: String, bloque: UInt32)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_documentoreflujo_alternar_casilla(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ruta),
+        FfiConverterUInt32.lower(bloque),uniffiCallStatus
+    )
+})
+}
     
     /**
      * **Busca** en lo ultimo colocado (con la vineta de las listas y todo),
@@ -100024,7 +100047,7 @@ public func nubeLlaveValida(llave: String) -> Bool  {
 }
 /**
  * **Si el fichero de `ruta` se abre como pagina de obra**: un `.xer`, un
- * `.bc3` o un `.xml` de MS Project.
+ * `.bc3`, un original de MS Project o su `.xml`.
  */
 public func esDeObra(ruta: String) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
@@ -102121,7 +102144,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_nube_llave_valida() != 50376) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_func_es_de_obra() != 35396) {
+    if (uniffi_pixpin_nucleo_checksum_func_es_de_obra() != 36212) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_es_documento_office() != 43696) {
@@ -103877,6 +103900,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_bovedamac_descifrar() != 20700) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_documentoreflujo_alternar_casilla() != 22944) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_documentoreflujo_buscar() != 7059) {

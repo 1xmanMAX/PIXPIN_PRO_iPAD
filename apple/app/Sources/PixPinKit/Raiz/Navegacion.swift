@@ -344,6 +344,11 @@ public enum TipoDeFichero: Equatable, Sendable {
             self = .modelo3d
             return
         }
+        // El `.xml` de MS Project.
+        if e == "xml", url.isFileURL, esDeObra(ruta: url.path) {
+            self = .documento
+            return
+        }
         self.init(extension: url.pathExtension)
     }
 
@@ -356,6 +361,9 @@ public enum TipoDeFichero: Equatable, Sendable {
         case "s2k", "$2k", "e2k", "$et", "f2k", "b2k", "$br", "std", "sdb", "edb", "fdb", "bdb", "rtd": self = .modelo3d
         case "pdf", "docx", "doc", "pptx", "ppt", "epub", "html", "htm", "md", "markdown", "txt",
              "xlsx", "xls", "csv", "tsv", "odt", "ods", "odp", "rtf": self = .documento
+        // Los cronogramas (Project y Primavera) y los presupuestos: iban a
+        // Vista Rapida, que no los conoce.
+        case "mpp", "mpt", "mpx", "xer", "bc3": self = .documento
         case "mp4", "mov", "m4v", "mp3", "m4a", "wav", "aac", "ogg", "opus", "webm", "3gp": self = .medio
         case "png", "jpg", "jpeg", "heic", "heif", "gif", "webp", "bmp", "tif", "tiff": self = .imagen
         default: self = .otro

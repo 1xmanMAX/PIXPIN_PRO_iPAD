@@ -568,3 +568,44 @@ fn un_markdown_se_lee_con_su_formato_y_un_texto_tal_cual() {
     assert!(DocumentoReflujo::abrir(r.join("no.md").display().to_string()).is_err());
     let _ = std::fs::remove_dir_all(&r);
 }
+
+/// Un toque en la casilla de un Markdown la marca en el fichero, y solo esa.
+#[test]
+fn las_casillas_de_un_markdown_se_marcan_leyendo() {
+    let dir = std::env::temp_dir().join(format!("pindesk-casillas-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let md = dir.join("lista.md");
+    let ruta = md.display().to_string();
+    let texto = "# Compras\n\n- [ ] pan\n- [x] **leche** fresca\n  - [ ] pan\n\n```\n- [ ] codigo\n```\n\n- [ ] ver [la web](https://a.es)\n";
+    std::fs::write(&md, texto).unwrap();
+    let abrir = || DocumentoReflujo::abrir(ruta.clone()).unwrap();
+    let tareas = |d: &DocumentoReflujo| -> Vec<(u32, bool)> {
+        d.doc.bloques.iter().enumerate()
+            .filter_map(|(i, b)| casilla_de(b).map(|(h, _)| (i as u32, h)))
+            .collect()
+    };
+    let d = abrir();
+    let t = tareas(&d);
+    assert_eq!(t.iter().map(|x| x.1).collect::<Vec<_>>(), [false, true, false, false], "{:#?}", d.doc.bloques);
+    // La tercera (el segundo «pan»).
+    assert!(d.alternar_casilla(ruta.clone(), t[2].0).unwrap());
+    assert_eq!(std::fs::read_to_string(&md).unwrap(), texto.replace("  - [ ] pan", "  - [x] pan"));
+    // Lo leido antes ya no vale: no se deshace lo marcado.
+    assert!(!d.alternar_casilla(ruta.clone(), t[2].0).unwrap());
+    let d = abrir();
+    assert_eq!(tareas(&d).iter().map(|x| x.1).collect::<Vec<_>>(), [false, true, true, false]);
+    for i in [1, 2, 3] {
+        assert!(abrir().alternar_casilla(ruta.clone(), t[i].0).unwrap());
+    }
+    let fin = std::fs::read_to_string(&md).unwrap();
+    assert_eq!(fin, texto.replace("[x] **", "[ ] **").replace("[ ] ver", "[x] ver"));
+    // Caso negativo: el titulo no es una tarea.
+    assert!(!abrir().alternar_casilla(ruta.clone(), 0).unwrap());
+    // Con un ☐ escrito a mano, por lo que pone.
+    std::fs::write(&md, "\u{2610} suelto\n\n- [ ] uno\n- [ ] dos\n").unwrap();
+    let d = abrir();
+    let dos = tareas(&d).last().unwrap().0;
+    assert!(d.alternar_casilla(ruta.clone(), dos).unwrap());
+    assert!(std::fs::read_to_string(&md).unwrap().ends_with("- [ ] uno\n- [x] dos\n"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

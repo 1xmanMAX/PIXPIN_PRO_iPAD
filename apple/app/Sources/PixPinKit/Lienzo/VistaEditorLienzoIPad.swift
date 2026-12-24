@@ -46,7 +46,20 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
     public private(set) var zoom: CGFloat = 1 { didSet { moverPegatinas(); mirarHoja() } }
     /// **Cuaderno** (Windows 7e14a5c6): la mesa (0xRRGGBB) alrededor del
     /// papel; `nil` en un lienzo de siempre.
-    private(set) var mesaDelCuaderno: UInt32?
+    private(set) var mesaDelCuaderno: UInt32? {
+        didSet {
+            let si = mesaDelCuaderno != nil
+            guard si != modelo.esCuaderno else { return }
+            // Fuera del `layoutSubviews` en que se sabe.
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.modelo.esCuaderno = si
+                    if si, self.modelo.herramienta == "marco" { self.modelo.elegir("seleccion") }
+                }
+            }
+        }
+    }
     /// **Las pegatinas de comentario del lienzo** (Windows
     /// `comentarios/lienzo.rs`, Mac 8a26e9d): en la escena, con 💬 en la barra.
     private(set) var capaPegatinas: CapaPegatinasIPad?

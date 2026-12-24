@@ -203,6 +203,18 @@ final class VozVentanasClaseIdiomasTests: XCTestCase {
         XCTAssertNil(d.object(forKey: "v"), "la normal no se guarda")
     }
 
+    /// Los gestos del audio (Android): se avanza lo que se mueve el dedo, sin
+    /// saltar al punto tocado, y los dos toques cuentan a los lados.
+    func testLosGestosDelAudioSonLosDeAndroid() {
+        XCTAssertEqual(CuentasDeGestos.destino(inicioMs: 60_000, parte: 0.5, duracionMs: 200_000), 160_000)
+        XCTAssertEqual(CuentasDeGestos.destino(inicioMs: 60_000, parte: -0.5, duracionMs: 200_000), 0)
+        XCTAssertEqual(CuentasDeGestos.destino(inicioMs: 190_000, parte: 0.5, duracionMs: 200_000), 200_000)
+        XCTAssertEqual(CuentasDeGestos.destino(inicioMs: 5_000, parte: 0.5, duracionMs: 0), 5_000)
+        XCTAssertEqual([10, 200, 390].map { CuentasDeGestos.zona($0, ancho: 400) }, [-1, 0, 1])
+        XCTAssertEqual(CuentasDeGestos.diferencia(ms: -10_000), "−10 s")
+        XCTAssertEqual(CuentasDeGestos.diferencia(ms: 65_000), "+1:05")
+    }
+
     func testElReproductorFlotaSoloSiElChatNoEstaDelante() {
         XCTAssertFalse(ReproductorFlotante.sale(hayAlgo: false, enProyectos: false, conChat: false, conVisor: true))
         XCTAssertFalse(ReproductorFlotante.sale(hayAlgo: true, enProyectos: true, conChat: true, conVisor: false),

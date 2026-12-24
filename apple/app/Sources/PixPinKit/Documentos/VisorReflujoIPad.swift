@@ -310,6 +310,8 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
     let marcar = ModeloMarcar()
     private let elegirConToques = ElegirTextoConToques()
     private let toqueMarca = ToqueEnMarca()
+    /// Marcando una casilla: hasta que se guarde y se vea, otra no.
+    private var marcandoCasilla = false
     fileprivate var eleccion: EleccionReflujo?
     /// Los dos extremos de lo elegido, y el que se arrastra.
     fileprivate let tiradores = [TiradorDeTexto(fin: false), TiradorDeTexto(fin: true)]
@@ -2017,20 +2019,78 @@ extension ControladorReflujoIPad {
         // Tocar un tirador no suelta lo elegido.
         if enTirador(p) { return false }
         if eleccion != nil || marcar.deMarca != nil { return true }
-        return marcaBajo(enUnidades(desdeVista: p)) != nil
+        let u = enUnidades(desdeVista: p)
+        return casillaBajo(u) != nil || marcaBajo(u) != nil
     }
 
     /// **Un toque leyendo**: sobre una marca la elige entera (con su
     /// texto); fuera, suelta lo elegido.
     private func tocarLeyendo(_ p: CGPoint) {
         let u = enUnidades(desdeVista: p)
-        if let ed = editor, let g = marcaBajo(u) {
+        if eleccion == nil, marcar.deMarca == nil, let k = casillaBajo(u) {
+            alternarCasilla(k)
+        } else if let ed = editor, let g = marcaBajo(u) {
             marcar.deMarca = g
             eleccion = eleccionDeMarca(g, en: ed)
             pagina.setNeedsDisplay()
             ponerBarrita()
         } else {
             soltarElegido()
+        }
+    }
+
+    /// **La casilla de una tarea bajo el dedo**, en un Markdown (o `nil`):
+    /// el cuadrito y un poco alrededor; el texto de al lado se elige como
+    /// siempre.
+    private func casillaBajo(_ u: CGPoint) -> UInt32? {
+        guard ["md", "markdown"].contains(url.pathExtension.lowercased()), let m = maqueta else { return nil }
+        let aire = 10 / max(desplazar.zoomScale, 0.25)
+        for c in m.colocados {
+            if CGFloat(c.y) > u.y + aire { break }
+            guard c.clase == .parrafo, let bloque = c.bloque,
+                  let primera = c.texto.first, primera == "\u{2610}" || primera == "\u{2611}" else { continue }
+            let zona = CGRect(x: CGFloat(c.sangria), y: CGFloat(c.y), width: CGFloat(c.tam) * 1.4,
+                              height: CGFloat(c.tam * c.interlineado))
+            if zona.insetBy(dx: -aire, dy: -aire / 2).contains(u) { return bloque }
+        }
+        return nil
+    }
+
+    /// Marca o desmarca la tarea en el fichero y lo vuelve a leer, sin que la
+    /// hoja se mueva.
+    private func alternarCasilla(_ bloque: UInt32) {
+        guard let doc = documento, !marcandoCasilla else { return }
+        marcandoCasilla = true
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let ruta = url.path
+        guard let clave = colocadoCon else {
+            marcandoCasilla = false
+            return
+        }
+        Task {
+            let nuevo = await Task.detached(priority: .userInitiated) { () -> (DocumentoReflujo, MaquetaReflujo)? in
+                guard (try? doc.alternarCasilla(ruta: ruta, bloque: bloque)) != nil,
+                      let d = try? DocumentoReflujo.abrir(ruta: ruta) else { return nil }
+                return (d, d.colocar(columna: clave.0, tamano: clave.1, tipo: clave.2, grosor: clave.3,
+                                     medidor: MedidorCoreTextReflujo()))
+            }.value
+            self.marcandoCasilla = false
+            guard !self.cerrado, self.documento === doc else { return }
+            guard let nuevo else {
+                self.avisar("No se pudo guardar la casilla")
+                return
+            }
+            self.documento = nuevo.0
+            guard let c = self.colocadoCon, c == clave else {
+                // La letra cambio mientras tanto: se coloca con la de ahora.
+                self.colocadoCon = nil
+                self.colocarSiHaceFalta()
+                return
+            }
+            self.maqueta = nuevo.1
+            self.lineas = [:]
+            self.ponerLimites()
+            self.pagina.setNeedsDisplay()
         }
     }
 

@@ -88,8 +88,11 @@ enum SacarLienzo {
     /// **Que hojas** salen en `formato`: lo elegido si hay algo elegido; si
     /// no, el lienzo entero y, en los de varias hojas, cada marco detras
     /// (si los hay).
-    static func ques(_ formato: FormatoSalidaLienzo, hayElegidos: Bool, hayMarcos: Bool) -> [QueExportar] {
+    /// En un cuaderno, siempre sus hojas: ellas son los marcos.
+    static func ques(_ formato: FormatoSalidaLienzo, hayElegidos: Bool, hayMarcos: Bool,
+                     esCuaderno: Bool = false) -> [QueExportar] {
         if hayElegidos { return [.seleccion] }
+        if esCuaderno { return [.marcos] }
         if formato.variasHojas, hayMarcos { return [.todo, .marcos] }
         return [.todo]
     }
@@ -187,7 +190,7 @@ extension ModeloEditorLienzo {
                 hojas.append(HojaParaWeb(nombre: nombre, svg: svg, fondo: fondo))
             }
         }
-        let editable = ques.contains(.todo) ? excalidrawParaLaWeb() : nil
+        let editable = ques.contains(.todo) || editor.modoCuaderno() != nil ? excalidrawParaLaWeb() : nil
         return paginaWebCompartida(titulo: titulo, hojas: hojas, excalidraw: editable)
     }
 
@@ -197,7 +200,8 @@ extension ModeloEditorLienzo {
     /// principal.
     func ficheros(_ formato: FormatoSalidaLienzo, en carpeta: URL) -> [URL] {
         _ = editor.terminarTexto()
-        let ques = SacarLienzo.ques(formato, hayElegidos: editor.cuantosElegidos() > 0, hayMarcos: hayMarcos)
+        let ques = SacarLienzo.ques(formato, hayElegidos: editor.cuantosElegidos() > 0, hayMarcos: hayMarcos,
+                                    esCuaderno: editor.modoCuaderno() != nil)
         var salida: [(String, Data)] = []
         switch formato {
         case .web:
@@ -366,7 +370,7 @@ extension ModeloEditorLienzo {
         desplegado = nil
         guard let vista else { return }
         _ = editor.terminarTexto()
-        let que: QueExportar = editor.cuantosElegidos() > 0 ? .seleccion : (hayMarcos ? .marcos : .todo)
+        let que: QueExportar = editor.cuantosElegidos() > 0 ? .seleccion : (hayMarcos || editor.modoCuaderno() != nil ? .marcos : .todo)
         guard let datos = pdf(editor.hojasParaExportar(que: que)) else {
             CajetinesLienzo.avisar("Imprimir", "No hay nada dibujado que imprimir.", desde: vista)
             return

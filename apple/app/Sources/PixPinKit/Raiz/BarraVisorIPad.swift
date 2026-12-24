@@ -523,14 +523,18 @@ enum FormatoDeArchivo {
 
 // MARK: - Video y audio
 
-/// Video o audio con el reproductor del sistema (con Picture in Picture: el
-/// «pin de video» del iPad, que flota encima de otras apps).
+/// **Un video o un audio a pantalla completa.**
+///
+/// El video va **sin la barra de arriba** (el usuario, 24-dic-2026): solo el
+/// video. Un toque ensena los mandos del sistema con dos botones sueltos,
+/// cerrar y compartir, que se van solos; deslizar hacia abajo tambien cierra.
+/// El audio, con los gestos de Android (`PantallaDeAudio`).
 public struct VisorMedio: View {
     let url: URL
     let titulo: String
     @State private var reproductor: AVPlayer?
-    /// Andando el video, sin la barra.
-    @State private var soloElVideo = false
+    /// Los dos botones del video, un momento tras tocarlo.
+    @State private var conBotones = false
     @State private var turno = 0
     @Environment(\.horizontalSizeClass) private var clase
 
@@ -544,99 +548,147 @@ public struct VisorMedio: View {
     public var body: some View {
         ZStack(alignment: .top) {
             Color(uiColor: TonoDelVisor.oscuro).ignoresSafeArea()
-            if let reproductor {
-                // A pantalla completa; sus mandos, por debajo de la pastilla.
-                ReproductorConPiP(reproductor: reproductor, audio: esAudio ? url.lastPathComponent : nil,
-                                  bajo: AltoPastillaLector.bajo(clase)) { sacarLaBarra() }
-                    .ignoresSafeArea()
+            if esAudio {
+                if let reproductor {
+                    ReproductorConPiP(reproductor: reproductor, bajo: AltoPastillaLector.bajo(clase)).ignoresSafeArea()
+                } else {
+                    PantallaDeAudio(archivo: url.lastPathComponent)
+                }
+                BarraVisorIPad(tipo: "Audio", icono: "waveform", titulo: titulo,
+                               archivo: url.lastPathComponent, nocheEnMas: false) {
+                    BotonCompartirArchivo(url: url)
+                }
+            } else {
+                if let reproductor {
+                    ReproductorConPiP(reproductor: reproductor, bajo: AltoPastillaLector.bajo(clase),
+                                      alTocar: { ensenarBotones() },
+                                      alBajar: { Navegacion.compartida.cerrarVisor() })
+                        .ignoresSafeArea()
+                }
+                if conBotones { botones.transition(.opacity) }
             }
-            // Como Android: el nombre y compartir.
-            BarraVisorIPad(tipo: esAudio ? "Audio" : "Vídeo", icono: esAudio ? "waveform" : "play.rectangle", titulo: titulo,
-                           archivo: url.lastPathComponent,
-                           nocheEnMas: false) {
-                BotonCompartirArchivo(url: url)
-            }
-            .seVaAlMoverse(soloElVideo)
         }
-        .pantallaCompleta(soloElVideo)
-        // Siempre en oscuro: el reloj y la barra, en claro encima.
+        .animation(.easeOut(duration: 0.2), value: conBotones)
+        .pantallaCompleta(!esAudio)
+        // Siempre en oscuro: los botones, en claro encima.
         .environment(\.colorScheme, .dark)
-        .onAppear {
-            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-            let r = AVPlayer(url: url)
-            reproductor = r
-            r.play()
-            sacarLaBarra()
-        }
+        .onAppear(perform: empezar)
         .onDisappear {
             turno += 1
             reproductor?.pause()
         }
     }
 
-    /// Un toque en el video: la barra, un momento; andando, se va sola (un
-    /// audio la deja siempre).
-    private func sacarLaBarra() {
-        soloElVideo = false
-        guard !esAudio else { return }
-        turno += 1
-        let este = turno
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            MainActor.assumeIsolated {
-                guard turno == este else { return }
-                if reproductor?.timeControlStatus == .paused { sacarLaBarra() } else { soloElVideo = true }
+    private var botones: some View {
+        HStack {
+            BotonDeCristal("xmark", ayuda: "Cerrar", tamano: 44) { Navegacion.compartida.cerrarVisor() }
+                .keyboardShortcut(.cancelAction)
+            Spacer()
+            BotonCompartirArchivo(url: url)
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.primary)
+                .frame(width: 44, height: 44)
+                .cristal(Circle())
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
+    }
+
+    private func empezar() {
+        if esAudio {
+            let r = ReproductorVoz.compartido
+            // Si ya sonaba (se abrio desde su burbuja), sigue por donde iba.
+            if r.url != url {
+                r.alternar(url.path, url: url, titulo: titulo)
+            } else if !r.sonando {
+                r.seguir()
             }
+            // Un formato que el reproductor de la app no conoce.
+            if !r.hayAlgo { ponerElDelSistema() }
+        } else {
+            ReproductorVoz.compartido.pausar()
+            ponerElDelSistema()
         }
     }
-}
 
-/// Lo que se ve mientras suena un audio: su icono de formato, en grande.
-private struct CaratulaDeAudio: View {
-    let archivo: String
+    private func ponerElDelSistema() {
+        guard reproductor == nil else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        let r = AVPlayer(url: url)
+        reproductor = r
+        r.play()
+    }
 
-    var body: some View {
-        IconoDeFormato(archivo: archivo, lado: 120)
-            // Por encima del centro, que ahi van los mandos.
-            .offset(y: -130)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    private func ensenarBotones() {
+        // Otro toque los esconde, como los mandos del sistema.
+        turno += 1
+        conBotones.toggle()
+        guard conBotones else { return }
+        let este = turno
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            MainActor.assumeIsolated { if turno == este { conBotones = false } }
+        }
     }
 }
 
 /// `AVPlayerViewController` con Picture in Picture encendido.
 struct ReproductorConPiP: UIViewControllerRepresentable {
     let reproductor: AVPlayer
-    /// El nombre del audio: su icono, en vez del logo de QuickTime.
-    var audio: String?
-    /// Lo que ocupa arriba la barra.
+    /// Lo que ocupan arriba los botones.
     var bajo: CGFloat = 0
     var alTocar: () -> Void = {}
+    /// Deslizar hacia abajo.
+    var alBajar: (() -> Void)?
 
-    func makeCoordinator() -> ToqueQueEnsena { ToqueQueEnsena() }
+    @MainActor
+    final class Manos: NSObject, UIGestureRecognizerDelegate {
+        let toque = ToqueQueEnsena()
+        var alBajar: (() -> Void)?
+        private let bajar = UIPanGestureRecognizer()
+
+        func poner(en v: UIView) {
+            toque.poner(en: v)
+            bajar.maximumNumberOfTouches = 1
+            bajar.cancelsTouchesInView = false
+            bajar.addTarget(self, action: #selector(baja(_:)))
+            bajar.delegate = self
+            v.addGestureRecognizer(bajar)
+        }
+
+        /// Hacia abajo y desde el video (abajo esta la barra del tiempo).
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard g === bajar, alBajar != nil, let v = g.view else { return false }
+            let p = bajar.velocity(in: v)
+            return p.y > 0 && p.y > abs(p.x) * 1.5 && bajar.location(in: v).y < v.bounds.height - 140
+        }
+
+        func gestureRecognizer(_ g: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otro: UIGestureRecognizer) -> Bool { true }
+
+        @objc private func baja(_ g: UIPanGestureRecognizer) {
+            guard g.state == .ended, let v = g.view else { return }
+            if g.translation(in: v).y > 110 || g.velocity(in: v).y > 1100 { alBajar?() }
+        }
+    }
+
+    func makeCoordinator() -> Manos { Manos() }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let c = AVPlayerViewController()
         c.additionalSafeAreaInsets.top = bajo
-        context.coordinator.alTocar = alTocar
+        context.coordinator.toque.alTocar = alTocar
+        context.coordinator.alBajar = alBajar
         context.coordinator.poner(en: c.view)
         c.player = reproductor
         c.allowsPictureInPicturePlayback = true
         c.canStartPictureInPictureAutomaticallyFromInline = true
         c.view.backgroundColor = TonoDelVisor.oscuro
-        if let audio, let encima = c.contentOverlayView {
-            let caratula = UIHostingController(rootView: CaratulaDeAudio(archivo: audio))
-            c.addChild(caratula)
-            let v: UIView = caratula.view
-            v.backgroundColor = TonoDelVisor.oscuro
-            v.isUserInteractionEnabled = false
-            v.frame = encima.bounds
-            v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            encima.addSubview(v)
-            caratula.didMove(toParent: c)
-        }
         return c
     }
 
     func updateUIViewController(_ c: AVPlayerViewController, context: Context) {
+        context.coordinator.toque.alTocar = alTocar
+        context.coordinator.alBajar = alBajar
         c.player = reproductor
     }
 }
