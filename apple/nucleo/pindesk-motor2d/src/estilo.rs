@@ -136,6 +136,9 @@ pub struct EstiloDibujo {
     /// Como se pinta ese fondo: solido, rayado o cruzado.
     pub estilo_relleno: EstiloRelleno,
     pub grosor: NivelGrosor,
+    /// **Un grosor cualquiera** (el deslizador del iPhone), en la medida de
+    /// las figuras (1 fino, 2 medio, 4 grueso). `None`: el del nivel.
+    pub grosor_libre: Option<f32>,
     pub estilo: EstiloTrazo,
     /// 0 arquitecto, 1 artista, 2 caricaturista.
     pub rugosidad: f32,
@@ -196,6 +199,76 @@ pub struct EstiloDibujo {
     /// **Que pone la herramienta Angulo**: con letra griega (de fabrica), la
     /// marca sola o el cuadradito del recto.
     pub modo_angulo: crate::geometria_exacta::ModoAngulo,
+    /// La cara del proximo texto.
+    pub negrita: bool,
+    pub cursiva: bool,
+    pub tachado: bool,
+    /// En que va metido el proximo numero.
+    pub forma_serie: crate::serie::FormaDeSerie,
+}
+
+/// Lo mas fino y lo mas gordo del grosor libre, en la medida de las figuras.
+pub const GROSOR_LIBRE: (f32, f32) = (0.2, 40.0);
+
+fn libre(v: f32) -> f32 {
+    if v.is_finite() { v.clamp(GROSOR_LIBRE.0, GROSOR_LIBRE.1) } else { 2.0 }
+}
+
+/// El nivel mas cercano a un grosor en la medida de las figuras.
+fn nivel_de(v: f32) -> NivelGrosor {
+    if v < 1.5 {
+        NivelGrosor::Fino
+    } else if v < 3.0 {
+        NivelGrosor::Medio
+    } else {
+        NivelGrosor::Grueso
+    }
+}
+
+/// **El grosor de `e` en la medida de las figuras**: el lapiz guarda la
+/// mitad, el resaltador la suya, y una figura de trazo va tan gorda como el
+/// lapiz ([`NivelGrosor::de_figura`]).
+pub fn grosor_de_forma_de(e: &crate::elemento::Elemento) -> f32 {
+    match &e.figura {
+        Figura::Lapiz { .. } => e.grosor * 2.0,
+        Figura::Resaltador { .. } => e.grosor * 2.0 / crate::tinta::ENGORDE_DEL_MARCADOR,
+        f if es_de_trazo(f) && e.material != MaterialTinta::Cuadritos => e.grosor / FIGURA_POR_FORMA,
+        _ => e.grosor,
+    }
+}
+
+/// El grosor que guarda `e` para que se vea de `v` (lo contrario de
+/// [`grosor_de_forma_de`]).
+fn grosor_libre_para(e: &crate::elemento::Elemento, v: f32) -> f32 {
+    let v = libre(v);
+    match &e.figura {
+        Figura::Lapiz { .. } => v / 2.0,
+        Figura::Resaltador { .. } => v / 2.0 * crate::tinta::ENGORDE_DEL_MARCADOR,
+        f if es_de_trazo(f) && e.material != MaterialTinta::Cuadritos => v * FIGURA_POR_FORMA,
+        _ => v,
+    }
+}
+
+impl EstiloDibujo {
+    /// El grosor de ahora en la medida de las figuras.
+    pub fn grosor_de_forma(&self) -> f32 {
+        self.grosor_libre.unwrap_or(self.grosor.de_forma())
+    }
+    /// Y el de cada cosa que nace: el lapiz, el resaltador y las figuras.
+    pub fn grosor_de_tinta(&self) -> f32 {
+        self.grosor_libre.map_or(self.grosor.de_tinta(), |v| v / 2.0)
+    }
+    pub fn grosor_de_resaltador(&self) -> f32 {
+        self.grosor_libre
+            .map_or(self.grosor.de_resaltador(), |v| v / 2.0 * crate::tinta::ENGORDE_DEL_MARCADOR)
+    }
+    pub fn grosor_de_figura(&self, material: MaterialTinta) -> f32 {
+        match self.grosor_libre {
+            None => self.grosor.de_figura(material),
+            Some(v) if material == MaterialTinta::Cuadritos => v,
+            Some(v) => v * FIGURA_POR_FORMA,
+        }
+    }
 }
 
 impl Default for EstiloDibujo {
@@ -208,6 +281,7 @@ impl Default for EstiloDibujo {
             relleno: None,
             estilo_relleno: EstiloRelleno::default(),
             grosor: NivelGrosor::Medio,
+            grosor_libre: None,
             estilo: EstiloTrazo::Solido,
             rugosidad: 1.0,
             opacidad: 1.0,
@@ -234,6 +308,10 @@ impl Default for EstiloDibujo {
             arcos_angulo: 1,
             modo_arco: crate::geometria_exacta::ModoArco::Guia,
             modo_angulo: crate::geometria_exacta::ModoAngulo::Griega,
+            negrita: false,
+            cursiva: false,
+            tachado: false,
+            forma_serie: crate::serie::FormaDeSerie::Circulo,
         }
     }
 }
@@ -246,6 +324,8 @@ pub enum CambioEstilo {
     /// Como se pinta el fondo: solido, rayado o cruzado.
     EstiloRelleno(EstiloRelleno),
     Grosor(NivelGrosor),
+    /// Uno cualquiera ([`EstiloDibujo::grosor_libre`]).
+    GrosorLibre(f32),
     Estilo(EstiloTrazo),
     Rugosidad(f32),
     Opacidad(f32),
@@ -262,7 +342,14 @@ impl EstiloDibujo {
             CambioEstilo::Trazo(c) => self.trazo = c,
             CambioEstilo::Relleno(c) => self.relleno = c,
             CambioEstilo::EstiloRelleno(r) => self.estilo_relleno = r,
-            CambioEstilo::Grosor(g) => self.grosor = g,
+            CambioEstilo::Grosor(g) => {
+                self.grosor = g;
+                self.grosor_libre = None;
+            }
+            CambioEstilo::GrosorLibre(v) => {
+                self.grosor = nivel_de(libre(v));
+                self.grosor_libre = Some(libre(v));
+            }
             CambioEstilo::Estilo(e) => self.estilo = e,
             CambioEstilo::Rugosidad(r) => self.rugosidad = r.clamp(0.0, 2.0),
             CambioEstilo::Opacidad(o) => self.opacidad = o.clamp(0.0, 1.0),
@@ -306,6 +393,10 @@ impl EstiloDibujo {
             CambioForma::ArcosAngulo(n) => self.arcos_angulo = n.clamp(1, 3),
             CambioForma::ModoArco(m) => self.modo_arco = m,
             CambioForma::ModoAngulo(m) => self.modo_angulo = m,
+            CambioForma::Negrita(v) => self.negrita = v,
+            CambioForma::Cursiva(v) => self.cursiva = v,
+            CambioForma::Tachado(v) => self.tachado = v,
+            CambioForma::FormaSerie(f) => self.forma_serie = f,
             // Solo con un foco elegido: el foco nace de una figura con los de
             // fabrica del movil.
             CambioForma::Oscurecer(_) | CambioForma::ZonaFoco(_) => {}
@@ -377,6 +468,7 @@ pub fn aplicar_en_el_paso(escena: &mut Escena, sel: &Seleccion, cambio: CambioEs
         CambioEstilo::Relleno(c) => e.relleno != c,
         CambioEstilo::EstiloRelleno(r) => e.estilo_relleno != r,
         CambioEstilo::Grosor(g) => !ya_tiene_el_grosor(e, g),
+        CambioEstilo::GrosorLibre(v) => (e.grosor - grosor_libre_para(e, v)).abs() > 1e-4,
         CambioEstilo::Estilo(s) => e.estilo != s,
         CambioEstilo::Rugosidad(r) => e.rugosidad != r.clamp(0.0, 2.0),
         CambioEstilo::Opacidad(o) => e.opacidad != o.clamp(0.0, 1.0),
@@ -400,6 +492,7 @@ pub fn aplicar_en_el_paso(escena: &mut Escena, sel: &Seleccion, cambio: CambioEs
                 CambioEstilo::Relleno(c) => e.relleno = c,
                 CambioEstilo::EstiloRelleno(r) => e.estilo_relleno = r,
                 CambioEstilo::Grosor(g) => e.grosor = grosor_para(e, g),
+                CambioEstilo::GrosorLibre(v) => e.grosor = grosor_libre_para(e, v),
                 CambioEstilo::Estilo(s) => e.estilo = s,
                 CambioEstilo::Rugosidad(r) => e.rugosidad = r.clamp(0.0, 2.0),
                 CambioEstilo::Opacidad(o) => e.opacidad = o.clamp(0.0, 1.0),
@@ -481,6 +574,12 @@ pub enum CambioForma {
     /// marca elegida, «recto» la pasa al cuadradito y «sola» le quita la
     /// letra; la letra nueva la pone la herramienta, que ve el dibujo entero.
     ModoAngulo(crate::geometria_exacta::ModoAngulo),
+    /// La cara de un texto.
+    Negrita(bool),
+    Cursiva(bool),
+    Tachado(bool),
+    /// En que va metido un numero de serie.
+    FormaSerie(crate::serie::FormaDeSerie),
 }
 
 impl CambioForma {
@@ -543,6 +642,10 @@ impl CambioForma {
                     | Figura::Region { .. }
             ),
             CambioForma::ModoArco(_) => false,
+            CambioForma::Negrita(_) | CambioForma::Cursiva(_) | CambioForma::Tachado(_) => {
+                matches!(figura, Figura::Texto { .. })
+            }
+            CambioForma::FormaSerie(_) => matches!(figura, Figura::Serie { .. }),
         }
     }
 }
@@ -638,6 +741,10 @@ fn cambiaria_forma(e: &crate::elemento::Elemento, cambio: CambioForma) -> bool {
             }
         }),
         (CambioForma::Degradado(t), _) => e.extras.degradado.map(|d| d.tipo) != t,
+        (CambioForma::Negrita(v), _) => e.extras.negrita != v,
+        (CambioForma::Cursiva(v), _) => e.extras.cursiva != v,
+        (CambioForma::Tachado(v), _) => e.extras.tachado != v,
+        (CambioForma::FormaSerie(f), _) => e.extras.forma_serie != f,
         _ => false,
     }
 }
@@ -778,6 +885,16 @@ fn escribir_forma(e: &mut crate::elemento::Elemento, cambio: CambioForma) {
                 e.redondo = t == TipoFlecha::Curva;
             }
         }
+        CambioForma::Negrita(v) => {
+            e.extras.negrita = v;
+            remedir_texto_suelto(e);
+        }
+        CambioForma::Cursiva(v) => {
+            e.extras.cursiva = v;
+            remedir_texto_suelto(e);
+        }
+        CambioForma::Tachado(v) => e.extras.tachado = v,
+        CambioForma::FormaSerie(f) => e.extras.forma_serie = f,
         CambioForma::Alineacion(a) => e.extras.alineacion = Some(a),
         CambioForma::AlineacionVertical(v) => e.extras.alineacion_vertical = Some(v),
         CambioForma::Desenfoque(v) => {
@@ -854,6 +971,9 @@ pub fn aplicar_forma(escena: &mut Escena, sel: &Seleccion, cambio: CambioForma) 
     if afectados.is_empty() {
         return false;
     }
+    // Arrastrando el tamano de la letra, el paso ya esta abierto: lo cierra
+    // quien lo abrio.
+    let suyo = !escena.paso_abierto();
     escena.abrir_paso();
     for id in afectados {
         escena.apuntar_edicion(id);
@@ -880,7 +1000,9 @@ pub fn aplicar_forma(escena: &mut Escena, sel: &Seleccion, cambio: CambioForma) 
             }
         }
     }
-    escena.cerrar_paso();
+    if suyo {
+        escena.cerrar_paso();
+    }
     true
 }
 

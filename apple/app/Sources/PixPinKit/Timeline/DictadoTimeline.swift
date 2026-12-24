@@ -40,9 +40,7 @@ public final class DictadoTimeline: ObservableObject {
         }
         ReproductorVoz.compartido.parar()
         // iPad: la sesion de audio tiene que dejar grabar.
-        try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .default,
-                                                         options: [.defaultToSpeaker, .allowBluetooth])
-        try? AVAudioSession.sharedInstance().setActive(true)
+        try? SesionDeGrabar.abrir()
         let motor = AVAudioEngine()
         let entrada = motor.inputNode
         let formato = entrada.outputFormat(forBus: 0)

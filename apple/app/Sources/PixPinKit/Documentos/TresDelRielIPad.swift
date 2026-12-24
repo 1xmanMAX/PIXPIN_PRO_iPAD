@@ -36,6 +36,10 @@ struct TresDelRiel<MenuMarcador: View, MenuMarco: View>: View {
         if segunCatalogo { Disponible.siSePuede(clave, accion) } else { accion() }
     }
 
+    /// **De uno en uno** (el usuario, 24-dic): con uno en la mano, los otros
+    /// dos se apagan; soltarlo (el mismo boton) los enciende.
+    private var suelto: Bool { !marcando && !anotando && !enmarcando }
+
     var body: some View {
         let ve = Self.visibles(segunCatalogo: segunCatalogo)
         if ve.contains(Disponible.rielMarcador) {
@@ -43,15 +47,13 @@ struct TresDelRiel<MenuMarcador: View, MenuMarco: View>: View {
                 pulsar(Disponible.rielMarcador, marcar)
             }
             .contextMenu { menuMarcador() }
-            .disabled(!hayMarcador)
-            .opacity(hayMarcador ? 1 : 0.35)
+            .modifier(ApagadoEnElRiel(si: !hayMarcador || !(suelto || marcando)))
         }
         if ve.contains(Disponible.rielLapiz) {
             BotonRielIPad(simbolo: "pencil.tip", ayuda: anotando ? "Dejar de anotar" : "Anotar", encendido: anotando) {
                 pulsar(Disponible.rielLapiz, anotar)
             }
-            .disabled(!hayLapiz)
-            .opacity(hayLapiz ? 1 : 0.35)
+            .modifier(ApagadoEnElRiel(si: !hayLapiz || !(suelto || anotando)))
         }
         if ve.contains(Disponible.rielMarco) {
             BotonRielIPad(simbolo: "rectangle.dashed",
@@ -60,7 +62,16 @@ struct TresDelRiel<MenuMarcador: View, MenuMarco: View>: View {
                 pulsar(Disponible.rielMarco, enmarcar)
             }
             .contextMenu { menuMarco() }
+            .modifier(ApagadoEnElRiel(si: !(suelto || enmarcando)))
         }
+    }
+}
+
+private struct ApagadoEnElRiel: ViewModifier {
+    let si: Bool
+
+    func body(content: Content) -> some View {
+        content.disabled(si).opacity(si ? 0.28 : 1).animation(.easeOut(duration: 0.15), value: si)
     }
 }
 

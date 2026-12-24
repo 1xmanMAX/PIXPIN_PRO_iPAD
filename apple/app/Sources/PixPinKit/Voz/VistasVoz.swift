@@ -115,8 +115,12 @@ struct BurbujaVoz: View {
     @ViewBuilder private var texto: some View {
         let trozos = FormatoVoz.trozos(mensaje.transcripcion ?? "")
         if !trozos.isEmpty {
-            Text(trozos.map { $0.texto }.joined(separator: "\n\n"))
-                .fixedSize(horizontal: false, vertical: true)
+            if esLaActual, let url {
+                TextoAlSonar(audio: url, transcripcion: mensaje.transcripcion ?? "", id: mensaje.id)
+            } else {
+                Text(trozos.map { $0.texto }.joined(separator: "\n\n"))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         } else if transcribiendo {
             Text("Pasando a texto…").font(.caption).opacity(0.7)
         } else if !mensaje.texto.isEmpty {
@@ -170,6 +174,54 @@ struct BurbujaVoz: View {
             await almacen.transcribir(mensaje, en: chat)
             transcribiendo = false
         }
+    }
+}
+
+/// **Lo dicho, palabra a palabra mientras suena** (`PalabrasAlSonar` del
+/// movil): la que se oye va resaltada; tocar una lleva a ella. Sin los
+/// tiempos de las palabras (notas de antes), el texto como siempre: vuelve a
+/// pasarla a texto y los tendra.
+struct TextoAlSonar: View {
+    let audio: URL
+    let transcripcion: String
+    let id: String
+    @ObservedObject private var r = ReproductorVoz.compartido
+    @State private var parrafos: [ParrafoDeVoz] = []
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 0.08, paused: !r.sonando)) { _ in
+            Text(Self.texto(parrafos, ms: r.posicionMs))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .tint(Color.primary)
+        .environment(\.openURL, OpenURLAction { u in
+            guard u.scheme == "pindesk-voz", let ms = Int64(u.host() ?? "") else { return .systemAction }
+            r.saltar(ms: ms - r.posicionMs)
+            return .handled
+        })
+        .task(id: transcripcion) {
+            let (a, t) = (audio.path, transcripcion)
+            parrafos = await Task.detached(priority: .userInitiated) { parrafosDeLaVoz(audio: a, transcripcion: t) }.value
+        }
+        .onAppear { if parrafos.isEmpty { parrafos = parrafosDeLaVoz(audio: audio.path, transcripcion: transcripcion) } }
+    }
+
+    static func texto(_ parrafos: [ParrafoDeVoz], ms: Int64) -> AttributedString {
+        var todo = AttributedString()
+        for (i, p) in parrafos.enumerated() {
+            if i > 0 { todo += AttributedString("\n\n") }
+            var a = AttributedString(p.texto)
+            let suena = palabraQueSuena(palabras: p.palabras, ms: ms).map(Int.init)
+            for (k, w) in p.palabras.enumerated() {
+                let ns = NSRange(location: Int(w.inicio), length: Int(w.fin) - Int(w.inicio))
+                guard ns.length > 0, let r = Range(ns, in: p.texto), let x = AttributedString.Index(r.lowerBound, within: a),
+                      let y = AttributedString.Index(r.upperBound, within: a) else { continue }
+                a[x..<y].link = URL(string: "pindesk-voz://\(w.desdeMs)")
+                if k == suena { a[x..<y].backgroundColor = Paleta.chat.enviar.opacity(0.45) }
+            }
+            todo += a
+        }
+        return todo
     }
 }
 

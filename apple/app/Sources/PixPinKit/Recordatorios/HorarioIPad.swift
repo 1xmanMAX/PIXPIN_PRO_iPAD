@@ -1127,12 +1127,8 @@ final class GrabadoraDeClase: ObservableObject {
                 dicho = "Sin permiso para el micrófono"
                 return
             }
-            let sesion = AVAudioSession.sharedInstance()
-            try? sesion.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
-            try? sesion.setActive(true)
-            let ajustes: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100,
-                                          AVNumberOfChannelsKey: 1,
-                                          AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue]
+            try? SesionDeGrabar.abrir()
+            let ajustes = MicrofonoNativo.ajustes
             // Primero aparte: si se descarta, la nota de antes sigue.
             let destino = URL(fileURLWithPath: nota.ruta)
             try? FileManager.default.createDirectory(at: destino.deletingLastPathComponent(), withIntermediateDirectories: true)

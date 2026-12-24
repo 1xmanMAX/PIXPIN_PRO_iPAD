@@ -73,7 +73,7 @@ fn instrumento_del_pincel(g: &Gesto, ejes: u8) -> Elemento {
     let mut e = pindesk_motor2d::instrumento::elemento_de_fabrica(
         ejes,
         g.estilo.trazo,
-        g.estilo.grosor.de_forma(),
+        g.estilo.grosor_de_forma(),
         g.estilo.opacidad,
     );
     e.material = g.estilo.material;

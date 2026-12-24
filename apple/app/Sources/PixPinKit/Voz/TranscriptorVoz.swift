@@ -1,4 +1,5 @@
-// Pasar una nota de voz a texto EN EL APARATO, con `SFSpeechRecognizer`
+// Pasar una nota de voz a texto EN EL APARATO: con la transcripcion nueva de
+// Apple donde la hay (`AnalizadorDeVoz.swift`, iOS 26) y, si no, con `SFSpeechRecognizer`
 // (`requiresOnDeviceRecognition`): sin internet, sin bajar modelos (lo que en
 // Windows hace Whisper). Si el Mac no tiene reconocedor local para el idioma
 // no se manda a ningun servidor: se dice y ya.
@@ -24,6 +25,18 @@ public enum TranscriptorVoz {
 
     /// El idioma preferido de las notas.
     public static let idiomaPreferido = Locale(identifier: "es-ES")
+
+    /// El espanol de quien habla (el del aparato, si es alguno); si no, el
+    /// preferido.
+    static var idiomaDeAqui: Locale {
+        Locale.current.language.languageCode?.identifier == "es" ? Locale.current : idiomaPreferido
+    }
+
+    /// Si se puede pasar a texto ese idioma sin mandarlo a ningun sitio.
+    static func entiende(_ idioma: Locale) async -> Bool {
+        if await AnalizadorDeVoz.entiende(idioma) { return true }
+        return reconocedorLocal(idioma: idioma) != nil
+    }
 
     /// Un reconocedor que funciona sin internet: el de `es-ES` y si no, el
     /// del sistema. `nil` si ninguno lo hace en el aparato.
@@ -82,7 +95,21 @@ public enum TranscriptorVoz {
     /// Lo mismo, con lo seguro que esta el reconocedor (0 a 1, la media de
     /// sus palabras): con dos idiomas se queda el que mejor entendio.
     static func transcribirConConfianza(_ url: URL, idioma: Locale? = nil) async throws -> Reconocido {
+        // Primero la nativa de iOS 26. Si falla (sin internet la primera vez,
+        // que baja el modelo), la de siempre.
+        var falloNativo: Error?
+        do {
+            for l in idioma.map({ [$0] }) ?? [idiomaDeAqui, idiomaPreferido] {
+                if let r = try await AnalizadorDeVoz.transcribir(url, idioma: l) { return r }
+            }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            NSLog("PinDesk: la transcripcion nativa no salio: %@", "\(error)")
+            falloNativo = error
+        }
         guard await autorizar() else { throw ErrorVoz.sinPermisoTranscribir }
+        if let falloNativo, reconocedorLocal(idioma: idioma) == nil { throw falloNativo }
         guard let reconocedor = reconocedorLocal(idioma: idioma) else { throw ErrorVoz.sinReconocedor }
         let cola = OperationQueue()
         cola.name = "PixPin transcribir"

@@ -17,7 +17,29 @@ import UIKit
 
 /// Cada propiedad del estilo.
 enum MandoDeEstilo: Int, CaseIterable, Identifiable {
-    case trazo, grosor, opacidad, linea, pulso, fondo, relleno
+    case trazo, formaSerie, letra, tamano, cara, alineacion, grosor, opacidad, flecha, linea, pulso, fondo, relleno, esquinas
+
+    init(_ m: MandoDelEstilo) {
+        self = switch m {
+        case .trazo: .trazo
+        case .grosor: .grosor
+        case .opacidad: .opacidad
+        case .linea: .linea
+        case .rugosidad: .pulso
+        case .fondo: .fondo
+        case .relleno: .relleno
+        case .esquinas: .esquinas
+        case .tipoFlecha: .flecha
+        case .letra: .letra
+        case .tamano: .tamano
+        case .cara: .cara
+        case .alineacion: .alineacion
+        case .formaSerie: .formaSerie
+        }
+    }
+
+    /// Los que van con una barra que se arrastra.
+    var esBarra: Bool { self == .opacidad || self == .grosor || self == .tamano }
 
     var id: Int { rawValue }
 
@@ -30,6 +52,13 @@ enum MandoDeEstilo: Int, CaseIterable, Identifiable {
         case .pulso: "Trazo a mano"
         case .fondo: "Color de fondo"
         case .relleno: "Relleno"
+        case .esquinas: "Esquinas"
+        case .flecha: "Tipo de flecha"
+        case .letra: "Tipo de letra"
+        case .tamano: "Tamaño de letra"
+        case .cara: "Negrita, cursiva y tachado"
+        case .alineacion: "Alineación"
+        case .formaSerie: "Forma del número"
         }
     }
 }
@@ -72,6 +101,21 @@ enum MedidasDelPunto {
         return i
     }
 
+    /// **Las barras van por razones y no por cifras**: de 1 a 2 se nota tanto
+    /// como de 20 a 40. De 0 a 1, y al reves.
+    static func deBarra(_ x: Double, _ r: ClosedRange<Double>) -> Double {
+        r.lowerBound * pow(r.upperBound / r.lowerBound, min(1, max(0, x)))
+    }
+
+    static func aBarra(_ v: Double, _ r: ClosedRange<Double>) -> Double {
+        log(min(r.upperBound, max(r.lowerBound, v)) / r.lowerBound) / log(r.upperBound / r.lowerBound)
+    }
+
+    /// El grosor, en la medida de las figuras; a la vista, por `aLaVista`.
+    static let grosores: ClosedRange<Double> = 0.2 ... 40
+    static let aLaVista = 4.25 / 2
+    static let letras: ClosedRange<Double> = 6 ... 240
+
     /// Lo alto de cada propiedad si solo hay `sitio` para `n` y el punto.
     static func mando(sitio: CGFloat, cuantos n: Int) -> CGFloat {
         min(mando, max(mandoMinimo, ((sitio - punto - 14) / CGFloat(max(1, n))).rounded(.down)))
@@ -97,7 +141,8 @@ struct EstiloEnSuPunto: View {
     /// La propiedad con sus opciones a la vista, y la que va bajo el dedo.
     @State private var abierto: MandoDeEstilo?
     @State private var bajoElDedo: Int?
-    @State private var moviendoOpacidad = false
+    /// La barra que se esta arrastrando.
+    @State private var moviendo = false
     /// El selector entero: del trazo o del fondo.
     @State private var entero: MandoDeEstilo?
 
@@ -107,16 +152,18 @@ struct EstiloEnSuPunto: View {
     private var plegado: Bool { modelo.panelEscondido }
 
     private var mandos: [MandoDeEstilo] {
-        // Sin fondo no hay nada que rayar.
-        MandoDeEstilo.allCases.filter { $0 != .relleno || estilo.fondo != nil }
+        // Solo lo que va con lo que se tiene en la mano; y sin fondo no hay
+        // nada que rayar.
+        modelo.mandos.map(MandoDeEstilo.init).filter { $0 != .relleno || estilo.fondo != nil || modelo.herramienta == "relleno" }
     }
 
     var body: some View {
         let tema = TemaBarraLienzo.de(modelo)
         let sitio = alto - arriba - abajo
-        // Siempre con la cuenta de todas: el punto no se mueve al desplegar.
-        let lado = M.mando(sitio: sitio, cuantos: MandoDeEstilo.allCases.count)
-        let todo = M.punto + 14 + lado * CGFloat(MandoDeEstilo.allCases.count)
+        // Siempre con la misma cuenta: el punto no se mueve al desplegar.
+        let cuantos = max(8, mandos.count)
+        let lado = M.mando(sitio: sitio, cuantos: cuantos)
+        let todo = M.punto + 14 + lado * CGFloat(cuantos)
         let y = arriba + max(4, (sitio - todo) / 2)
         VStack(alignment: .leading, spacing: 6) {
             punto(tema).zIndex(2)
@@ -136,7 +183,9 @@ struct EstiloEnSuPunto: View {
         .onChange(of: modelo.herramienta) { _, _ in abierto = nil }
         .onAppear {
             // Las capturas (`-PixPinModo estilo`).
-            guard UserDefaults.standard.string(forKey: "PixPinModo") == "estilo" else { return }
+            let modo = UserDefaults.standard.string(forKey: "PixPinModo")
+            if let modo, modelo.nucleo != nil { MuestrasDelEstilo.poner(modo, en: modelo) { abierto = $0 } }
+            guard modo == "estilo" else { return }
             modelo.panelEscondido = false
             DispatchQueue.main.async { abierto = .trazo }
         }
@@ -145,7 +194,7 @@ struct EstiloEnSuPunto: View {
     // MARK: El punto
 
     private func punto(_ tema: TemaBarraLienzo) -> some View {
-        let dentro = max(16, min(M.punto - 12, CGFloat(ladoDelPuntoDeEstilo(grosor: estilo.grosor)) * 1.2))
+        let dentro = min(M.punto - 12, max(12, CGFloat(Double(estilo.grosorLibre) * M.aLaVista) + 6))
         let c = OpcionesEstiloLienzo.color(estilo.trazo)
         return ZStack {
             Circle().fill(.regularMaterial)
@@ -252,8 +301,8 @@ struct EstiloEnSuPunto: View {
             if let m = abierto, let i = lista.firstIndex(of: m) {
                 fila(m, tema: tema)
                     .fixedSize()
-                    // Centrada con su boton.
-                    .frame(height: lado)
+                    // Centrada con su boton (las letras, desde arriba).
+                    .frame(height: lado, alignment: m == .letra ? .top : .center)
                     .offset(x: M.punto + M.hueco, y: 3 + lado * CGFloat(i))
                     .transition(.scale(scale: 0.5, anchor: .leading).combined(with: .opacity))
             }
@@ -278,14 +327,14 @@ struct EstiloEnSuPunto: View {
     private func gesto(de m: MandoDeEstilo) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { v in
-                guard moviendoOpacidad || bajoElDedo != nil || hypot(v.translation.width, v.translation.height) > 8 else { return }
+                guard moviendo || bajoElDedo != nil || hypot(v.translation.width, v.translation.height) > 8 else { return }
                 abierto = m
                 // Desde el borde de la fila (el boton empieza 3 mas adentro).
                 let x = v.location.x + 3 - M.punto - M.hueco
-                if m == .opacidad {
+                if m.esBarra {
                     guard x > 0 else { return }
-                    moverOpacidad(Double((x - 12) / Self.anchoOpacidad))
-                } else {
+                    mover(m, Double((x - 12) / Self.anchoDeBarra))
+                } else if m != .letra {
                     bajoElDedo = M.opcion(x - 4, de: cuantas(m))
                 }
             }
@@ -293,11 +342,13 @@ struct EstiloEnSuPunto: View {
                 let arrastrado = hypot(v.translation.width, v.translation.height) > 8
                 let i = bajoElDedo
                 bajoElDedo = nil
-                soltarOpacidad()
+                soltar()
                 guard arrastrado else {
                     abierto = abierto == m ? nil : m
                     return
                 }
+                // Las letras son muchas: se quedan a la vista para tocarlas.
+                if m == .letra { return }
                 if let i { elegir(m, i) }
                 abierto = nil
             }
@@ -305,27 +356,54 @@ struct EstiloEnSuPunto: View {
 
     // MARK: Las opciones
 
-    private static let anchoOpacidad: CGFloat = 170
+    private static let anchoDeBarra: CGFloat = 170
 
     @ViewBuilder private func fila(_ m: MandoDeEstilo, tema: TemaBarraLienzo) -> some View {
         Group {
-            if m == .opacidad {
+            if m.esBarra {
                 HStack(spacing: 10) {
-                    Slider(value: Binding(get: { Double(estilo.opacidad) }, set: { moverOpacidad($0) }), in: 0 ... 1) { si in
-                        if !si { soltarOpacidad() }
+                    Slider(value: Binding(get: { enBarra(m) }, set: { mover(m, $0) }), in: 0 ... 1) { si in
+                        if !si { soltar() }
                     }
-                    .frame(width: Self.anchoOpacidad)
+                    .frame(width: Self.anchoDeBarra)
                     .tint(tema.menuIconoElegido)
-                    Text(valor(.opacidad)).font(.system(size: 14, weight: .medium).monospacedDigit())
+                    Text(valor(m)).font(.system(size: 14, weight: .medium).monospacedDigit())
                         .foregroundStyle(tema.icono).frame(width: 48, alignment: .trailing)
+                    // Lo gordo que va a salir, a su tamano de verdad.
+                    if m == .grosor {
+                        let d = min(38, max(1, CGFloat(Double(estilo.grosorLibre) * M.aLaVista) * (modelo.vista?.zoom ?? 1)))
+                        Circle().fill(O.color(estilo.trazo)).frame(width: d, height: d).frame(width: 38, height: 38)
+                    }
                 }
                 .padding(.horizontal, 12)
+            } else if m == .letra {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(letrasDelLienzo(), id: \.nombre) { l in
+                        let si = l.nombre == modelo.forma.familia
+                        Button { modelo.cambiarForma(.familia(nombre: l.nombre)) } label: {
+                            HStack {
+                                Text(l.etiqueta).font(Font(LetrasLienzo.cara(familia: l.nombre, tam: 17, negrita: false, cursiva: false).fuente))
+                                Spacer(minLength: 12)
+                                if si { Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)) }
+                            }
+                            .foregroundStyle(si ? tema.activoIcono : tema.icono)
+                            .padding(.horizontal, 12)
+                            .frame(width: 190, height: 36)
+                            .background(si ? tema.activoFondo : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(si ? .isSelected : [])
+                    }
+                }
+                .padding(5)
             } else {
                 HStack(spacing: 0) {
                     ForEach(0 ..< cuantas(m), id: \.self) { i in
                         Button {
                             elegir(m, i)
-                            abierto = nil
+                            // Negrita y cursiva van juntas: no se cierra.
+                            if m != .cara { abierto = nil }
                         } label: {
                             let marcada = bajoElDedo.map { $0 == i } ?? elegida(m, i)
                             opcion(m, i, tema: tema, marcada: marcada)
@@ -341,7 +419,7 @@ struct EstiloEnSuPunto: View {
                 .padding(.horizontal, 4)
             }
         }
-        .frame(height: 46)
+        .frame(height: m == .letra ? nil : 46)
         .modifier(IslaLienzo(tema: tema))
     }
 
@@ -349,11 +427,13 @@ struct EstiloEnSuPunto: View {
         switch m {
         case .trazo: OpcionesEstiloLienzo.trazos.count + 1
         case .fondo: OpcionesEstiloLienzo.fondos.count + 1
-        case .grosor: OpcionesEstiloLienzo.grosores.count
         case .linea: OpcionesEstiloLienzo.lineas.count
         case .pulso: OpcionesEstiloLienzo.rugosidades.count
         case .relleno: OpcionesEstiloLienzo.rellenos.count
-        case .opacidad: 0
+        case .opacidad, .grosor, .tamano, .letra: 0
+        case .cara, .alineacion, .flecha: 3
+        case .formaSerie: 4
+        case .esquinas: 2
         }
     }
 
@@ -361,11 +441,15 @@ struct EstiloEnSuPunto: View {
         switch m {
         case .trazo: OpcionesEstiloLienzo.trazos[safe: i]?.nombre ?? "Otro color"
         case .fondo: OpcionesEstiloLienzo.fondos[safe: i]?.nombre ?? "Otro color"
-        case .grosor: OpcionesEstiloLienzo.grosores[i].nombre
         case .linea: OpcionesEstiloLienzo.lineas[i].nombre
         case .pulso: OpcionesEstiloLienzo.rugosidades[i].nombre
         case .relleno: OpcionesEstiloLienzo.rellenos[i].nombre
-        case .opacidad: ""
+        case .cara: ["Negrita", "Cursiva", "Tachado"][i]
+        case .alineacion: ["A la izquierda", "Centrado", "A la derecha"][i]
+        case .flecha: ["Recta", "Curva", "De codos"][i]
+        case .formaSerie: ["Círculo", "Cuadrado", "Rombo", "Triángulo"][i]
+        case .esquinas: ["En pico", "Redondas"][i]
+        case .opacidad, .grosor, .tamano, .letra: ""
         }
     }
 
@@ -373,11 +457,15 @@ struct EstiloEnSuPunto: View {
         switch m {
         case .trazo: return O.trazos[safe: i].map { O.igual($0.valor, estilo.trazo) } ?? false
         case .fondo: return O.fondos[safe: i].map { O.igual($0.valor, estilo.fondo) } ?? false
-        case .grosor: return O.mismo(O.grosores[i].valor, estilo.grosor)
         case .linea: return O.mismo(O.lineas[i].valor, estilo.linea)
         case .pulso: return abs(O.rugosidades[i].valor - estilo.rugosidad) < 0.5
         case .relleno: return O.mismo(O.rellenos[i].valor, estilo.relleno)
-        case .opacidad: return false
+        case .cara: return [modelo.forma.negrita, modelo.forma.cursiva, modelo.forma.tachado][i]
+        case .alineacion: return Int(modelo.forma.alineacion) == i
+        case .flecha: return Int(modelo.forma.tipoFlecha) == i
+        case .formaSerie: return Int(modelo.forma.formaSerie) == i
+        case .esquinas: return modelo.forma.redondo == (i == 1)
+        case .opacidad, .grosor, .tamano, .letra: return false
         }
     }
 
@@ -389,33 +477,66 @@ struct EstiloEnSuPunto: View {
         case .fondo:
             guard let o = O.fondos[safe: i] else { return entero = .fondo }
             modelo.cambiarEstilo(.fondo(color: o.valor))
-        case .grosor: modelo.cambiarEstilo(.grosor(grosor: O.grosores[i].valor))
         case .linea: modelo.cambiarEstilo(.linea(linea: O.lineas[i].valor))
         case .pulso: modelo.cambiarEstilo(.rugosidad(valor: O.rugosidades[i].valor))
         case .relleno: modelo.cambiarEstilo(.relleno(relleno: O.rellenos[i].valor))
-        case .opacidad: break
+        case .cara:
+            let f = modelo.forma
+            modelo.cambiarForma(i == 0 ? .negrita(si: !f.negrita) : i == 1 ? .cursiva(si: !f.cursiva) : .tachado(si: !f.tachado))
+        case .alineacion: modelo.cambiarForma(.alineacion(cual: UInt8(i)))
+        case .flecha: modelo.cambiarForma(.tipoFlecha(cual: UInt8(i)))
+        case .formaSerie: modelo.cambiarForma(.formaSerie(cual: UInt8(i)))
+        case .esquinas: modelo.cambiarForma(.redondo(si: i == 1))
+        case .opacidad, .grosor, .tamano, .letra: break
+        }
+    }
+
+    /// Donde va cada barra, de 0 a 1.
+    private func enBarra(_ m: MandoDeEstilo) -> Double {
+        switch m {
+        case .grosor: M.aBarra(Double(estilo.grosorLibre), M.grosores)
+        case .tamano: M.aBarra(Double(modelo.forma.tamano), M.letras)
+        default: Double(estilo.opacidad)
         }
     }
 
     /// Todo el arrastre es un solo paso de deshacer.
-    private func moverOpacidad(_ v: Double) {
-        if !moviendoOpacidad {
-            moviendoOpacidad = true
+    private func mover(_ m: MandoDeEstilo, _ x: Double) {
+        if !moviendo {
+            moviendo = true
             modelo.empezarArrastreDeEstilo()
         }
-        let pasos = (min(1, max(0, v)) * 20).rounded() / 20
-        guard abs(pasos - Double(estilo.opacidad)) > 0.001 else { return }
-        modelo.arrastrarEstilo(.opacidad(valor: Float(pasos)))
+        switch m {
+        case .grosor:
+            let v = M.deBarra(x, M.grosores)
+            guard abs(v - Double(estilo.grosorLibre)) > 0.005 else { return }
+            modelo.arrastrarEstilo(.grosorLibre(valor: Float(v)))
+        case .tamano:
+            let v = M.deBarra(x, M.letras).rounded()
+            guard abs(v - Double(modelo.forma.tamano)) > 0.4 else { return }
+            modelo.cambiarForma(.tamano(valor: Float(v)))
+        default:
+            let v = (min(1, max(0, x)) * 20).rounded() / 20
+            guard abs(v - Double(estilo.opacidad)) > 0.001 else { return }
+            modelo.arrastrarEstilo(.opacidad(valor: Float(v)))
+        }
     }
 
-    private func soltarOpacidad() {
-        guard moviendoOpacidad else { return }
-        moviendoOpacidad = false
+    private func soltar() {
+        guard moviendo else { return }
+        moviendo = false
         modelo.terminarArrastreDeEstilo()
     }
 
     private func valor(_ m: MandoDeEstilo) -> String {
-        if m == .opacidad { return "\(Int((estilo.opacidad * 100).rounded())) %" }
+        switch m {
+        case .opacidad: return "\(Int((estilo.opacidad * 100).rounded())) %"
+        case .grosor:
+            return String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), Double(estilo.grosorLibre) * M.aLaVista)
+        case .tamano: return "\(Int(modelo.forma.tamano.rounded()))"
+        case .letra: return modelo.forma.familia
+        default: break
+        }
         return (0 ..< cuantas(m)).first { elegida(m, $0) }.map { nombre(m, $0) } ?? "Otro color"
     }
 
@@ -430,16 +551,29 @@ struct EstiloEnSuPunto: View {
             } else {
                 Image(systemName: "ellipsis.circle").font(.system(size: 22)).foregroundStyle(tema.icono)
             }
-        case .grosor: icono(O.icono(O.grosores[i].valor), marcada, tema)
         case .linea: icono(O.icono(O.lineas[i].valor), marcada, tema)
         case .pulso: icono(O.icono(rugosidad: O.rugosidades[i].valor), marcada, tema)
         case .relleno: icono(O.icono(O.rellenos[i].valor), marcada, tema)
-        case .opacidad: EmptyView()
+        case .cara: simbolo(["bold", "italic", "strikethrough"][i], marcada, tema)
+        case .alineacion: simbolo(["text.alignleft", "text.aligncenter", "text.alignright"][i], marcada, tema)
+        case .flecha: icono([IconoLienzo.arrow, .roundArrow, .elbowArrow][i], marcada, tema)
+        case .formaSerie: simbolo(Self.simbolosDeSerie[i], marcada, tema)
+        case .esquinas: simbolo(["square", "app"][i], marcada, tema)
+        case .opacidad, .grosor, .tamano, .letra: EmptyView()
         }
     }
 
     private func icono(_ i: IconoLienzo, _ marcada: Bool, _ tema: TemaBarraLienzo) -> some View {
         IconoLienzoVista(icono: i, lado: 21, color: marcada ? tema.activoIcono : tema.icono)
+            .frame(width: 34, height: 34)
+            .background(marcada ? tema.activoFondo : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private static let simbolosDeSerie = ["1.circle.fill", "1.square.fill", "diamond.fill", "triangle.fill"]
+
+    private func simbolo(_ s: String, _ marcada: Bool, _ tema: TemaBarraLienzo) -> some View {
+        Image(systemName: s).font(.system(size: 17, weight: .medium))
+            .foregroundStyle(marcada ? tema.activoIcono : tema.icono)
             .frame(width: 34, height: 34)
             .background(marcada ? tema.activoFondo : Color.clear, in: RoundedRectangle(cornerRadius: 10))
     }
@@ -451,17 +585,32 @@ struct EstiloEnSuPunto: View {
         case .fondo:
             // El fondo, en cuadro: que no se confunda con el del trazo.
             BolaDeColor(color: estilo.fondo, lado: 22, marcada: false, tema: tema, cuadrada: true)
-        case .grosor: IconoLienzoVista(icono: O.icono(estilo.grosor), lado: 20, color: tema.icono)
+        case .grosor:
+            // Una raya de lo gordo que es.
+            Capsule().fill(tema.icono)
+                .frame(width: 22, height: min(16, max(1.5, CGFloat(Double(estilo.grosorLibre) * M.aLaVista))))
+        case .letra:
+            Text("Ag").font(Font(LetrasLienzo.cara(familia: modelo.forma.familia, tam: 18, negrita: false, cursiva: false).fuente))
+                .foregroundStyle(tema.icono)
+        case .tamano: Image(systemName: "textformat.size").font(.system(size: 17)).foregroundStyle(tema.icono)
+        case .cara:
+            Text("B").font(.system(size: 18, weight: modelo.forma.negrita ? .black : .medium))
+                .italic(modelo.forma.cursiva).strikethrough(modelo.forma.tachado).foregroundStyle(tema.icono)
+        case .alineacion:
+            Image(systemName: ["text.alignleft", "text.aligncenter", "text.alignright"][min(2, Int(modelo.forma.alineacion))])
+                .font(.system(size: 16)).foregroundStyle(tema.icono)
+        case .flecha:
+            IconoLienzoVista(icono: [IconoLienzo.arrow, .roundArrow, .elbowArrow][min(2, Int(modelo.forma.tipoFlecha))], lado: 20, color: tema.icono)
+        case .formaSerie:
+            Image(systemName: Self.simbolosDeSerie[min(3, Int(modelo.forma.formaSerie))]).font(.system(size: 18)).foregroundStyle(tema.icono)
+        case .esquinas:
+            Image(systemName: modelo.forma.redondo ? "app" : "square").font(.system(size: 17)).foregroundStyle(tema.icono)
         case .linea: IconoLienzoVista(icono: O.icono(estilo.linea), lado: 20, color: tema.icono)
         case .pulso: IconoLienzoVista(icono: O.icono(rugosidad: estilo.rugosidad), lado: 20, color: tema.icono)
         case .relleno: IconoLienzoVista(icono: O.icono(estilo.relleno), lado: 20, color: tema.icono)
         case .opacidad:
-            ZStack {
-                Damero().clipShape(Circle())
-                Circle().fill(O.color(estilo.trazo).opacity(Double(estilo.opacidad)))
-            }
-            .overlay(Circle().strokeBorder(tema.icono.opacity(0.35), lineWidth: 1))
-            .frame(width: 22, height: 22)
+            // Medio lleno: con todo el color no se distinguia del trazo.
+            Image(systemName: "circle.lefthalf.filled").font(.system(size: 18)).foregroundStyle(tema.icono)
         }
     }
 }
@@ -484,6 +633,38 @@ private struct BolaDeColor: View {
         .overlay {
             if marcada {
                 RoundedRectangle(cornerRadius: lado).strokeBorder(tema.menuIconoElegido, lineWidth: 2.5).padding(-4)
+            }
+        }
+    }
+}
+
+/// Lo que ensenan las capturas del lienzo (`-PixPinModo letra`, `grosor`,
+/// `numeros`): se hace con lo mismo que pulsa la persona.
+@MainActor
+enum MuestrasDelEstilo {
+    static func poner(_ modo: String, en m: ModeloEditorLienzo, abrir: @escaping (MandoDeEstilo) -> Void) {
+        guard m.editando, ["letra", "grosor", "numeros"].contains(modo) else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            m.panelEscondido = false
+            switch modo {
+            case "letra":
+                m.elegir("texto")
+                DispatchQueue.main.async { abrir(.letra) }
+            case "grosor":
+                m.elegir("lapiz")
+                m.cambiarEstilo(.grosorLibre(valor: 6))
+                DispatchQueue.main.async { abrir(.grosor) }
+            default:
+                let caja = m.zonaVisible()
+                for i in 0 ..< 4 {
+                    m.elegir("serie")
+                    m.cambiarForma(.formaSerie(cual: UInt8(i)))
+                    let x = Float(caja.minX + caja.width * (0.32 + 0.17 * CGFloat(i))), y = Float(caja.midY)
+                    _ = m.editor.puntero(fase: .pulsar, x: x, y: y, presion: nil, modificadores: 0, zoom: 1)
+                    _ = m.editor.puntero(fase: .soltar, x: x, y: y, presion: nil, modificadores: 0, zoom: 1)
+                }
+                m.elegir("serie")
+                DispatchQueue.main.async { abrir(.formaSerie) }
             }
         }
     }

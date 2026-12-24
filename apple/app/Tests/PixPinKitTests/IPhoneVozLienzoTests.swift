@@ -29,7 +29,7 @@ final class IPhoneVozLienzoTests: XCTestCase {
                                .herramienta("borrador"), .deshacer])
         XCTAssertTrue(menu.contains(.rehacer))
         XCTAssertTrue(menu.contains(.figuras))
-        XCTAssertTrue(menu.contains(.grupo(.sacar)))
+        XCTAssertFalse(barra.contains(.grupo(.sacar)), "compartir esta arriba")
     }
 
     func testLaBarraCompactaGuardaElOrden() {

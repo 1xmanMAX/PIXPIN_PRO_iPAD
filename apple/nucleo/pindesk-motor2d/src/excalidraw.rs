@@ -1028,6 +1028,11 @@ fn extras_desde(v: &Value) -> Extras {
         negrita: si("negrita"),
         cursiva: si("cursiva"),
         tachado: si("tachado"),
+        forma_serie: v
+            .get("formaSerie")
+            .and_then(Value::as_str)
+            .map(crate::serie::FormaDeSerie::de)
+            .unwrap_or_default(),
         contenedor: v
             .get("containerId")
             .and_then(Value::as_str)
@@ -1897,6 +1902,11 @@ fn elemento_hacia(e: &Elemento, original: &Value, objetos: bool) -> Value {
         Figura::Serie { numero } => {
             mapa.insert("type".into(), Value::String("pixpin-serial".to_string()));
             mapa.insert("text".into(), Value::String(numero.to_string()));
+            // El circulo es el de siempre: no se apunta.
+            match e.extras.forma_serie {
+                crate::serie::FormaDeSerie::Circulo => mapa.remove("formaSerie"),
+                f => mapa.insert("formaSerie".into(), Value::String(f.palabra().into())),
+            };
         }
         Figura::Region { contorno, huecos } => {
             mapa.insert("type".into(), Value::String("pixpin-region".to_string()));

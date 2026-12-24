@@ -222,6 +222,14 @@ capturas)
             sleep 9
             xcrun simctl io "$udid" screenshot "$DIST/capturas/visor-${de}lienzo-noche-$noche.png" >/dev/null 2>&1 || true
         done
+        # El punto del estilo con cada herramienta, los numeros y las piezas.
+        for modo in letra grosor numeros piezas; do
+            xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
+            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinAbrir muestra.excalidraw -PixPinEditar YES \
+                -PixPinModo "$modo" -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+            sleep 9
+            xcrun simctl io "$udid" screenshot "$DIST/capturas/visor-${de}lienzo-$modo.png" >/dev/null 2>&1 || true
+        done
         # Los widgets, a su tamano.
         for modo in llamada tarjetas lista; do
             xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true

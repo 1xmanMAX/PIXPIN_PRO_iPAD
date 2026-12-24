@@ -1545,12 +1545,12 @@ impl Gesto {
             grosor: if matches!(self.herramienta, Herramienta::Lapiz | Herramienta::Grafito) {
                 self.grosor_tinta
             } else if self.herramienta == Herramienta::Resaltador {
-                self.estilo.grosor.de_resaltador()
+                self.estilo.grosor_de_resaltador()
             } else if de_trazo {
                 // **Tan gorda como el lapiz** (Android 0.241, un solo grosor).
-                self.estilo.grosor.de_figura(self.material_de_lo_nuevo())
+                self.estilo.grosor_de_figura(self.material_de_lo_nuevo())
             } else {
-                self.estilo.grosor.de_forma()
+                self.estilo.grosor_de_forma()
             },
             estilo: self.estilo.estilo,
             // La flecha a pulso, lisa (Android): lleva cientos de tramos, y el
@@ -1589,6 +1589,9 @@ impl Gesto {
                 crate::elemento::Extras {
                     alineacion: Some(self.estilo.alineacion),
                     alineacion_vertical: Some(self.estilo.alineacion_vertical),
+                    negrita: self.estilo.negrita,
+                    cursiva: self.estilo.cursiva,
+                    tachado: self.estilo.tachado,
                     ..Default::default()
                 }
             } else if matches!(
@@ -1605,6 +1608,7 @@ impl Gesto {
                         .estilo
                         .familia
                         .map(|n| crate::texto::nombre_de_familia(Some(n)).to_string()),
+                    forma_serie: self.estilo.forma_serie,
                     ..Default::default()
                 }
             } else {

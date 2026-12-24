@@ -410,6 +410,9 @@ pub struct Extras {
     pub cursiva: bool,
     #[serde(default)]
     pub tachado: bool,
+    /// En que va metido un numero de serie (`formaSerie`).
+    #[serde(default)]
+    pub forma_serie: crate::serie::FormaDeSerie,
     /// La figura que contiene a este texto (`containerId`). Es lo que hace
     /// que una caja lleve su rotulo dentro y lo arrastre consigo.
     #[serde(default)]

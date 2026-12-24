@@ -207,13 +207,20 @@ public enum LetrasLienzo {
 
     /// **Pinta un texto de una letra del catalogo** en `ctx` (con la Y hacia
     /// abajo, la del mundo): `origen` es la esquina de arriba a la izquierda
-    /// de su caja. `false` si la familia no es del catalogo (lo pinta quien
-    /// llama, como siempre).
+    /// de su caja. Lo que no es del catalogo (la letra del sistema: el numero
+    /// de «Numerito», los rotulos) va con las medidas de su fuente, las mismas
+    /// que da el medidor. Antes lo pintaba `NSString.draw` en un hueco de alto
+    /// infinito y salia muy por encima de su sitio.
     @discardableResult
     static func pintar(_ texto: String, origen: CGPoint, tam: CGFloat, anchoMax: CGFloat, familia: String,
                        negrita: Bool, cursiva: Bool, color: CGColor, en ctx: CGContext) -> Bool {
-        guard let letra = letra(de: familia), tam > 0 else { return false }
-        let c = cara(familia: letra.nombre, tam: tam, negrita: negrita, cursiva: cursiva)
+        guard tam > 0 else { return false }
+        let suya = letra(de: familia)
+        let c = cara(familia: suya?.nombre ?? familia, tam: tam, negrita: negrita, cursiva: cursiva)
+        let letra = suya ?? {
+            let (sube, baja) = (CTFontGetAscent(c.fuente) / tam, CTFontGetDescent(c.fuente) / tam)
+            return Letra(nombre: familia, interlineado: sube + baja + CTFontGetLeading(c.fuente) / tam, ascenso: sube, descenso: baja)
+        }()
         var atributos: [NSAttributedString.Key: Any] = [
             NSAttributedString.Key(kCTFontAttributeName as String): c.fuente,
             NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,

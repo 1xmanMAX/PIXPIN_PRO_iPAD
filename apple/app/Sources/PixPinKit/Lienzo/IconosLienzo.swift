@@ -315,6 +315,15 @@ extension IconoLienzo {
         .init(d: "m13.25 3.417 3.333 3.333M10 10l2-2M5 15l3-3M2.156 17.894l1-1M5.453 19.029l-.144-1.407M2.377 11.887l.866 1.118M8.354 17.273l-1.194-.758M.953 14.652l1.408.13", relleno: .nada, trazo: .actual, grosor: 1.25, redondo: true, opacidad: 1.0, parImpar: false, matriz: CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 20, ty: 0), mascara: nil),
     ])
 
+    /// Las piezas: un bocadillo, una estrella y dos figuras (no lo tiene
+    /// Windows, que pone el pin; en el iPhone se confundia con «fijar»).
+    static let piezas = IconoLienzo(vista: CGRect(x: 0, y: 0, width: 24, height: 24), trazos: [
+        .init(d: "M4 4h7v7h-7z", relleno: .nada, trazo: .actual, grosor: 1.5, redondo: true, opacidad: 1.0, parImpar: false, matriz: nil, mascara: nil),
+        .init(d: "M17 3.2l4 7h-8z", relleno: .nada, trazo: .actual, grosor: 1.5, redondo: true, opacidad: 1.0, parImpar: false, matriz: nil, mascara: nil),
+        .init(d: "M7.5 13.5a3.75 3.75 0 1 0 .01 0z", relleno: .nada, trazo: .actual, grosor: 1.5, redondo: true, opacidad: 1.0, parImpar: false, matriz: nil, mascara: nil),
+        .init(d: "M17 13.5v7.5M13.25 17.25h7.5", relleno: .nada, trazo: .actual, grosor: 1.5, redondo: true, opacidad: 1.0, parImpar: false, matriz: nil, mascara: nil),
+    ])
+
     /// `PIN_ICON`
     static let pin = IconoLienzo(vista: CGRect(x: 0, y: 0, width: 24, height: 24), trazos: [
         .init(d: "M9 4v6l-2 4v2h10v-2l-2 -4v-6", relleno: .nada, trazo: .actual, grosor: 1.5, redondo: true, opacidad: 1.0, parImpar: false, matriz: nil, mascara: nil),

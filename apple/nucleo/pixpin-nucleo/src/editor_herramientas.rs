@@ -90,7 +90,7 @@ pub fn convertir_en_lupa(escena: &mut Escena, gesto: &mut Gesto, id: u64) -> Opt
         ancho: caja.2,
         alto: caja.3,
         trazo: estilo.trazo,
-        grosor: estilo.grosor.de_forma(),
+        grosor: estilo.grosor_de_forma(),
         opacidad: estilo.opacidad,
         semilla: fuente.semilla,
         ..Default::default()
@@ -128,7 +128,7 @@ pub fn convertir_en_foco(escena: &mut Escena, gesto: &mut Gesto, id: u64) -> Opt
         ancho: caja.2,
         alto: caja.3,
         trazo: gesto.estilo.trazo,
-        grosor: gesto.estilo.grosor.de_forma(),
+        grosor: gesto.estilo.grosor_de_forma(),
         semilla: fuente.semilla,
         ..Default::default()
     };

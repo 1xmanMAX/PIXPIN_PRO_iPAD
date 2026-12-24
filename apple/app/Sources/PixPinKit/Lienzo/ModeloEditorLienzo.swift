@@ -51,6 +51,10 @@ public final class ModeloEditorLienzo: ObservableObject {
     @Published public var error: String?
     /// Lo que ensena la barra de estilo (lo elegido, o el «actual»).
     @Published public private(set) var estilo: EstiloLienzo
+    /// Lo de la letra, la flecha y el numero; y los mandos que tienen sentido
+    /// con lo elegido o con la herramienta.
+    @Published public private(set) var forma: FormaLienzo
+    @Published public private(set) var mandos: [MandoDelEstilo] = []
     /// Hay algo elegido: el panel de estilo sale aunque la herramienta no
     /// dibuje (para cambiarle el color a lo elegido).
     @Published public private(set) var hayElegidos = false
@@ -157,6 +161,8 @@ public final class ModeloEditorLienzo: ObservableObject {
             _ = editor.cambiarEstilo(cambio: .rugosidad(valor: Float(r)))
         }
         estilo = editor.estilo()
+        forma = editor.forma()
+        mandos = editor.mandosDelEstilo()
         let papel = (try? leerLienzo(editor.planoDeVista(x: 0, y: 0, zoom: 1, anchoPx: 1, altoPx: 1)))?.fondo
         // Sin fondo fijo, la regla unica del motor (`es_papel_de_noche`).
         let oscuro: Bool
@@ -264,6 +270,7 @@ public final class ModeloEditorLienzo: ObservableObject {
     /// documento): lo elegido, el estilo y deshacer van tambien a ellos.
     public var alElegir: ((String) -> Void)?
     public var alCambiarEstilo: ((CambioDeEstilo) -> Void)?
+    var alCambiarForma: ((CambioDeForma) -> Void)?
     public var alDeshacer: (() -> Void)?
     public var alRehacer: (() -> Void)?
     /// Empieza (`true`) o acaba el arrastre de un mando del estilo.
@@ -285,6 +292,8 @@ public final class ModeloEditorLienzo: ObservableObject {
             herramienta = editor.herramientaActual()
             if herramienta != antes, herramienta != "borrador" { anterior = nil }
             estilo = editor.estilo()
+            forma = editorDeLaBarra.forma()
+            mandos = editorDeLaBarra.mandosDelEstilo()
             hayElegidos = editor.cuantosElegidos() > 0
             escribiendo = editor.escribiendo()
             vista?.trasCambio()
@@ -325,6 +334,14 @@ public final class ModeloEditorLienzo: ObservableObject {
         if case let .rugosidad(valor) = cambio { nucleo?.recordarLienzoRugosidad(valor: valor) }
     }
 
+    /// Lo mismo con la letra, la flecha o el numero.
+    func cambiarForma(_ cambio: CambioDeForma) {
+        alCambiarForma?(cambio)
+        _ = editor.cambiarForma(cambio: cambio)
+        vista?.trasCambio()
+        refrescarBarra()
+    }
+
     /// **Arrastrando un mando del estilo** (el cuadro del color, sus tiras):
     /// todo el arrastre es un solo paso de deshacer (Windows 8b11e547).
     func empezarArrastreDeEstilo() {
@@ -361,6 +378,10 @@ public final class ModeloEditorLienzo: ObservableObject {
         if h != herramienta { herramienta = h }
         let t = suyo.escribiendo()
         if t != escribiendo { escribiendo = t }
+        let f = suyo.forma()
+        if f != forma { forma = f }
+        let m = suyo.mandosDelEstilo()
+        if m != mandos { mandos = m }
         mirarPapel()
     }
 

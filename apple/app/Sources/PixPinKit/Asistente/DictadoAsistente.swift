@@ -61,7 +61,7 @@ final class DictadoAsistente: ObservableObject {
         // En el iPad el microfono pide su sesion de audio antes del motor.
         do {
             let sesion = AVAudioSession.sharedInstance()
-            try sesion.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker])
+            try sesion.setCategory(.playAndRecord, mode: grabarEn == nil ? .measurement : .default, options: [.duckOthers, .defaultToSpeaker, .allowBluetooth])
             try sesion.setActive(true, options: .notifyOthersOnDeactivation)
         } catch {
             aviso = "No se pudo abrir el micrófono."

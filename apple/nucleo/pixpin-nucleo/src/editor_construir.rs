@@ -55,7 +55,7 @@ fn plantilla(gesto: &Gesto) -> Elemento {
         trazo: gesto.estilo.trazo,
         relleno: gesto.estilo.relleno,
         estilo_relleno: gesto.estilo.estilo_relleno,
-        grosor: gesto.estilo.grosor.de_forma(),
+        grosor: gesto.estilo.grosor_de_forma(),
         estilo: gesto.estilo.estilo,
         rugosidad: gesto.estilo.rugosidad,
         opacidad: gesto.estilo.opacidad,

@@ -35,6 +35,7 @@ final class HerramientasDeTinta {
     /// Los cambios de estilo hechos al editar, para las tintas que se abran
     /// despues: el ultimo de cada clase.
     private(set) var estilos: [(clase: String, cambio: CambioDeEstilo)] = []
+    private var formas: [(clase: String, cambio: CambioDeForma)] = []
     private let nucleo: Nucleo?
     private let noSirven: Set<String>
     private var arrastrando = false
@@ -71,6 +72,7 @@ final class HerramientasDeTinta {
             self.elegir(h)
         }
         m.alCambiarEstilo = { [weak self] c in self?.cambiarEstilo(c) }
+        m.alCambiarForma = { [weak self] c in self?.cambiarForma(c) }
         m.alArrastrarEstilo = { [weak self] empieza in self?.arrastrarEstilo(empieza) }
         m.alDeshacer = { [weak self] in self?.deshacer() }
         m.alRehacer = { [weak self] in self?.rehacer() }
@@ -90,7 +92,7 @@ final class HerramientasDeTinta {
         case .trazo: "trazo"
         case .fondo: "fondo"
         case .relleno: "relleno"
-        case .grosor: "grosor"
+        case .grosor, .grosorLibre: "grosor"
         case .linea: "linea"
         case .rugosidad: "rugosidad"
         case .opacidad: "opacidad"
@@ -106,6 +108,30 @@ final class HerramientasDeTinta {
             let hecho = arrastrando ? ed.arrastrarEstilo(cambio: c) : ed.cambiarEstilo(cambio: c)
             if hecho { tocado = true }
         }
+        repintar()
+        if tocado { alCambiar() }
+    }
+
+    nonisolated static func clase(_ c: CambioDeForma) -> String {
+        switch c {
+        case .familia: "familia"
+        case .tamano: "tamano"
+        case .negrita: "negrita"
+        case .cursiva: "cursiva"
+        case .tachado: "tachado"
+        case .alineacion: "alineacion"
+        case .redondo: "redondo"
+        case .tipoFlecha: "flecha"
+        case .formaSerie: "serie"
+        }
+    }
+
+    private func cambiarForma(_ c: CambioDeForma) {
+        let k = Self.clase(c)
+        formas.removeAll { $0.clase == k }
+        formas.append((clase: k, cambio: c))
+        var tocado = false
+        for ed in editores() where ed.cambiarForma(cambio: c) { tocado = true }
         repintar()
         if tocado { alCambiar() }
     }
@@ -134,6 +160,7 @@ final class HerramientasDeTinta {
             ed.tintaColor(r: color.r, g: color.g, b: color.b, a: 1)
         }
         for e in estilos { _ = ed.cambiarEstilo(cambio: e.cambio) }
+        for f in formas { _ = ed.cambiarForma(cambio: f.cambio) }
     }
 
     /// El color con que se empieza `h`: el resaltador, amarillo; lo demas,

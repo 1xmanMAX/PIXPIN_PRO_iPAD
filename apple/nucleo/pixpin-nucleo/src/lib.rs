@@ -133,8 +133,11 @@ pub mod magia;
 // Fusionar paginas del PDF del proyecto en un lienzo (iPad, 25-oct).
 pub mod arrastrar_original;
 pub mod fusionar_paginas;
+pub mod ocr_de_escaneados;
 pub mod pdf_del_proyecto;
+pub mod pila_lienzo;
 pub mod por_que_se_cerro;
+pub mod tarjeta_de_aviso;
 // La zona al chat como sublienzo y el salto por su enlace (iPad, 25-oct).
 pub mod marcas_lienzo;
 // Marcar el texto leyendo en los lectores (Windows a5b3c24 y a4fd8c8).
@@ -397,6 +400,8 @@ impl Nucleo {
         // fotos para `variante1` (Windows `main.rs`, 0.25.28).
         base_rapida::arrancar(raiz.clone());
         variantes::poner();
+        // Donde se guarda lo leido de los PDF escaneados (Windows `main.rs`).
+        ocr_de_escaneados::preparar(&raiz);
         Ok(Arc::new(Nucleo {
             raiz,
             nombre: nombre_del_aparato,

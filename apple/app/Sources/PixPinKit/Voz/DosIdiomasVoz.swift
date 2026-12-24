@@ -48,7 +48,7 @@ enum DosIdiomasVoz {
         guard let a = ajustes,
               let etiqueta = segundo(a.vozSegundoIdioma, modo: a.vozModoDeIdiomas,
                                      principal: TranscriptorVoz.idiomaPreferido.identifier),
-              TranscriptorVoz.reconocedorLocal(idioma: Locale(identifier: etiqueta)) != nil
+              await TranscriptorVoz.entiende(Locale(identifier: etiqueta))
         else { return primero.segmentos }
         let otro = try? await TranscriptorVoz.transcribirConConfianza(url, idioma: Locale(identifier: etiqueta))
         return elegir(principal: primero, otro: otro)

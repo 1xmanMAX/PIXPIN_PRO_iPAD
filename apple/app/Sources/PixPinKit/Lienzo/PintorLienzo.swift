@@ -132,18 +132,8 @@ public struct PintorLienzo {
             case let .texto(texto, origen, tam, anchoMax, familia, negrita, cursiva, color):
                 // Las ocho letras del lienzo, renglon a renglon con su
                 // interlineado, como Windows (`LetrasLienzo`).
-                if LetrasLienzo.pintar(texto, origen: origen, tam: tam, anchoMax: anchoMax, familia: familia,
-                                       negrita: negrita, cursiva: cursiva, color: color.cg, en: ctx) {
-                    continue
-                }
-                let atributos = PintorLienzo.atributos(tam: tam, familia: familia, negrita: negrita,
-                                                       cursiva: cursiva, color: color)
-                let ancho = anchoMax > 0 && anchoMax < 1e6 ? anchoMax : .greatestFiniteMagnitude
-                UIGraphicsPushContext(ctx)
-                (texto as NSString).draw(
-                    with: CGRect(x: origen.x, y: origen.y, width: ancho, height: .greatestFiniteMagnitude),
-                    options: [.usesLineFragmentOrigin], attributes: atributos, context: nil)
-                UIGraphicsPopContext()
+                LetrasLienzo.pintar(texto, origen: origen, tam: tam, anchoMax: anchoMax, familia: familia,
+                                    negrita: negrita, cursiva: cursiva, color: color.cg, en: ctx)
             case let .rotulo(texto, origen, tam, familia, color, halo, grosorHalo, centro, angulo):
                 ctx.saveGState()
                 ctx.translateBy(x: centro.x, y: centro.y)

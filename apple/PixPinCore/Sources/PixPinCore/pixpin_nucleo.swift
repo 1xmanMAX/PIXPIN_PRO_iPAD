@@ -4275,6 +4275,13 @@ public protocol EditorLienzoProtocol: AnyObject, Sendable {
     func cambiarEstiloSinEscala(cambio: CambioDeEstilo)  -> Bool
     
     /**
+     * **Cambia lo de la letra, la flecha o el numero**: para lo proximo y
+     * para lo elegido (tambien el texto que se esta escribiendo), en un paso
+     * de deshacer. Devuelve si cambio el dibujo.
+     */
+    func cambiarForma(cambio: CambioDeForma)  -> Bool
+    
+    /**
      * Abre el paso del arrastre (si no hay un gesto a medias).
      */
     func empezarArrastreDeEstilo() 
@@ -4284,6 +4291,17 @@ public protocol EditorLienzoProtocol: AnyObject, Sendable {
      * siga vivo) o el «actual» con el que nace lo proximo.
      */
     func estilo()  -> EstiloLienzo
+    
+    /**
+     * Lo de la letra, la flecha y el numero: de lo elegido o de lo proximo.
+     */
+    func forma()  -> FormaLienzo
+    
+    /**
+     * **Los mandos de lo elegido** (los comunes a todo) o, sin nada, los de
+     * la herramienta: con la letra no sale el grosor de una linea.
+     */
+    func mandosDelEstilo()  -> [MandoDelEstilo]
     
     /**
      * Si el papel es de noche (la regla unica del motor,
@@ -5333,6 +5351,21 @@ open func cambiarEstiloSinEscala(cambio: CambioDeEstilo) -> Bool  {
 }
     
     /**
+     * **Cambia lo de la letra, la flecha o el numero**: para lo proximo y
+     * para lo elegido (tambien el texto que se esta escribiendo), en un paso
+     * de deshacer. Devuelve si cambio el dibujo.
+     */
+open func cambiarForma(cambio: CambioDeForma) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_editorlienzo_cambiar_forma(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCambioDeForma_lower(cambio),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Abre el paso del arrastre (si no hay un gesto a medias).
      */
 open func empezarArrastreDeEstilo()  {try! rustCall() {
@@ -5351,6 +5384,31 @@ open func estilo() -> EstiloLienzo  {
     return try!  FfiConverterTypeEstiloLienzo_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_editorlienzo_estilo(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Lo de la letra, la flecha y el numero: de lo elegido o de lo proximo.
+     */
+open func forma() -> FormaLienzo  {
+    return try!  FfiConverterTypeFormaLienzo_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_editorlienzo_forma(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Los mandos de lo elegido** (los comunes a todo) o, sin nada, los de
+     * la herramienta: con la letra no sale el grosor de una linea.
+     */
+open func mandosDelEstilo() -> [MandoDelEstilo]  {
+    return try!  FfiConverterSequenceTypeMandoDelEstilo.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_editorlienzo_mandos_del_estilo(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -16027,6 +16085,19 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func paginaDeObra(ruta: String, textos: CatalogoDeTextos)  -> PaginaDeObra
     
     /**
+     * **Guarda lo que leyo Vision** de la hoja `pagina` (de una imagen de
+     * `ancho` x `alto` px). Devuelve si quedo guardado (no si el PDF lleva
+     * contrasena).
+     */
+    func guardarOcrDeHoja(ruta: String, pagina: UInt32, palabras: [PalabraLeida], ancho: UInt32, alto: UInt32)  -> Bool
+    
+    /**
+     * **El texto ya leido por el OCR** de la hoja `pagina` de un PDF (para
+     * el indice de busqueda). `None` si aun no se leyo.
+     */
+    func textoOcrDeHoja(ruta: String, pagina: UInt32)  -> String?
+    
+    /**
      * **La copia moderna** de un Office antiguo, sin Office (bloquea un
      * momento: de un hilo de fondo si es grande).
      */
@@ -16118,6 +16189,19 @@ public protocol NucleoProtocol: AnyObject, Sendable {
      * **Pone el favorito `id`** centrado en lo que se ve, como una pieza.
      */
     func ponerPiezaFavorita(editor: EditorLienzo, id: String, x0: Float, y0: Float, x1: Float, y1: Float)  -> Bool
+    
+    /**
+     * **Apila texto y fotos (PNG) en el lienzo `referencia` del chat**: en
+     * el editor abierto si lo esta, si no en su fichero.
+     */
+    func apilarEnLienzo(chat: String, referencia: String, texto: String?, pngs: [Data]) throws  -> Apilado
+    
+    /**
+     * **El lienzo que se llama asi**: en `proyecto` si se dice, si no en
+     * todos; el nombre entero gana a uno que solo lo contiene y, a la par,
+     * el mas nuevo.
+     */
+    func lienzoPorNombre(nombre: String, proyecto: String?)  -> LienzoPorNombre?
     
     /**
      * **Abre un plano DWG o DXF** (por capas). Bloquea (un plano grande
@@ -22192,6 +22276,40 @@ open func paginaDeObra(ruta: String, textos: CatalogoDeTextos) -> PaginaDeObra  
 }
     
     /**
+     * **Guarda lo que leyo Vision** de la hoja `pagina` (de una imagen de
+     * `ancho` x `alto` px). Devuelve si quedo guardado (no si el PDF lleva
+     * contrasena).
+     */
+open func guardarOcrDeHoja(ruta: String, pagina: UInt32, palabras: [PalabraLeida], ancho: UInt32, alto: UInt32) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_guardar_ocr_de_hoja(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ruta),
+        FfiConverterUInt32.lower(pagina),
+        FfiConverterSequenceTypePalabraLeida.lower(palabras),
+        FfiConverterUInt32.lower(ancho),
+        FfiConverterUInt32.lower(alto),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **El texto ya leido por el OCR** de la hoja `pagina` de un PDF (para
+     * el indice de busqueda). `None` si aun no se leyo.
+     */
+open func textoOcrDeHoja(ruta: String, pagina: UInt32) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_texto_ocr_de_hoja(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ruta),
+        FfiConverterUInt32.lower(pagina),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **La copia moderna** de un Office antiguo, sin Office (bloquea un
      * momento: de un hilo de fondo si es grande).
      */
@@ -22433,6 +22551,39 @@ open func ponerPiezaFavorita(editor: EditorLienzo, id: String, x0: Float, y0: Fl
         FfiConverterFloat.lower(y0),
         FfiConverterFloat.lower(x1),
         FfiConverterFloat.lower(y1),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Apila texto y fotos (PNG) en el lienzo `referencia` del chat**: en
+     * el editor abierto si lo esta, si no en su fichero.
+     */
+open func apilarEnLienzo(chat: String, referencia: String, texto: String?, pngs: [Data])throws  -> Apilado  {
+    return try  FfiConverterTypeApilado_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_apilar_en_lienzo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chat),
+        FfiConverterString.lower(referencia),
+        FfiConverterOptionString.lower(texto),
+        FfiConverterSequenceData.lower(pngs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **El lienzo que se llama asi**: en `proyecto` si se dice, si no en
+     * todos; el nombre entero gana a uno que solo lo contiene y, a la par,
+     * el mas nuevo.
+     */
+open func lienzoPorNombre(nombre: String, proyecto: String?) -> LienzoPorNombre?  {
+    return try!  FfiConverterOptionTypeLienzoPorNombre.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_lienzo_por_nombre(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(nombre),
+        FfiConverterOptionString.lower(proyecto),uniffiCallStatus
     )
 })
 }
@@ -32692,6 +32843,85 @@ public func FfiConverterTypeAparatoDelGrupo_lift(_ buf: RustBuffer) throws -> Ap
 #endif
 public func FfiConverterTypeAparatoDelGrupo_lower(_ value: AparatoDelGrupo) -> RustBuffer {
     return FfiConverterTypeAparatoDelGrupo.lower(value)
+}
+
+
+/**
+ * Lo que paso al mandar.
+ */
+public struct Apilado: Equatable, Hashable {
+    /**
+     * Si estaba abierto (entro en vivo: Swift repinta y apunta las fotos).
+     */
+    public var enVivo: Bool
+    /**
+     * Cuantas cosas entraron.
+     */
+    public var cosas: UInt32
+    /**
+     * Las fotos nuevas, para el editor abierto.
+     */
+    public var fotos: [ImagenDelLienzo]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Si estaba abierto (entro en vivo: Swift repinta y apunta las fotos).
+         */enVivo: Bool, 
+        /**
+         * Cuantas cosas entraron.
+         */cosas: UInt32, 
+        /**
+         * Las fotos nuevas, para el editor abierto.
+         */fotos: [ImagenDelLienzo]) {
+        self.enVivo = enVivo
+        self.cosas = cosas
+        self.fotos = fotos
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Apilado: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeApilado: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Apilado {
+        return
+            try Apilado(
+                enVivo: FfiConverterBool.read(from: &buf), 
+                cosas: FfiConverterUInt32.read(from: &buf), 
+                fotos: FfiConverterSequenceTypeImagenDelLienzo.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Apilado, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.enVivo, into: &buf)
+        FfiConverterUInt32.write(value.cosas, into: &buf)
+        FfiConverterSequenceTypeImagenDelLienzo.write(value.fotos, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApilado_lift(_ buf: RustBuffer) throws -> Apilado {
+    return try FfiConverterTypeApilado.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApilado_lower(_ value: Apilado) -> RustBuffer {
+    return FfiConverterTypeApilado.lower(value)
 }
 
 
@@ -45054,6 +45284,101 @@ public func FfiConverterTypeEstiloCeldaHoja_lower(_ value: EstiloCeldaHoja) -> R
 
 
 /**
+ * Lo que pinta la tarjeta (los colores en `0xAARRGGBB`).
+ */
+public struct EstiloDeAviso: Equatable, Hashable {
+    /**
+     * Los colores del degradado, de arriba abajo.
+     */
+    public var degradado: [UInt32]
+    public var emojis: [String]
+    public var opacidadDeEmojis: Float
+    public var tinta: UInt32
+    public var borde: UInt32
+    /**
+     * El tamano de la letra del texto, en puntos.
+     */
+    public var letra: Float
+    /**
+     * «baja», «normal», «urgente» o «muy-urgente».
+     */
+    public var urgencia: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Los colores del degradado, de arriba abajo.
+         */degradado: [UInt32], emojis: [String], opacidadDeEmojis: Float, tinta: UInt32, borde: UInt32, 
+        /**
+         * El tamano de la letra del texto, en puntos.
+         */letra: Float, 
+        /**
+         * «baja», «normal», «urgente» o «muy-urgente».
+         */urgencia: String) {
+        self.degradado = degradado
+        self.emojis = emojis
+        self.opacidadDeEmojis = opacidadDeEmojis
+        self.tinta = tinta
+        self.borde = borde
+        self.letra = letra
+        self.urgencia = urgencia
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension EstiloDeAviso: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEstiloDeAviso: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EstiloDeAviso {
+        return
+            try EstiloDeAviso(
+                degradado: FfiConverterSequenceUInt32.read(from: &buf), 
+                emojis: FfiConverterSequenceString.read(from: &buf), 
+                opacidadDeEmojis: FfiConverterFloat.read(from: &buf), 
+                tinta: FfiConverterUInt32.read(from: &buf), 
+                borde: FfiConverterUInt32.read(from: &buf), 
+                letra: FfiConverterFloat.read(from: &buf), 
+                urgencia: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EstiloDeAviso, into buf: inout [UInt8]) {
+        FfiConverterSequenceUInt32.write(value.degradado, into: &buf)
+        FfiConverterSequenceString.write(value.emojis, into: &buf)
+        FfiConverterFloat.write(value.opacidadDeEmojis, into: &buf)
+        FfiConverterUInt32.write(value.tinta, into: &buf)
+        FfiConverterUInt32.write(value.borde, into: &buf)
+        FfiConverterFloat.write(value.letra, into: &buf)
+        FfiConverterString.write(value.urgencia, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEstiloDeAviso_lift(_ buf: RustBuffer) throws -> EstiloDeAviso {
+    return try FfiConverterTypeEstiloDeAviso.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEstiloDeAviso_lower(_ value: EstiloDeAviso) -> RustBuffer {
+    return FfiConverterTypeEstiloDeAviso.lower(value)
+}
+
+
+/**
  * Lo que ensena la barra: el estilo de lo elegido (el primero) o, sin
  * nada elegido, el «actual» con el que nace lo proximo.
  */
@@ -45065,6 +45390,11 @@ public struct EstiloLienzo: Equatable, Hashable {
     public var fondo: ColorEstilo?
     public var relleno: RellenoEstilo
     public var grosor: GrosorEstilo
+    /**
+     * El de verdad, en la medida de las figuras (1 fino, 2 medio, 4
+     * grueso... de 0,2 a 40): el del deslizador.
+     */
+    public var grosorLibre: Float
     public var linea: LineaEstilo
     /**
      * 0 arquitecto, 1 artista, 2 caricaturista.
@@ -45080,7 +45410,11 @@ public struct EstiloLienzo: Equatable, Hashable {
     public init(trazo: ColorEstilo, 
         /**
          * `None`: transparente.
-         */fondo: ColorEstilo?, relleno: RellenoEstilo, grosor: GrosorEstilo, linea: LineaEstilo, 
+         */fondo: ColorEstilo?, relleno: RellenoEstilo, grosor: GrosorEstilo, 
+        /**
+         * El de verdad, en la medida de las figuras (1 fino, 2 medio, 4
+         * grueso... de 0,2 a 40): el del deslizador.
+         */grosorLibre: Float, linea: LineaEstilo, 
         /**
          * 0 arquitecto, 1 artista, 2 caricaturista.
          */rugosidad: Float, 
@@ -45091,6 +45425,7 @@ public struct EstiloLienzo: Equatable, Hashable {
         self.fondo = fondo
         self.relleno = relleno
         self.grosor = grosor
+        self.grosorLibre = grosorLibre
         self.linea = linea
         self.rugosidad = rugosidad
         self.opacidad = opacidad
@@ -45116,6 +45451,7 @@ public struct FfiConverterTypeEstiloLienzo: FfiConverterRustBuffer {
                 fondo: FfiConverterOptionTypeColorEstilo.read(from: &buf), 
                 relleno: FfiConverterTypeRellenoEstilo.read(from: &buf), 
                 grosor: FfiConverterTypeGrosorEstilo.read(from: &buf), 
+                grosorLibre: FfiConverterFloat.read(from: &buf), 
                 linea: FfiConverterTypeLineaEstilo.read(from: &buf), 
                 rugosidad: FfiConverterFloat.read(from: &buf), 
                 opacidad: FfiConverterFloat.read(from: &buf)
@@ -45127,6 +45463,7 @@ public struct FfiConverterTypeEstiloLienzo: FfiConverterRustBuffer {
         FfiConverterOptionTypeColorEstilo.write(value.fondo, into: &buf)
         FfiConverterTypeRellenoEstilo.write(value.relleno, into: &buf)
         FfiConverterTypeGrosorEstilo.write(value.grosor, into: &buf)
+        FfiConverterFloat.write(value.grosorLibre, into: &buf)
         FfiConverterTypeLineaEstilo.write(value.linea, into: &buf)
         FfiConverterFloat.write(value.rugosidad, into: &buf)
         FfiConverterFloat.write(value.opacidad, into: &buf)
@@ -48099,6 +48436,115 @@ public func FfiConverterTypeFondoDelPlano_lift(_ buf: RustBuffer) throws -> Fond
 #endif
 public func FfiConverterTypeFondoDelPlano_lower(_ value: FondoDelPlano) -> RustBuffer {
     return FfiConverterTypeFondoDelPlano.lower(value)
+}
+
+
+/**
+ * Lo de una letra, una flecha o un numero que ensena el punto del estilo.
+ */
+public struct FormaLienzo: Equatable, Hashable {
+    /**
+     * El nombre de la letra (`LetraLienzo::nombre`).
+     */
+    public var familia: String
+    public var tamano: Float
+    public var negrita: Bool
+    public var cursiva: Bool
+    public var tachado: Bool
+    /**
+     * 0 izquierda, 1 centro, 2 derecha.
+     */
+    public var alineacion: UInt8
+    public var redondo: Bool
+    /**
+     * 0 recta, 1 curva, 2 de codos.
+     */
+    public var tipoFlecha: UInt8
+    /**
+     * 0 circulo, 1 cuadrado, 2 rombo, 3 triangulo.
+     */
+    public var formaSerie: UInt8
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * El nombre de la letra (`LetraLienzo::nombre`).
+         */familia: String, tamano: Float, negrita: Bool, cursiva: Bool, tachado: Bool, 
+        /**
+         * 0 izquierda, 1 centro, 2 derecha.
+         */alineacion: UInt8, redondo: Bool, 
+        /**
+         * 0 recta, 1 curva, 2 de codos.
+         */tipoFlecha: UInt8, 
+        /**
+         * 0 circulo, 1 cuadrado, 2 rombo, 3 triangulo.
+         */formaSerie: UInt8) {
+        self.familia = familia
+        self.tamano = tamano
+        self.negrita = negrita
+        self.cursiva = cursiva
+        self.tachado = tachado
+        self.alineacion = alineacion
+        self.redondo = redondo
+        self.tipoFlecha = tipoFlecha
+        self.formaSerie = formaSerie
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FormaLienzo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFormaLienzo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FormaLienzo {
+        return
+            try FormaLienzo(
+                familia: FfiConverterString.read(from: &buf), 
+                tamano: FfiConverterFloat.read(from: &buf), 
+                negrita: FfiConverterBool.read(from: &buf), 
+                cursiva: FfiConverterBool.read(from: &buf), 
+                tachado: FfiConverterBool.read(from: &buf), 
+                alineacion: FfiConverterUInt8.read(from: &buf), 
+                redondo: FfiConverterBool.read(from: &buf), 
+                tipoFlecha: FfiConverterUInt8.read(from: &buf), 
+                formaSerie: FfiConverterUInt8.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FormaLienzo, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.familia, into: &buf)
+        FfiConverterFloat.write(value.tamano, into: &buf)
+        FfiConverterBool.write(value.negrita, into: &buf)
+        FfiConverterBool.write(value.cursiva, into: &buf)
+        FfiConverterBool.write(value.tachado, into: &buf)
+        FfiConverterUInt8.write(value.alineacion, into: &buf)
+        FfiConverterBool.write(value.redondo, into: &buf)
+        FfiConverterUInt8.write(value.tipoFlecha, into: &buf)
+        FfiConverterUInt8.write(value.formaSerie, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFormaLienzo_lift(_ buf: RustBuffer) throws -> FormaLienzo {
+    return try FfiConverterTypeFormaLienzo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFormaLienzo_lower(_ value: FormaLienzo) -> RustBuffer {
+    return FfiConverterTypeFormaLienzo.lower(value)
 }
 
 
@@ -53333,6 +53779,63 @@ public func FfiConverterTypeLetraDeLectura_lower(_ value: LetraDeLectura) -> Rus
 
 
 /**
+ * Una letra del lienzo: su nombre de familia y como se dice.
+ */
+public struct LetraLienzo: Equatable, Hashable {
+    public var nombre: String
+    public var etiqueta: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(nombre: String, etiqueta: String) {
+        self.nombre = nombre
+        self.etiqueta = etiqueta
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LetraLienzo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLetraLienzo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LetraLienzo {
+        return
+            try LetraLienzo(
+                nombre: FfiConverterString.read(from: &buf), 
+                etiqueta: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LetraLienzo, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.etiqueta, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLetraLienzo_lift(_ buf: RustBuffer) throws -> LetraLienzo {
+    return try FfiConverterTypeLetraLienzo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLetraLienzo_lower(_ value: LetraLienzo) -> RustBuffer {
+    return FfiConverterTypeLetraLienzo.lower(value)
+}
+
+
+/**
  * Una letra de la tabla de [`PaginaOffice`].
  */
 public struct LetraOffice: Equatable, Hashable {
@@ -53553,6 +54056,67 @@ public func FfiConverterTypeLienzoPlano_lift(_ buf: RustBuffer) throws -> Lienzo
 #endif
 public func FfiConverterTypeLienzoPlano_lower(_ value: LienzoPlano) -> RustBuffer {
     return FfiConverterTypeLienzoPlano.lower(value)
+}
+
+
+/**
+ * Un lienzo encontrado por su nombre.
+ */
+public struct LienzoPorNombre: Equatable, Hashable {
+    public var chat: String
+    public var referencia: String
+    public var nombre: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(chat: String, referencia: String, nombre: String) {
+        self.chat = chat
+        self.referencia = referencia
+        self.nombre = nombre
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LienzoPorNombre: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLienzoPorNombre: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LienzoPorNombre {
+        return
+            try LienzoPorNombre(
+                chat: FfiConverterString.read(from: &buf), 
+                referencia: FfiConverterString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LienzoPorNombre, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.chat, into: &buf)
+        FfiConverterString.write(value.referencia, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLienzoPorNombre_lift(_ buf: RustBuffer) throws -> LienzoPorNombre {
+    return try FfiConverterTypeLienzoPorNombre.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLienzoPorNombre_lower(_ value: LienzoPorNombre) -> RustBuffer {
+    return FfiConverterTypeLienzoPorNombre.lower(value)
 }
 
 
@@ -60438,6 +61002,67 @@ public func FfiConverterTypeParamAutomatizacion_lift(_ buf: RustBuffer) throws -
 #endif
 public func FfiConverterTypeParamAutomatizacion_lower(_ value: ParamAutomatizacion) -> RustBuffer {
     return FfiConverterTypeParamAutomatizacion.lower(value)
+}
+
+
+/**
+ * Un parrafo de una nota de voz con sus palabras (sin tiempos, vacias).
+ */
+public struct ParrafoDeVoz: Equatable, Hashable {
+    public var ms: Int64?
+    public var texto: String
+    public var palabras: [PalabraQueSuena]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(ms: Int64?, texto: String, palabras: [PalabraQueSuena]) {
+        self.ms = ms
+        self.texto = texto
+        self.palabras = palabras
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ParrafoDeVoz: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeParrafoDeVoz: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ParrafoDeVoz {
+        return
+            try ParrafoDeVoz(
+                ms: FfiConverterOptionInt64.read(from: &buf), 
+                texto: FfiConverterString.read(from: &buf), 
+                palabras: FfiConverterSequenceTypePalabraQueSuena.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ParrafoDeVoz, into buf: inout [UInt8]) {
+        FfiConverterOptionInt64.write(value.ms, into: &buf)
+        FfiConverterString.write(value.texto, into: &buf)
+        FfiConverterSequenceTypePalabraQueSuena.write(value.palabras, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeParrafoDeVoz_lift(_ buf: RustBuffer) throws -> ParrafoDeVoz {
+    return try FfiConverterTypeParrafoDeVoz.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeParrafoDeVoz_lower(_ value: ParrafoDeVoz) -> RustBuffer {
+    return FfiConverterTypeParrafoDeVoz.lower(value)
 }
 
 
@@ -74590,6 +75215,11 @@ public enum CambioDeEstilo: Equatable, Hashable {
     )
     case grosor(grosor: GrosorEstilo
     )
+    /**
+     * Uno cualquiera (`EstiloLienzo::grosor_libre`).
+     */
+    case grosorLibre(valor: Float
+    )
     case linea(linea: LineaEstilo
     )
     case rugosidad(valor: Float
@@ -74629,13 +75259,16 @@ public struct FfiConverterTypeCambioDeEstilo: FfiConverterRustBuffer {
         case 4: return .grosor(grosor: try FfiConverterTypeGrosorEstilo.read(from: &buf)
         )
         
-        case 5: return .linea(linea: try FfiConverterTypeLineaEstilo.read(from: &buf)
+        case 5: return .grosorLibre(valor: try FfiConverterFloat.read(from: &buf)
         )
         
-        case 6: return .rugosidad(valor: try FfiConverterFloat.read(from: &buf)
+        case 6: return .linea(linea: try FfiConverterTypeLineaEstilo.read(from: &buf)
         )
         
-        case 7: return .opacidad(valor: try FfiConverterFloat.read(from: &buf)
+        case 7: return .rugosidad(valor: try FfiConverterFloat.read(from: &buf)
+        )
+        
+        case 8: return .opacidad(valor: try FfiConverterFloat.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -74666,18 +75299,23 @@ public struct FfiConverterTypeCambioDeEstilo: FfiConverterRustBuffer {
             FfiConverterTypeGrosorEstilo.write(grosor, into: &buf)
             
         
-        case let .linea(linea):
+        case let .grosorLibre(valor):
             writeInt(&buf, Int32(5))
+            FfiConverterFloat.write(valor, into: &buf)
+            
+        
+        case let .linea(linea):
+            writeInt(&buf, Int32(6))
             FfiConverterTypeLineaEstilo.write(linea, into: &buf)
             
         
         case let .rugosidad(valor):
-            writeInt(&buf, Int32(6))
+            writeInt(&buf, Int32(7))
             FfiConverterFloat.write(valor, into: &buf)
             
         
         case let .opacidad(valor):
-            writeInt(&buf, Int32(7))
+            writeInt(&buf, Int32(8))
             FfiConverterFloat.write(valor, into: &buf)
             
         }
@@ -74697,6 +75335,151 @@ public func FfiConverterTypeCambioDeEstilo_lift(_ buf: RustBuffer) throws -> Cam
 #endif
 public func FfiConverterTypeCambioDeEstilo_lower(_ value: CambioDeEstilo) -> RustBuffer {
     return FfiConverterTypeCambioDeEstilo.lower(value)
+}
+
+
+
+/**
+ * Un cambio de lo de arriba.
+ */
+
+public enum CambioDeForma: Equatable, Hashable {
+    
+    case familia(nombre: String
+    )
+    case tamano(valor: Float
+    )
+    case negrita(si: Bool
+    )
+    case cursiva(si: Bool
+    )
+    case tachado(si: Bool
+    )
+    case alineacion(cual: UInt8
+    )
+    case redondo(si: Bool
+    )
+    case tipoFlecha(cual: UInt8
+    )
+    case formaSerie(cual: UInt8
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CambioDeForma: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCambioDeForma: FfiConverterRustBuffer {
+    typealias SwiftType = CambioDeForma
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CambioDeForma {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .familia(nombre: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 2: return .tamano(valor: try FfiConverterFloat.read(from: &buf)
+        )
+        
+        case 3: return .negrita(si: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 4: return .cursiva(si: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 5: return .tachado(si: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 6: return .alineacion(cual: try FfiConverterUInt8.read(from: &buf)
+        )
+        
+        case 7: return .redondo(si: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 8: return .tipoFlecha(cual: try FfiConverterUInt8.read(from: &buf)
+        )
+        
+        case 9: return .formaSerie(cual: try FfiConverterUInt8.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CambioDeForma, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .familia(nombre):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(nombre, into: &buf)
+            
+        
+        case let .tamano(valor):
+            writeInt(&buf, Int32(2))
+            FfiConverterFloat.write(valor, into: &buf)
+            
+        
+        case let .negrita(si):
+            writeInt(&buf, Int32(3))
+            FfiConverterBool.write(si, into: &buf)
+            
+        
+        case let .cursiva(si):
+            writeInt(&buf, Int32(4))
+            FfiConverterBool.write(si, into: &buf)
+            
+        
+        case let .tachado(si):
+            writeInt(&buf, Int32(5))
+            FfiConverterBool.write(si, into: &buf)
+            
+        
+        case let .alineacion(cual):
+            writeInt(&buf, Int32(6))
+            FfiConverterUInt8.write(cual, into: &buf)
+            
+        
+        case let .redondo(si):
+            writeInt(&buf, Int32(7))
+            FfiConverterBool.write(si, into: &buf)
+            
+        
+        case let .tipoFlecha(cual):
+            writeInt(&buf, Int32(8))
+            FfiConverterUInt8.write(cual, into: &buf)
+            
+        
+        case let .formaSerie(cual):
+            writeInt(&buf, Int32(9))
+            FfiConverterUInt8.write(cual, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCambioDeForma_lift(_ buf: RustBuffer) throws -> CambioDeForma {
+    return try FfiConverterTypeCambioDeForma.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCambioDeForma_lower(_ value: CambioDeForma) -> RustBuffer {
+    return FfiConverterTypeCambioDeForma.lower(value)
 }
 
 
@@ -78871,6 +79654,174 @@ public func FfiConverterTypeLuzIa_lift(_ buf: RustBuffer) throws -> LuzIa {
 #endif
 public func FfiConverterTypeLuzIa_lower(_ value: LuzIa) -> RustBuffer {
     return FfiConverterTypeLuzIa.lower(value)
+}
+
+
+
+/**
+ * Un mando del punto del estilo.
+ */
+
+public enum MandoDelEstilo: Equatable, Hashable {
+    
+    case trazo
+    case grosor
+    case opacidad
+    case linea
+    case rugosidad
+    case fondo
+    case relleno
+    /**
+     * En pico o redondas.
+     */
+    case esquinas
+    /**
+     * Recta, curva o de codos.
+     */
+    case tipoFlecha
+    /**
+     * La letra de un texto (y la de un numero, una cota...) y su tamano.
+     */
+    case letra
+    case tamano
+    /**
+     * Negrita, cursiva y tachado.
+     */
+    case cara
+    case alineacion
+    /**
+     * En que va metido un numero.
+     */
+    case formaSerie
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MandoDelEstilo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMandoDelEstilo: FfiConverterRustBuffer {
+    typealias SwiftType = MandoDelEstilo
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MandoDelEstilo {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .trazo
+        
+        case 2: return .grosor
+        
+        case 3: return .opacidad
+        
+        case 4: return .linea
+        
+        case 5: return .rugosidad
+        
+        case 6: return .fondo
+        
+        case 7: return .relleno
+        
+        case 8: return .esquinas
+        
+        case 9: return .tipoFlecha
+        
+        case 10: return .letra
+        
+        case 11: return .tamano
+        
+        case 12: return .cara
+        
+        case 13: return .alineacion
+        
+        case 14: return .formaSerie
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MandoDelEstilo, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .trazo:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .grosor:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .opacidad:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .linea:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .rugosidad:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .fondo:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .relleno:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .esquinas:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .tipoFlecha:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .letra:
+            writeInt(&buf, Int32(10))
+        
+        
+        case .tamano:
+            writeInt(&buf, Int32(11))
+        
+        
+        case .cara:
+            writeInt(&buf, Int32(12))
+        
+        
+        case .alineacion:
+            writeInt(&buf, Int32(13))
+        
+        
+        case .formaSerie:
+            writeInt(&buf, Int32(14))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMandoDelEstilo_lift(_ buf: RustBuffer) throws -> MandoDelEstilo {
+    return try FfiConverterTypeMandoDelEstilo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMandoDelEstilo_lower(_ value: MandoDelEstilo) -> RustBuffer {
+    return FfiConverterTypeMandoDelEstilo.lower(value)
 }
 
 
@@ -84760,6 +85711,30 @@ fileprivate struct FfiConverterOptionTypeLienzoPlano: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeLienzoPorNombre: FfiConverterRustBuffer {
+    typealias SwiftType = LienzoPorNombre?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeLienzoPorNombre.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeLienzoPorNombre.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeListaMac: FfiConverterRustBuffer {
     typealias SwiftType = ListaMac?
 
@@ -86537,6 +87512,31 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceData: FfiConverterRustBuffer {
+    typealias SwiftType = [Data]
+
+    public static func write(_ value: [Data], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterData.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Data] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Data]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterData.read(from: &buf))
         }
         return seq
     }
@@ -90270,6 +91270,31 @@ fileprivate struct FfiConverterSequenceTypeLetraDeLectura: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeLetraLienzo: FfiConverterRustBuffer {
+    typealias SwiftType = [LetraLienzo]
+
+    public static func write(_ value: [LetraLienzo], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLetraLienzo.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LetraLienzo] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LetraLienzo]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLetraLienzo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeLetraOffice: FfiConverterRustBuffer {
     typealias SwiftType = [LetraOffice]
 
@@ -91312,6 +92337,31 @@ fileprivate struct FfiConverterSequenceTypeParamAutomatizacion: FfiConverterRust
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeParamAutomatizacion.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeParrafoDeVoz: FfiConverterRustBuffer {
+    typealias SwiftType = [ParrafoDeVoz]
+
+    public static func write(_ value: [ParrafoDeVoz], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeParrafoDeVoz.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ParrafoDeVoz] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ParrafoDeVoz]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeParrafoDeVoz.read(from: &buf))
         }
         return seq
     }
@@ -93287,6 +94337,31 @@ fileprivate struct FfiConverterSequenceTypeEventoDeOreja: FfiConverterRustBuffer
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeEventoDeOreja.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeMandoDelEstilo: FfiConverterRustBuffer {
+    typealias SwiftType = [MandoDelEstilo]
+
+    public static func write(_ value: [MandoDelEstilo], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMandoDelEstilo.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MandoDelEstilo] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MandoDelEstilo]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMandoDelEstilo.read(from: &buf))
         }
         return seq
     }
@@ -95444,6 +96519,16 @@ public func ladoDelPuntoDeEstilo(grosor: GrosorEstilo) -> Float  {
 })
 }
 /**
+ * **Las letras del lienzo**, en su orden.
+ */
+public func letrasDelLienzo() -> [LetraLienzo]  {
+    return try!  FfiConverterSequenceTypeLetraLienzo.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_letras_del_lienzo(uniffiCallStatus
+    )
+})
+}
+/**
  * **Donde cae cada uno de los `n` del abanico** del rincon de arriba a la
  * izquierda (hacia el lienzo), en puntos.
  */
@@ -95928,6 +97013,19 @@ public func palabraQueSuena(palabras: [PalabraQueSuena], ms: Int64) -> UInt32?  
     uniffi_pixpin_nucleo_fn_func_palabra_que_suena(
         FfiConverterSequenceTypePalabraQueSuena.lower(palabras),
         FfiConverterInt64.lower(ms),uniffiCallStatus
+    )
+})
+}
+/**
+ * **El texto de una nota de voz para seguirlo palabra a palabra** mientras
+ * suena: los parrafos de `transcripcion` con las de `<audio>.palabras.json`.
+ */
+public func parrafosDeLaVoz(audio: String, transcripcion: String) -> [ParrafoDeVoz]  {
+    return try!  FfiConverterSequenceTypeParrafoDeVoz.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_parrafos_de_la_voz(
+        FfiConverterString.lower(audio),
+        FfiConverterString.lower(transcripcion),uniffiCallStatus
     )
 })
 }
@@ -99052,6 +100150,20 @@ public func gruposDeTareas(listas: [ListaTareas], busqueda: String, desfaseMs: I
 })
 }
 /**
+ * **El estilo de la tarjeta** de una tarea: su texto tal cual (`crudo`),
+ * su lista y si el Mac esta en modo oscuro.
+ */
+public func estiloDeAviso(crudo: String, lista: String, oscuro: Bool) -> EstiloDeAviso  {
+    return try!  FfiConverterTypeEstiloDeAviso_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_estilo_de_aviso(
+        FfiConverterString.lower(crudo),
+        FfiConverterString.lower(lista),
+        FfiConverterBool.lower(oscuro),uniffiCallStatus
+    )
+})
+}
+/**
  * **El catalogo de la app**: el idioma de `pixpinmax.toml` de la carpeta
  * de datos `raiz` (si no se puede leer, el del Mac).
  */
@@ -99736,6 +100848,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_lado_del_punto_de_estilo() != 23477) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_func_letras_del_lienzo() != 57707) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_func_sitios_del_abanico_de_estilo() != 46985) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -99845,6 +100960,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_palabra_que_suena() != 53771) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_parrafos_de_la_voz() != 10625) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_fecha_con_dia() != 44306) {
@@ -100592,6 +101710,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_grupos_de_tareas() != 62351) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_estilo_de_aviso() != 63121) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_textos_de_la_app() != 51172) {
@@ -101692,6 +102813,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_pagina_de_obra() != 10549) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_guardar_ocr_de_hoja() != 23056) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_texto_ocr_de_hoja() != 31887) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_convertir_office_antiguo() != 23121) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -101738,6 +102865,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_poner_pieza_favorita() != 2341) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_apilar_en_lienzo() != 1011) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_lienzo_por_nombre() != 1775) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_abrir_plano() != 5693) {
@@ -102358,10 +103491,19 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_cambiar_estilo_sin_escala() != 6247) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_cambiar_forma() != 23694) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_empezar_arrastre_de_estilo() != 61656) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_estilo() != 48239) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_forma() != 62787) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_mandos_del_estilo() != 14807) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_papel_de_noche() != 6437) {

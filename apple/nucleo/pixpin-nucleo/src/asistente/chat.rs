@@ -186,7 +186,7 @@ pub fn mencion_de_lienzo(m: &Nota) -> String {
     format!("{MENCION_LIENZO}{}", nombre_de_lienzo(m).replace(char::is_whitespace, "_"))
 }
 
-fn sin_tildes(s: &str) -> String {
+pub(crate) fn sin_tildes(s: &str) -> String {
     s.to_lowercase()
         .chars()
         .map(|c| match c {
