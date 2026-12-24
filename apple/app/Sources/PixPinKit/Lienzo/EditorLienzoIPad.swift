@@ -129,6 +129,14 @@ public struct EditorLienzoIPad: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
             if case let .listo(modelo) = carga.estado { modelo.guardarAhora(terminarTexto: false) }
         }
+        // Fotos y texto mandados a este lienzo por su nombre, en vivo.
+        .onReceive(NotificationCenter.default.publisher(for: .pixpinApilado)) { n in
+            guard case let .listo(modelo) = carga.estado, let r = modelo.referencia, n.object as? String == r else { return }
+            for f in n.userInfo?["fotos"] as? [ImagenDelLienzo] ?? [] {
+                modelo.anadirFoto(f.idObjeto, URL(fileURLWithPath: f.ruta))
+            }
+            modelo.vista?.trasCambio()
+        }
         .onDisappear { carga.cerrar() }
         .onAppear { if case let .listo(modelo) = carga.estado { modelo.editor.alFrente() } }
     }

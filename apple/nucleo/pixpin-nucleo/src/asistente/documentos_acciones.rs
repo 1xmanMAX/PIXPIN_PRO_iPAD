@@ -427,7 +427,15 @@ pub fn paginas(app: Option<&dyn AppIa>, ruta: &Path, parar: &dyn Fn() -> bool) -
     textos.resize_with(altos.len(), || PaginaDeTexto { texto: String::new(), cajas: Vec::new() });
     let mut leidas = 0;
     for (i, t) in textos.iter_mut().enumerate() {
-        if t.texto.trim().chars().count() >= 20 || leidas >= MAX_OCR {
+        if t.texto.trim().chars().count() >= 20 {
+            continue;
+        }
+        // Lo leido otro dia (`ocr_de_escaneados`): sin volver a leerla.
+        if let Some((palabras, ancho, alto)) = crate::ocr_de_escaneados::ya_leida(ruta, i as u32) {
+            *t = pagina_de_ocr(&palabras, ancho, alto);
+            continue;
+        }
+        if leidas >= MAX_OCR {
             continue;
         }
         if parar() {
@@ -435,6 +443,7 @@ pub fn paginas(app: Option<&dyn AppIa>, ruta: &Path, parar: &dyn Fn() -> bool) -
         }
         leidas += 1;
         let Some((palabras, ancho, alto)) = ocr_de_pagina(app, ruta, i, ANCHO_OCR) else { continue };
+        crate::ocr_de_escaneados::guardar(ruta, i as u32, &palabras, ancho, alto);
         *t = pagina_de_ocr(&palabras, ancho, alto);
     }
     Ok(Paginas { textos, altos })

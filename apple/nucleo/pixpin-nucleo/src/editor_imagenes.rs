@@ -257,7 +257,7 @@ impl EditorLienzo {
         Ok(())
     }
 
-    fn meter_png(
+    pub(crate) fn meter_png(
         &self,
         png: &[u8],
         figura: impl FnOnce(u64) -> (Elemento, bool),

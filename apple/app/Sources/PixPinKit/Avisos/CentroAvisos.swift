@@ -507,6 +507,16 @@ struct TarjetaAviso: View {
     let a: AvisoEnLaApp
     /// Cuando salio (el latido del borde cuenta desde ahi).
     @State private var salio = Date()
+    @Environment(\.colorScheme) private var esquema
+
+    /// **El aspecto propio de la tarjeta de una tarea** (Windows
+    /// `tarjeta_de_aviso.rs`): su degradado por el tema o rojo si urgente,
+    /// para que no se funda con lo de debajo. `nil` en los demas avisos.
+    private var estilo: EstiloDeAviso? {
+        guard a.aviso.categoria == .recordatorioTarea else { return nil }
+        return estiloDeAviso(crudo: a.aviso.texto, lista: a.aviso.datos[AvisosRecordatorio.claveLista] ?? "",
+                             oscuro: esquema == .dark)
+    }
 
     /// La fuerza con que pide atencion; `nil`, quieta.
     private var atencion: AtencionDeTarjeta? {
@@ -530,11 +540,21 @@ struct TarjetaAviso: View {
                     Image(uiImage: foto).resizable().scaledToFill()
                         .frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: 6))
                 } else {
-                    Image(systemName: icono).font(.title2).foregroundStyle(.orange)
+                    Image(systemName: icono).font(.title2).foregroundStyle(estilo == nil ? Color.orange : Color.white)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(a.aviso.titulo).font(.headline)
-                    Text(a.aviso.texto).font(.subheadline).lineLimit(4)
+                    if let estilo {
+                        // El texto entero, con la letra por lo largo; si no
+                        // cabe, se desplaza.
+                        ScrollView {
+                            Text(a.aviso.texto).font(.system(size: CGFloat(min(estilo.letra, 19)), weight: .semibold))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .frame(maxHeight: 160).fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text(a.aviso.texto).font(.subheadline).lineLimit(4)
+                    }
                 }
                 Spacer(minLength: 0)
                 Button { a.responder(.cerrar) } label: {
@@ -557,7 +577,17 @@ struct TarjetaAviso: View {
             }
         }
         .padding(12)
-        .cristal(RoundedRectangle(cornerRadius: 14))
+        .foregroundStyle(estilo.map { Color(argb: $0.tinta) } ?? Color.primary)
+        .shadow(color: estilo == nil ? .clear : .black.opacity(0.35), radius: 1, y: 1)
+        .background {
+            if let estilo {
+                FondoDeTarjeta(estilo: estilo)
+            } else {
+                RoundedRectangle(cornerRadius: 14).fill(.regularMaterial)
+            }
+        }
+        .overlay(RoundedRectangle(cornerRadius: 14)
+            .strokeBorder(estilo.map { Color(argb: $0.borde) } ?? Color(uiColor: .separator)))
         .overlay {
             if let atencion {
                 TimelineView(.animation(minimumInterval: 1.0 / 30, paused: false)) { ctx in
@@ -568,5 +598,43 @@ struct TarjetaAviso: View {
                 .allowsHitTesting(false)
             }
         }
+    }
+}
+
+/// El fondo de la tarjeta de una tarea: el degradado y, encima, los emojis
+/// de su tema en rejilla y con poca opacidad.
+private struct FondoDeTarjeta: View {
+    let estilo: EstiloDeAviso
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 14)
+            .fill(LinearGradient(colors: estilo.degradado.map { Color(argb: $0) },
+                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay {
+                GeometryReader { g in
+                    let paso: CGFloat = 34
+                    let columnas = max(1, Int(g.size.width / paso) + 1)
+                    let filas = max(1, Int(g.size.height / paso) + 1)
+                    ForEach(0 ..< filas * columnas, id: \.self) { i in
+                        let (f, c) = (i / columnas, i % columnas)
+                        Text(estilo.emojis.isEmpty ? "" : estilo.emojis[(f + c) % estilo.emojis.count])
+                            .font(.system(size: 18))
+                            .rotationEffect(.degrees(f % 2 == 0 ? -12 : 10))
+                            .position(x: CGFloat(c) * paso + (f % 2 == 0 ? paso / 2 : 0) + 6,
+                                      y: CGFloat(f) * paso + paso / 2)
+                    }
+                }
+                .opacity(Double(estilo.opacidadDeEmojis))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .allowsHitTesting(false)
+            }
+    }
+}
+
+extension Color {
+    /// Un color `0xAARRGGBB` del nucleo.
+    init(argb c: UInt32) {
+        self.init(.sRGB, red: Double((c >> 16) & 0xFF) / 255, green: Double((c >> 8) & 0xFF) / 255,
+                  blue: Double(c & 0xFF) / 255, opacity: Double((c >> 24) & 0xFF) / 255)
     }
 }

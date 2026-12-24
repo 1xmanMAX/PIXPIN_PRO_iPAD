@@ -126,4 +126,6 @@ public enum Arranque {
 public extension Notification.Name {
     /// Una vuelta de sincronizar trajo cambios de otro aparato.
     static let pixpinTrajoCambios = Notification.Name("pixpin.trajoCambios")
+    /// Algo mandado a un lienzo abierto (`object`: su referencia).
+    static let pixpinApilado = Notification.Name("pixpin.apilado")
 }
