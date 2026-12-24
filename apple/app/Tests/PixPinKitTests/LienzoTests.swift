@@ -86,6 +86,9 @@ final class LienzoHerramientasTests: XCTestCase {
         // boton del riel de la derecha (`RielMarcasLienzo`) o la C.
         XCTAssertFalse(alcanzables.contains("marco"))
         alcanzables.insert("marco")
+        // Compartir e imprimir, en la barra de arriba.
+        XCTAssertFalse(alcanzables.contains("compartir"))
+        alcanzables.formUnion(["compartir", "imprimir"])
         XCTAssertEqual(alcanzables, Set(HerramientaLienzo.todas.map(\.id)), "ninguna se queda sin boton")
         XCTAssertTrue(BotonBarraLienzo.barraIPad.contains(.deshacer))
         XCTAssertTrue(BotonBarraLienzo.barraIPad.contains(.rehacer))
@@ -141,6 +144,12 @@ final class LienzoHerramientasTests: XCTestCase {
         }
         XCTAssertNil(MedidasDelPunto.cual(CGPoint(x: 5, y: 5), de: n), "volver al punto no cambia nada")
         XCTAssertNil(MedidasDelPunto.cual(CGPoint(x: -90, y: 0), de: n))
+        // Las barras: ida y vuelta, y los extremos.
+        for v in [0.2, 1, 2, 7.5, 40] {
+            XCTAssertEqual(MedidasDelPunto.deBarra(MedidasDelPunto.aBarra(v, MedidasDelPunto.grosores), MedidasDelPunto.grosores), v, accuracy: 1e-6)
+        }
+        XCTAssertEqual(MedidasDelPunto.deBarra(0, MedidasDelPunto.letras), 6)
+        XCTAssertEqual(MedidasDelPunto.deBarra(2, MedidasDelPunto.letras), 240, accuracy: 1e-6)
         // Con poco alto (el iPhone tumbado) las propiedades encogen, no se cortan.
         XCTAssertEqual(MedidasDelPunto.mando(sitio: 600, cuantos: 7), 44)
         XCTAssertLessThanOrEqual(MedidasDelPunto.punto + 14 + 7 * MedidasDelPunto.mando(sitio: 260, cuantos: 7), 260)

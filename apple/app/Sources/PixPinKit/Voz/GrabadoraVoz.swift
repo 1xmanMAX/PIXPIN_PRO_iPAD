@@ -1,4 +1,4 @@
-// Grabar una nota de voz con el microfono (AVAudioEngine) y mandarla al
+// Grabar una nota de voz con el microfono (la grabadora de Apple) y mandarla al
 // chat abierto: un toque empieza, otro para (el `GrabadoraActivity` del
 // movil y el microfono flotante de Windows).
 //
@@ -6,14 +6,8 @@
 // dentro del proyecto), se guarda en el chat como `VOZ` y se pasa a texto en
 // el aparato. Una a la vez en toda la app.
 //
-// El sonido pasa por la mezcla del motor de audio de Windows
-// (`MicrofonoConMezcla`, Windows 06f842c): paso alto y realce de la voz,
-// como una nota grabada en el PC.
-//
-// Rendimiento (§4bis): el motor de sonido solo existe mientras se graba; el
-// grifo da cada bloque entero al nucleo y una cola lo escribe al
-// codificador AAC del sistema sin guardar el sonido en memoria; los picos
-// son 256 enteros como mucho. Lo que se ensena del tiempo lo pinta un
+// Graba `AVAudioRecorder` (`MicrofonoNativo.swift`): escribe el sistema, sin
+// nada en medio. Los picos son 256 enteros como mucho. Lo que se ensena del tiempo lo pinta un
 // `TimelineView` solo mientras se graba.
 
 import AVFoundation
@@ -47,8 +41,9 @@ public final class GrabadoraVoz: ObservableObject {
     /// pasarla a texto. El microfono flotante ofrece con ella la llamada.
     public var alGuardar: (@MainActor (MensajeChat?) -> Void)?
 
-    private var microfono: MicrofonoConMezcla?
+    private var microfono: MicrofonoNativo?
     private weak var almacenDeEsta: Almacen?
+    private var vigia: NSObjectProtocol?
 
     public init() {}
 
@@ -88,18 +83,16 @@ public final class GrabadoraVoz: ObservableObject {
         // iOS: la sesion de sonido para grabar (si no, el motor no tiene
         // entrada). Al acabar se vuelve a la de escuchar.
         do {
-            let sesion = AVAudioSession.sharedInstance()
-            try sesion.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
-            try sesion.setActive(true)
+            try SesionDeGrabar.abrir()
         } catch {
             almacen.ponerError("No se pudo abrir el micrófono: \(error.localizedDescription)")
             return
         }
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("pixpin-voz-\(UUID().uuidString).\(FormatoVoz.extensionFichero)")
-        let m: MicrofonoConMezcla
+        let m: MicrofonoNativo
         do {
-            m = try MicrofonoConMezcla(url: url)
+            m = try MicrofonoNativo(url: url)
         } catch ErrorVoz.sinMicrofono {
             GrabadoraVoz.soltarMicrofono()
             almacen.ponerError("No hay ningún micrófono.")
@@ -114,6 +107,7 @@ public final class GrabadoraVoz: ObservableObject {
             try m.empezar()
             microfono = m
             almacenDeEsta = almacen
+            vigilarInterrupciones()
             estado = .grabando(chat: chat, desde: Date())
         } catch {
             _ = m.terminar()
@@ -123,10 +117,32 @@ public final class GrabadoraVoz: ObservableObject {
         }
     }
 
+    /// Una llamada o Siri paran la grabadora; al acabar se sigue.
+    private func vigilarInterrupciones() {
+        dejarDeVigilar()
+        vigia = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: AVAudioSession.sharedInstance(), queue: .main
+        ) { [weak self] aviso in
+            let tipo = (aviso.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
+                .flatMap(AVAudioSession.InterruptionType.init(rawValue:))
+            guard tipo == .ended else { return }
+            MainActor.assumeIsolated {
+                try? AVAudioSession.sharedInstance().setActive(true)
+                _ = self?.microfono?.volverAArrancar()
+            }
+        }
+    }
+
+    private func dejarDeVigilar() {
+        if let vigia { NotificationCenter.default.removeObserver(vigia) }
+        vigia = nil
+    }
+
     /// Para, guarda la nota en su chat y la pasa a texto.
     public func parar(almacen: Almacen) async {
         guard case let .grabando(chat, _) = estado, let microfono else { return }
         self.microfono = nil
+        dejarDeVigilar()
         estado = .guardando
         defer { estado = .quieta }
 
@@ -152,6 +168,7 @@ public final class GrabadoraVoz: ObservableObject {
     public func cancelar() {
         guard case .grabando = estado, let microfono else { return }
         self.microfono = nil
+        dejarDeVigilar()
         estado = .quieta
         let url = microfono.terminar().url
         GrabadoraVoz.soltarMicrofono()

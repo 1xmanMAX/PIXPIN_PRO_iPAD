@@ -12,7 +12,7 @@
 // El microfono (`MicrofonoSuelto`) es lo de `GrabadoraVoz` sin el chat:
 // abre la sesion de sonido de grabar (iOS), graba a un fichero con el
 // nombre que le den, cuenta lo llevado contando muestras y al parar da la
-// `NotaGrabada`. Graba por la mezcla de Windows (`MicrofonoConMezcla`); el
+// `NotaGrabada`. Graba con la grabadora de Apple (`MicrofonoNativo`); el
 // motor de sonido solo existe mientras graba. Se puede pausar (grabar una
 // clase) y, si una llamada o Siri lo cortan, vuelve a grabar solo al acabar
 // la interrupcion.
@@ -155,7 +155,7 @@ enum Ventanita {
 /// chat sino a un `.m4a` suelto que luego entra con su nombre.
 @MainActor
 final class MicrofonoSuelto {
-    private var microfono: MicrofonoConMezcla?
+    private var microfono: MicrofonoNativo?
     private(set) var desde: Date?
     /// En pausa a proposito (no por una llamada).
     private(set) var enPausa = false
@@ -174,12 +174,10 @@ final class MicrofonoSuelto {
         guard await GrabadoraVoz.permisoMicrofono() else { throw ErrorVoz.sinPermisoMicrofono }
         guard GrabadoraVoz.compartida.estado == .quieta else { throw ErrorVoz.sinMicrofono }
         ReproductorVoz.compartido.pausar()
-        let sesion = AVAudioSession.sharedInstance()
-        try sesion.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
-        try sesion.setActive(true)
-        let m: MicrofonoConMezcla
+        try SesionDeGrabar.abrir()
+        let m: MicrofonoNativo
         do {
-            m = try MicrofonoConMezcla(url: fichero)
+            m = try MicrofonoNativo(url: fichero)
         } catch {
             MicrofonoSuelto.soltarSesion()
             throw error
@@ -201,7 +199,7 @@ final class MicrofonoSuelto {
 
     /// Lo que se graba, tambien a otro (Jev en la reunion, Mac bf64a4a).
     /// Se pone antes de `empezar` o mientras graba.
-    var copia: (([Float]) -> Void)? {
+    var copia: ((AVAudioPCMBuffer) -> Void)? {
         didSet { microfono?.copia = copia }
     }
 

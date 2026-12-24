@@ -25,6 +25,15 @@ pub const LADO: f32 = 8.0;
 
 /// Radio de la zona que responde al cursor, en pixeles de pantalla.
 pub const ZONA: f32 = 10.0;
+/// Con el dedo, hasta el doble: con la del raton no se atinaba a agrandar un
+/// texto en el iPhone.
+const ZONA_DEDO: f32 = if cfg!(target_os = "ios") { 20.0 } else { ZONA };
+
+/// La zona de agarre con `sitio` libre alrededor: la del dedo si hay hueco,
+/// y nunca menos que la de siempre (lo pequeno tiene que poder moverse).
+fn zona(sitio: f32, escala: f32) -> f32 {
+    sitio.clamp(ZONA * escala, ZONA_DEDO * escala)
+}
 
 /// Cuanto se separa el tirador de giro del borde de arriba, en pixeles.
 pub const SEPARACION_GIRO: f32 = 24.0;
@@ -103,13 +112,15 @@ impl Tiradores {
     /// encima del borde norte, y girar es el gesto mas dificil de acertar
     /// de los dos.
     pub fn en(&self, p: Punto2, escala: f32) -> Option<Agarre> {
-        let radio = ZONA * escala;
+        let cerca = self.tamano.iter().map(|(_, q)| self.centro.distancia(*q)).fold(f32::MAX, f32::min);
+        let radio = zona(cerca * 0.6, escala);
         if p.distancia(self.giro) <= radio {
             return Some(Agarre::Giro);
         }
         self.tamano
             .iter()
-            .find(|(_, q)| p.distancia(*q) <= radio)
+            .filter(|(_, q)| p.distancia(*q) <= radio)
+            .min_by(|a, b| p.distancia(a.1).total_cmp(&p.distancia(b.1)))
             .map(|(c, _)| Agarre::Tamano(*c))
     }
 
@@ -232,7 +243,12 @@ impl TiradoresDePunta {
     /// los dos caen cerca, y equivocarse creando un vertice donde se queria
     /// mover uno deja la raya con un punto de mas que hay que deshacer.
     pub fn en(&self, p: Punto2, escala: f32) -> Option<AgarrePunta> {
-        let radio = ZONA * escala;
+        let corto = self
+            .vertices
+            .windows(2)
+            .map(|par| par[0].1.distancia(par[1].1))
+            .fold(f32::MAX, f32::min);
+        let radio = zona(corto * 0.35, escala);
         let ultimo = self.vertices.len().saturating_sub(1);
         if let Some((i, _)) = self
             .vertices

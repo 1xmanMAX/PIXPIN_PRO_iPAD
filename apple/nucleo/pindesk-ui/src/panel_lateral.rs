@@ -888,6 +888,7 @@ pub fn admite(accion: &AccionPanel, e: &Elemento) -> bool {
             CambioEstilo::Trazo(_) => tiene(Propiedad::ColorTrazo),
             CambioEstilo::Relleno(_) => tiene(Propiedad::Relleno),
             CambioEstilo::EstiloRelleno(_) => tiene(Propiedad::EstiloRelleno),
+            CambioEstilo::GrosorLibre(_) => tiene(Propiedad::Grosor),
             CambioEstilo::Grosor(_) => tiene(Propiedad::Grosor),
             CambioEstilo::Estilo(_) => tiene(Propiedad::Estilo),
             CambioEstilo::Rugosidad(_) => tiene(Propiedad::Rugosidad),

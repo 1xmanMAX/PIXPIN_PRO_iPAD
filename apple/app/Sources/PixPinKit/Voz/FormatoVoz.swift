@@ -171,6 +171,9 @@ public struct RepartoPicos {
         }
     }
 
+    /// Mete un pico ya medido (el medidor de la grabadora de Apple).
+    public mutating func pico(_ p: Int32) { anota(p) }
+
     /// Cierra el ultimo pico a medias y devuelve la lista para el mensaje.
     public mutating func terminar() -> [Int32] {
         if llevadas > 0 {

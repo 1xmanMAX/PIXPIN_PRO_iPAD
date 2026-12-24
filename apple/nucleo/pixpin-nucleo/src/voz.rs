@@ -178,6 +178,35 @@ pub fn aplicar_grabacion(m: &mut Mensaje, g: &GrabacionVoz) {
     }
 }
 
+/// Las palabras con su tiempo, si el reconocedor lo dio (un segmento por
+/// palabra, con su final); si no, nada: no se pinta una precision que no hay.
+fn palabras_de(segmentos: &[SegmentoVoz]) -> Option<pindesk_voz::palabras::Guardadas> {
+    use pindesk_voz::palabras::{Guardadas, Palabra};
+    let mut palabras = Vec::new();
+    for s in segmentos {
+        let sueltas: Vec<&str> = s.texto.split_whitespace().collect();
+        if sueltas.is_empty() {
+            continue;
+        }
+        if s.hasta_ms <= s.desde_ms {
+            return None;
+        }
+        // Varias en un trozo: se reparten por sus letras.
+        let letras: i64 = sueltas.iter().map(|p| p.chars().count() as i64).sum::<i64>().max(1);
+        let (mut llevadas, dura) = (0, s.hasta_ms - s.desde_ms);
+        for p in sueltas {
+            let desde = s.desde_ms + dura * llevadas / letras;
+            llevadas += p.chars().count() as i64;
+            palabras.push(Palabra::nueva(desde, s.desde_ms + dura * llevadas / letras, p, None));
+        }
+    }
+    (!palabras.is_empty()).then(|| Guardadas {
+        palabras,
+        aproximadas: false,
+        motor: "apple".into(),
+    })
+}
+
 #[uniffi::export]
 impl Nucleo {
     /// **Guarda una nota de las ventanitas de la voz** en un chat: copia el
@@ -253,6 +282,17 @@ impl Nucleo {
         })?;
         cache.quitar(&fichero);
         drop(cache);
+        // Cuando suena cada palabra, junto al audio (`<audio>.palabras.json`,
+        // el del movil): la burbuja y «Estudiar clase» la siguen.
+        if let Some(m) = hecho.as_ref().filter(|_| !no_es_voz)
+            && let Some(audio) = m
+                .ruta
+                .as_deref()
+                .and_then(|r| self.resolver(&chat, r))
+                .filter(|r| r.is_file())
+        {
+            let _ = pindesk_voz::palabras::guardar(&audio, palabras_de(&segmentos).as_ref());
+        }
         match hecho {
             None => Err(ErrorNucleo::NoExiste { que: mensaje }),
             Some(_) if no_es_voz => Err(ErrorNucleo::Argumento {
@@ -266,6 +306,23 @@ impl Nucleo {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    /// Cada palabra con su tiempo; un trozo con varias se reparte, y sin
+    /// tiempos no se guarda nada.
+    #[test]
+    fn las_palabras_llevan_su_tiempo() {
+        let t = |d, h, x: &str| SegmentoVoz {
+            desde_ms: d,
+            texto: x.into(),
+            hasta_ms: h,
+        };
+        let g = palabras_de(&[t(0, 400, "Hola,"), t(500, 1_500, "que tal")]).unwrap();
+        let v: Vec<_> = g.palabras.iter().map(|p| (p.desde_ms, p.hasta_ms, p.texto.as_str())).collect();
+        assert_eq!(v, [(0, 400, "Hola,"), (500, 1_000, "que"), (1_000, 1_500, "tal")]);
+        assert_eq!(g.motor, "apple");
+        assert!(palabras_de(&[t(0, 0, "Hola")]).is_none());
+        assert!(palabras_de(&[]).is_none());
+    }
 
     fn sg(ms: i64, t: &str) -> SegmentoVoz {
         SegmentoVoz {

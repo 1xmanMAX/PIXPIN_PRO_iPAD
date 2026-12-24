@@ -273,13 +273,18 @@ struct BarraHerramientasLienzo: View {
             MenuFigurasLienzo(modelo: modelo, tema: tema)
         // Las piezas de anotar (Windows 8543a811, Mac eaf09c0): su panel.
         case .piezas:
-            BotonIslaLienzo(icono: .pin, elegido: modelo.panelDePiezas, tema: tema, ayuda: Lengua.t("herramientas-piezas")) {
+            BotonIslaLienzo(icono: .piezas, elegido: modelo.panelDePiezas, tema: tema, ayuda: Lengua.t("herramientas-piezas")) {
                 modelo.desplegado = nil
                 modelo.panelDePiezas.toggle()
             }
             .popover(isPresented: Binding(get: { modelo.panelDePiezas }, set: { modelo.panelDePiezas = $0 }),
                      arrowEdge: .bottom) {
-                ScrollView { PanelDePiezas(modelo: modelo) }
+                PanelDePiezas(modelo: modelo)
+                    // La isla va en claro u oscuro segun el papel; el panel,
+                    // con el del aparato (salian letras blancas en blanco).
+                    .environment(\.colorScheme, modelo.vista?.window?.traitCollection.userInterfaceStyle == .dark ? .dark : .light)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
                     .presentationCompactAdaptation(.sheet)
             }
         case .deshacer:
@@ -422,9 +427,10 @@ struct FilaMenuLienzo: View {
 // MARK: - Lo propio del iPad
 
 extension BotonBarraLienzo {
-    /// **La barra del iPad**: la de Windows sin «Cerrar» (lo cierra la ✕ de
-    /// la barra del visor, encima).
-    public static let barraIPad: [BotonBarraLienzo] = barra.filter { $0 != .salir }
+    /// **La barra del iPad y del iPhone**: la de Windows sin «Cerrar» (la ✕ de
+    /// la barra del visor) ni compartir e imprimir: se comparte el lienzo
+    /// entero, y eso esta arriba (el usuario, 24-dic).
+    public static let barraIPad: [BotonBarraLienzo] = barra.filter { $0 != .salir && $0 != .grupo(.sacar) }
 }
 
 /// **Las figuras** (`FigurasLienzo.swift` del Mac): un menu del sistema
@@ -516,7 +522,7 @@ struct MenuRestoLienzo: View {
         case .figuras:
             Menu("Figuras") { MenuFigurasLienzo.opciones(modelo) }
         case .piezas:
-            Button { modelo.panelDePiezas = true } label: { Label(Lengua.t("herramientas-piezas"), systemImage: "pin") }
+            Button { modelo.panelDePiezas = true } label: { Label(Lengua.t("herramientas-piezas"), systemImage: "square.on.circle") }
         case .deshacer:
             Button { modelo.deshacer() } label: { Label("Deshacer", systemImage: "arrow.uturn.backward") }
         case .rehacer:

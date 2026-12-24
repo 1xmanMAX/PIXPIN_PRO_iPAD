@@ -135,12 +135,22 @@ final class ChatFichaTelegramTests: XCTestCase {
         XCTAssertEqual(m.nivel(), 0)
     }
 
-    func testUnBloqueMezcladoSeEscribeComoMonoDeLaNota() throws {
-        let formato = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: MezclaVoz.muestreo,
-                                                  channels: 1, interleaved: false))
-        let b = try XCTUnwrap(MezclaVoz.bloque([0.5, -0.25, 0.125], formato: formato))
-        XCTAssertEqual(b.frameLength, 3)
-        XCTAssertEqual(b.floatChannelData?[0][1], -0.25)
-        XCTAssertNil(MezclaVoz.bloque([], formato: formato))
+    /// La grabadora de Apple: los picos de su medidor, y las palabras del
+    /// reconocedor con su punto pegado.
+    func testLaGrabadoraYLasPalabras() {
+        XCTAssertEqual(MicrofonoNativo.amplitud(dB: 0), 1)
+        XCTAssertEqual(MicrofonoNativo.amplitud(dB: -20), 0.1, accuracy: 0.001)
+        XCTAssertEqual(MicrofonoNativo.amplitud(dB: -160), 0)
+        var p = RepartoPicos(muestreo: 48_000)
+        p.pico(100)
+        p.pico(200)
+        XCTAssertEqual(p.terminar(), [100, 200])
+        let v = AnalizadorDeVoz.juntar([(0, 0.4, "Hola"), nil, (0.5, 0.9, " mundo"), nil], sueltos: ["Hola", ",", " mundo", "."])
+        XCTAssertEqual(v.map(\.texto), ["Hola,", "mundo."])
+        XCTAssertEqual(v[1].desde, 0.5)
+        let ps = [PalabraQueSuena(inicio: 0, fin: 4, desdeMs: 0, hastaMs: 400), PalabraQueSuena(inicio: 5, fin: 10, desdeMs: 500, hastaMs: 900)]
+        let t = TextoAlSonar.texto([ParrafoDeVoz(ms: 0, texto: "Hola mundo", palabras: ps)], ms: 600)
+        XCTAssertEqual(String(t.characters), "Hola mundo")
+        XCTAssertEqual(t.runs.filter { $0.backgroundColor != nil }.map { String(t[$0.range].characters) }, ["mundo"])
     }
 }

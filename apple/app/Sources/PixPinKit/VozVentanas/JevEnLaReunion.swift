@@ -30,8 +30,6 @@ final class JevEnLaReunion: ObservableObject {
     private let reconocedor: SFSpeechRecognizer
     private var pedido: SFSpeechAudioBufferRecognitionRequest?
     private var tarea: SFSpeechRecognitionTask?
-    private let formato = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: MezclaVoz.muestreo,
-                                        channels: 1, interleaved: false)!
     private let empezo = Date()
     /// Lo oido en el pedido de ahora y hasta donde ya fue a Jev.
     private var oido = ""
@@ -111,16 +109,9 @@ final class JevEnLaReunion: ObservableObject {
     }
 
     /// **Lo que se graba**, tambien al reconocedor (del hilo del sonido).
-    nonisolated func dar(_ muestras: [Float]) {
-        Task { @MainActor in
-            guard let pedido = self.pedido, !muestras.isEmpty,
-                  let b = AVAudioPCMBuffer(pcmFormat: self.formato, frameCapacity: AVAudioFrameCount(muestras.count)) else { return }
-            b.frameLength = AVAudioFrameCount(muestras.count)
-            muestras.withUnsafeBufferPointer { p in
-                if let d = b.floatChannelData?[0], let base = p.baseAddress { d.update(from: base, count: muestras.count) }
-            }
-            pedido.append(b)
-        }
+    nonisolated func dar(_ bloque: AVAudioPCMBuffer) {
+        nonisolated(unsafe) let b = bloque
+        Task { @MainActor in self.pedido?.append(b) }
     }
 
     private func mandar(_ frase: String, desde: Int64, hasta: Int64) {

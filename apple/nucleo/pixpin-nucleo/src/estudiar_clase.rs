@@ -256,6 +256,33 @@ fn palabras_de_las_lineas(audio: Option<&str>, lineas: &[LineaDeClase]) -> Vec<P
         .collect()
 }
 
+/// Un parrafo de una nota de voz con sus palabras (sin tiempos, vacias).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ParrafoDeVoz {
+    pub ms: Option<i64>,
+    pub texto: String,
+    pub palabras: Vec<PalabraQueSuena>,
+}
+
+/// **El texto de una nota de voz para seguirlo palabra a palabra** mientras
+/// suena: los parrafos de `transcripcion` con las de `<audio>.palabras.json`.
+#[uniffi::export]
+pub fn parrafos_de_la_voz(audio: String, transcripcion: String) -> Vec<ParrafoDeVoz> {
+    let lineas: Vec<LineaDeClase> = trozos_de_la_letra(&transcripcion)
+        .into_iter()
+        .map(|(ms, texto)| LineaDeClase { ms, texto })
+        .collect();
+    let mut palabras = palabras_de_las_lineas(Some(&audio), &lineas).into_iter();
+    lineas
+        .into_iter()
+        .map(|l| ParrafoDeVoz {
+            ms: l.ms,
+            texto: l.texto,
+            palabras: palabras.next().map(|p| p.palabras).unwrap_or_default(),
+        })
+        .collect()
+}
+
 /// **Que palabra de una linea suena en `ms`** (`suena_en` de
 /// `pindesk_voz::palabras`, con su holgura), o `None`.
 #[uniffi::export]
@@ -1324,6 +1351,11 @@ mod pruebas {
         assert_eq!((v[0].palabras[2].inicio, v[0].palabras[2].fin), (9, 12));
         assert_eq!(palabra_que_suena(v[2].palabras.clone(), 2_400), Some(1));
         assert_eq!(palabra_que_suena(v[0].palabras.clone(), 50_000), None);
+        let v = parrafos_de_la_voz(a, "[0:00] Hola qué tal\n\n[0:02] abre el PDF".into());
+        assert_eq!(v.len(), 2);
+        assert_eq!((v[0].palabras.len(), v[1].palabras.len()), (3, 3));
+        assert_eq!(v[1].ms, Some(2_000));
+        assert!(parrafos_de_la_voz("/no/hay.m4a".into(), "Hola".into())[0].palabras.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

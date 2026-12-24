@@ -14,6 +14,66 @@
 use crate::elemento::{Elemento, Figura};
 use crate::vector::Punto2;
 
+/// **En que va metido el numero**: el circulo de siempre, un cuadrado, un
+/// rombo o un triangulo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum FormaDeSerie {
+    #[default]
+    Circulo,
+    Cuadrado,
+    Rombo,
+    Triangulo,
+}
+
+impl FormaDeSerie {
+    pub const TODAS: [FormaDeSerie; 4] = [
+        FormaDeSerie::Circulo,
+        FormaDeSerie::Cuadrado,
+        FormaDeSerie::Rombo,
+        FormaDeSerie::Triangulo,
+    ];
+
+    /// Como se escribe en el fichero.
+    pub fn palabra(self) -> &'static str {
+        match self {
+            FormaDeSerie::Circulo => "circulo",
+            FormaDeSerie::Cuadrado => "cuadrado",
+            FormaDeSerie::Rombo => "rombo",
+            FormaDeSerie::Triangulo => "triangulo",
+        }
+    }
+
+    pub fn de(palabra: &str) -> FormaDeSerie {
+        Self::TODAS
+            .into_iter()
+            .find(|f| f.palabra() == palabra)
+            .unwrap_or_default()
+    }
+
+    /// El contorno alrededor de (`cx`, `cy`), cerrado; el circulo lo pinta
+    /// quien llama. Todas ocupan a la vista lo que el circulo de `radio`.
+    pub fn contorno(self, cx: f32, cy: f32, radio: f32) -> Option<Vec<Punto2>> {
+        let p = |x: f32, y: f32| Punto2::nuevo(cx + x * radio, cy + y * radio);
+        let v = match self {
+            FormaDeSerie::Circulo => return None,
+            FormaDeSerie::Cuadrado => vec![p(-0.9, -0.9), p(0.9, -0.9), p(0.9, 0.9), p(-0.9, 0.9)],
+            FormaDeSerie::Rombo => vec![p(0.0, -1.2), p(1.2, 0.0), p(0.0, 1.2), p(-1.2, 0.0)],
+            FormaDeSerie::Triangulo => vec![p(0.0, -1.2), p(1.2, 0.9), p(-1.2, 0.9)],
+        };
+        let primero = v[0];
+        Some(v.into_iter().chain([primero]).collect())
+    }
+
+    /// Lo que baja el numero y a cuanto se queda, en veces el radio y la
+    /// letra: en el triangulo el sitio esta abajo.
+    pub fn letra(self) -> (f32, f32) {
+        match self {
+            FormaDeSerie::Triangulo => (0.3, 0.8),
+            _ => (0.0, 1.0),
+        }
+    }
+}
+
 /// Cuanto mide el radio del circulo por cada punto de letra
 /// (`SERIAL_RADIUS = 0.9`, `DrawController.kt:3459`).
 pub const RADIO_POR_LETRA: f32 = 0.9;
@@ -130,6 +190,23 @@ mod pruebas {
             figura: Figura::Serie { numero },
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn cada_forma_va_y_vuelve_y_el_numero_cae_dentro() {
+        for f in FormaDeSerie::TODAS {
+            assert_eq!(FormaDeSerie::de(f.palabra()), f);
+            let Some(c) = f.contorno(100.0, 100.0, 10.0) else {
+                continue;
+            };
+            assert_eq!(c.first(), c.last());
+            let (x0, x1) = c.iter().fold((f32::MAX, f32::MIN), |a, p| (a.0.min(p.x), a.1.max(p.x)));
+            assert!((x0 + x1 - 200.0).abs() < 1e-3);
+            let (baja, _) = f.letra();
+            let (y0, y1) = c.iter().fold((f32::MAX, f32::MIN), |a, p| (a.0.min(p.y), a.1.max(p.y)));
+            assert!((y0..y1).contains(&(100.0 + baja * 10.0)));
+        }
+        assert_eq!(FormaDeSerie::de("estrella"), FormaDeSerie::Circulo);
     }
 
     #[test]

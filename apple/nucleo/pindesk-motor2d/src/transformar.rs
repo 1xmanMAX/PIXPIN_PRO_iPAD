@@ -139,8 +139,21 @@ pub fn escalar(
             s
         }
     };
-    let sx = tope(sx, ancho);
-    let sy = tope(sy, alto);
+    let mut sx = tope(sx, ancho);
+    let mut sy = tope(sy, alto);
+
+    // **Un texto suelto se agranda con su caja** (Excalidraw y el movil): por
+    // una esquina o por arriba y abajo crece la letra, sin deformarse ni
+    // voltearse; por los lados solo cambia la caja.
+    if let Figura::Texto { tam, .. } = &mut e.figura
+        && mueve_y
+        && e.extras.contenedor.is_none()
+    {
+        let k = if mueve_x { sx.abs().max(sy.abs()) } else { sy.abs() };
+        let k = k.clamp(2.0 / tam.max(0.01), 2_000.0 / tam.max(0.01));
+        *tam *= k;
+        (sx, sy) = (k, k);
+    }
 
     // Las figuras SIN puntos (rectangulo, elipse, foco, texto, imagen) no
     // guardan geometria propia: su caja sale de `x/y/ancho/alto`, que se
@@ -581,6 +594,27 @@ mod pruebas {
             a.x,
             a.y
         );
+    }
+
+    #[test]
+    fn un_texto_crece_con_su_caja_y_sus_letras() {
+        let mut e = Elemento {
+            figura: Figura::Texto {
+                texto: "hola".into(),
+                tam: 20.0,
+                familia: "Nunito".into(),
+            },
+            ancho: 40.0,
+            alto: 25.0,
+            ..Default::default()
+        };
+        escalar(&mut e, Tirador::SuresteEsquina, Punto2::nuevo(80.0, 30.0), false, false);
+        assert!(matches!(e.figura, Figura::Texto { tam, .. } if (tam - 40.0).abs() < 1e-3));
+        assert_eq!((e.x, e.y, e.ancho, e.alto), (0.0, 0.0, 80.0, 50.0));
+        // Por un lado solo cambia la caja.
+        escalar(&mut e, Tirador::EsteBorde, Punto2::nuevo(120.0, 10.0), false, false);
+        assert!(matches!(e.figura, Figura::Texto { tam, .. } if (tam - 40.0).abs() < 1e-3));
+        assert_eq!((e.ancho, e.alto), (120.0, 50.0));
     }
 
     #[test]

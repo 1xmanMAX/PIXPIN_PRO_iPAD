@@ -83,7 +83,7 @@ struct SeccionMias: View {
     }
 
     private var rejilla: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(84), spacing: 6), count: 3), spacing: 6) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 8)], spacing: 8) {
             ForEach(figuras, id: \.id) { f in
                 Button { poner(f) } label: {
                     Group {

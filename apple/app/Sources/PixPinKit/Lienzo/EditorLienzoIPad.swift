@@ -274,6 +274,13 @@ final class CargaLienzoIPad: ObservableObject {
             // Se abre para mirarlo: las herramientas las saca el lapiz del riel
             // (las capturas de la CI lo piden ya editando).
             modelo.editando = UserDefaults.standard.bool(forKey: "PixPinEditar")
+            if modelo.editando, let modo = UserDefaults.standard.string(forKey: "PixPinModo") {
+                // El punto del estilo solo sale con algo que dibuje.
+                if ["letra", "grosor", "numeros"].contains(modo) { modelo.elegir("lapiz") }
+                if modo == "piezas" {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { modelo.panelDePiezas = true }
+                }
+            }
             estado = .listo(modelo)
         case let .failure(e):
             estado = .fallo("\(e)")
