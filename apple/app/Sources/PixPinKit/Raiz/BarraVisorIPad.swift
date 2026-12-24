@@ -1,7 +1,7 @@
 // La barra comun de todos los visores (la de los pines sin bordes de
 // Windows y el Mac), **en cristal y sencilla** (Liquid Glass, como las
 // barras flotantes de Android): cerrar, el tipo y el nombre, los botones
-// propios del visor y «⋯» (modo noche, «Fijar como pin», otra ventana).
+// propios del visor y «⋯» (modo noche, otra ventana).
 // Va flotando arriba y se esconde con un toque en el contenido si el visor
 // lo pide.
 //
@@ -90,9 +90,6 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
     var archivo: String?
     /// El fichero, solo para su icono (los planos y el 3D).
     var formato: String?
-    /// «Fijar como pin»: deja el contenido flotando en la capa de pines
-    /// (nil si este visor no se puede fijar).
-    var alFijar: (() -> Void)?
     var alCerrar: (() -> Void)?
     /// Tocar el nombre lo cambia (como en Android); nil, no se toca.
     var alRenombrar: (() -> Void)?
@@ -111,7 +108,7 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
     @Environment(\.horizontalSizeClass) private var clase
 
     public init(tipo: String, icono: String, titulo: String, archivo: String? = nil, formato: String? = nil,
-                alFijar: (() -> Void)? = nil, alCerrar: (() -> Void)? = nil,
+                alCerrar: (() -> Void)? = nil,
                 alRenombrar: (() -> Void)? = nil, nocheEnMas: Bool = true, masOpciones: AnyView? = nil,
                 @ViewBuilder botones: () -> Botones, @ViewBuilder mas: () -> Mas) {
         self.tipo = tipo
@@ -119,7 +116,6 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
         self.titulo = titulo
         self.archivo = archivo
         self.formato = formato
-        self.alFijar = alFijar
         self.alCerrar = alCerrar
         self.alRenombrar = alRenombrar
         self.nocheEnMas = nocheEnMas
@@ -241,7 +237,7 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
         .help("Cerrar")
     }
 
-    /// «⋯»: lo del visor, el modo noche, fijar como pin y otra ventana.
+    /// «⋯»: lo del visor, el modo noche y otra ventana.
     @ViewBuilder private var contenidoMas: some View {
         mas
         if let masOpciones { masOpciones }
@@ -253,9 +249,6 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
             if noche.activo {
                 Toggle(isOn: $noche.negro) { Label("Negro puro", systemImage: "moon.stars") }
             }
-        }
-        if let alFijar {
-            Button(action: alFijar) { Label("Fijar como pin", systemImage: "pin") }
         }
         // «Abrir en otra ventana» (solo en la principal, con Stage Manager).
         BotonOtraVentana()
@@ -276,10 +269,10 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
 
 public extension BarraVisorIPad where Mas == EmptyView {
     init(tipo: String, icono: String, titulo: String, archivo: String? = nil, formato: String? = nil,
-         alFijar: (() -> Void)? = nil, alCerrar: (() -> Void)? = nil,
+         alCerrar: (() -> Void)? = nil,
          alRenombrar: (() -> Void)? = nil, nocheEnMas: Bool = true, masOpciones: AnyView? = nil,
          @ViewBuilder botones: () -> Botones) {
-        self.init(tipo: tipo, icono: icono, titulo: titulo, archivo: archivo, formato: formato, alFijar: alFijar,
+        self.init(tipo: tipo, icono: icono, titulo: titulo, archivo: archivo, formato: formato,
                   alCerrar: alCerrar, alRenombrar: alRenombrar, nocheEnMas: nocheEnMas,
                   masOpciones: masOpciones, botones: botones, mas: { EmptyView() })
     }
@@ -287,9 +280,9 @@ public extension BarraVisorIPad where Mas == EmptyView {
 
 public extension BarraVisorIPad where Botones == EmptyView, Mas == EmptyView {
     init(tipo: String, icono: String, titulo: String, archivo: String? = nil,
-         alFijar: (() -> Void)? = nil, alCerrar: (() -> Void)? = nil,
+         alCerrar: (() -> Void)? = nil,
          alRenombrar: (() -> Void)? = nil) {
-        self.init(tipo: tipo, icono: icono, titulo: titulo, archivo: archivo, alFijar: alFijar,
+        self.init(tipo: tipo, icono: icono, titulo: titulo, archivo: archivo,
                   alCerrar: alCerrar, alRenombrar: alRenombrar,
                   botones: { EmptyView() }, mas: { EmptyView() })
     }
@@ -560,7 +553,7 @@ public struct VisorMedio: View {
             // Como Android: el nombre y compartir.
             BarraVisorIPad(tipo: esAudio ? "Audio" : "Vídeo", icono: esAudio ? "waveform" : "play.rectangle", titulo: titulo,
                            archivo: url.lastPathComponent,
-                           alFijar: { _ = GestorPinesIPad.compartido.pinear(url: url) }, nocheEnMas: false) {
+                           nocheEnMas: false) {
                 BotonCompartirArchivo(url: url)
             }
             .seVaAlMoverse(soloElVideo)

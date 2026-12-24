@@ -205,10 +205,10 @@ capturas)
         done
         # Un PDF a media lectura (sin barras), anotando, y un levantamiento con sus simbolos.
         python3 "$APPLE/herramientas/levantamiento-de-muestra.py" > "$datos/Documents/levantamiento.csv"
-        for foto in "muestra.pdf leyendo" "muestra.pdf tintas" "muestra.pdf estilo" "muestra.ifc paseo" "muestra.pdf hojas" "muestra.pdf compartir" "levantamiento.csv puntos" "letras-cad.dxf letras"; do
+        for foto in "muestra.pdf leyendo" "muestra.pdf tintas" "muestra.pdf estilo" "muestra.ifc paseo" "muestra.xlsx leyendo-xlsx" "muestra.md elegido" "muestra.pdf hojas" "muestra.pdf compartir" "levantamiento.csv puntos" "letras-cad.dxf letras"; do
             read -r nombre modo <<< "$foto"
             xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
-            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinAbrir "$nombre" -PixPinModo "$modo" \
+            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinAbrir "$nombre" -PixPinModo "${modo%-xlsx}" \
                 -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
             sleep 9
             xcrun simctl io "$udid" screenshot "$DIST/capturas/visor-$de$modo.png" >/dev/null 2>&1 || true

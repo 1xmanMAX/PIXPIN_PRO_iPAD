@@ -886,9 +886,7 @@ private struct CuerpoHtmlIPad: View {
                     .overlay { CapaTintaWebVista(controlador: c).allowsHitTesting(false) }
                     .ignoresSafeArea(edges: .vertical)
             }
-            BarraVisorIPad(tipo: "HTML", icono: "globe", titulo: titulo, archivo: url.lastPathComponent, alFijar: {
-                if !GestorPinesIPad.compartido.pinear(url: url) { GestorPinesIPad.compartido.pinearLoQueSeVe() }
-            }) {
+            BarraVisorIPad(tipo: "HTML", icono: "globe", titulo: titulo, archivo: url.lastPathComponent) {
                 Button { c.buscar() } label: { IconoDeBarra("magnifyingglass") }
                     .help("Buscar")
                     .accessibilityLabel("Buscar")

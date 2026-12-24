@@ -1244,7 +1244,6 @@ public struct Visor3DIPad: View {
                 ImagenAlAnotar(modelo: m) { visor.vista?.tinta.meterImagen($0) }
             }
             BarraVisorIPad(tipo: "Modelo 3D", icono: "cube", titulo: titulo, formato: url.lastPathComponent,
-                           alFijar: { GestorPinesIPad.compartido.pinearLoQueSeVe() },
                            masOpciones: masDeLaBarra) { botones }
                 .seVaAlMoverse(!barrasVisibles)
             MandosDelPaseoSiActivo(paseo: visor.paseo)

@@ -77,7 +77,7 @@ public struct EditorLienzoIPad: View {
             // 80d5f8f5): sustituye al modo noche de «⋯»; en el iPhone va ahi.
             BarraVisorIPad(tipo: "Lienzo", icono: "scribble.variable", titulo: carga.titulo ?? tituloDePartida,
                            formato: formatoDeFoto,
-                           alFijar: fijarComoPin, nocheEnMas: modeloSinFondo == nil,
+                           nocheEnMas: modeloSinFondo == nil,
                            masOpciones: masCompacto) {
                 if case let .listo(modelo) = carga.estado {
                     if let salto = SaltosDeLienzo.vuelta(a: modelo.referencia) {
@@ -153,16 +153,6 @@ public struct EditorLienzoIPad: View {
             }
             if modelo.fondo == nil { BotonPapelLienzo(modelo: modelo, enMenu: true) }
         })
-    }
-
-    /// **Fijar como pin**: el dibujo (o lo elegido) pintado, flotando en la
-    /// capa de pines; sin nada dibujado, lo que se ve.
-    private func fijarComoPin() {
-        guard case let .listo(modelo) = carga.estado, let img = modelo.imagenParaPin() else {
-            GestorPinesIPad.compartido.pinearLoQueSeVe()
-            return
-        }
-        GestorPinesIPad.compartido.pinear(imagen: img)
     }
 
     /// La quietud del lienzo abierto (antes de abrirse, una que no se mueve).

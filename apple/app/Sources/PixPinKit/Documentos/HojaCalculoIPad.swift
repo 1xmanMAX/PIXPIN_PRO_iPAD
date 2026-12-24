@@ -436,7 +436,7 @@ public struct HojaCalculoIPad: View {
 struct VistaHojaIPad: View {
     @ObservedObject var modelo: ModeloHojaIPad
     let titulo: String
-    /// El libro que se ve (para «Fijar como pin», la tinta y los graficos).
+    /// El libro que se ve (para la tinta y los graficos).
     var fichero: URL?
     @FocusState private var escribiendo: Bool
     @ObservedObject private var noche = ModoNoche.compartido
@@ -507,6 +507,14 @@ struct VistaHojaIPad: View {
             tinta.cambioDeHoja()
             marcar.pulsar = { b in pulsarBarrita(b) }
         }
+        .task {
+            // Las capturas (`-PixPinModo leyendo`): como si se moviera.
+            guard UserDefaults.standard.string(forKey: "PixPinModo") == "leyendo" else { return }
+            for _ in 0 ..< 60 {
+                quietud.movido()
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
         .onChange(of: modelo.referencia) { _, _ in ponerBarrita() }
         .onChange(of: modelo.editando) { _, _ in ponerBarrita() }
         .onChange(of: tinta.modelo.anotando) { _, _ in ponerBarrita() }
@@ -527,11 +535,7 @@ struct VistaHojaIPad: View {
             // Editar y exportar a la vista (y copiar en el iPad); abrir el
             // original con otra app, en «⋯».
             BarraVisorIPad(tipo: "Hoja de cálculo", icono: "tablecells", titulo: titulo,
-                           archivo: fichero?.lastPathComponent ?? (titulo.contains(".") ? titulo : "libro.xlsx"),
-                           alFijar: {
-                               if let u = fichero, GestorPinesIPad.compartido.pinear(url: u) { return }
-                               GestorPinesIPad.compartido.pinearLoQueSeVe()
-                           }) {
+                           archivo: fichero?.lastPathComponent ?? (titulo.contains(".") ? titulo : "libro.xlsx")) {
                 Button { alternarEditar() } label: {
                     IconoDeBarra(modelo.editando ? "eye" : "pencil", puesto: modelo.editando)
                 }
@@ -553,8 +557,11 @@ struct VistaHojaIPad: View {
                 Button("") { modelo.copiar() }.keyboardShortcut("c", modifiers: .command)
                     .opacity(0).accessibilityHidden(true)
             }
-            barraDeFormulas
-            if modelo.editando { formatos }
+            // Viendo no hay barra de formulas: es para mirar el libro.
+            if modelo.editando {
+                barraDeFormulas
+                formatos
+            }
             if let aviso = modelo.aviso {
                 HStack {
                     Text(aviso).font(.caption).foregroundStyle(.secondary)
@@ -632,12 +639,11 @@ struct VistaHojaIPad: View {
                 .padding(.vertical, 6).padding(.horizontal, 8)
                 .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 6))
             Image(systemName: "function").foregroundStyle(.secondary)
-            TextField(modelo.editando ? "Valor o =fórmula" : "Pulsa Editar para escribir", text: $modelo.texto)
+            TextField("Valor o =fórmula", text: $modelo.texto)
                 .textFieldStyle(.roundedBorder)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .focused($escribiendo)
-                .disabled(!modelo.editando)
                 .onSubmit {
                     modelo.confirmar()
                     escribiendo = true

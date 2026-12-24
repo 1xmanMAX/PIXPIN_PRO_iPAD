@@ -95,9 +95,7 @@ struct TablaSueltaIPad: View {
         .modifier(BarrasDeFilas(quietud: quietud) {
             // Exportar el original, que abre tambien con otra app.
             BarraVisorIPad(tipo: "Hoja de cálculo", icono: "tablecells", titulo: titulo,
-                           archivo: url.lastPathComponent, alFijar: {
-                if !GestorPinesIPad.compartido.pinear(url: url) { GestorPinesIPad.compartido.pinearLoQueSeVe() }
-            }) {
+                           archivo: url.lastPathComponent) {
                 BotonCompartirArchivo(url: url)
             }
             if let filas {

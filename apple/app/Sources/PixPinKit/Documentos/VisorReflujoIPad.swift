@@ -349,6 +349,9 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
     private let elegirConToques = ElegirTextoConToques()
     private let toqueMarca = ToqueEnMarca()
     fileprivate var eleccion: EleccionReflujo?
+    /// Los dos extremos de lo elegido, y el que se arrastra.
+    fileprivate let tiradores = [TiradorDeTexto(fin: false), TiradorDeTexto(fin: true)]
+    fileprivate var enLaMano: TiradorEnLaMano?
     fileprivate var palabraDeInicio: EleccionReflujo?
     fileprivate var pendiente: (eleccion: EleccionReflujo?, deMarca: String?, que: String?)?
     private lazy var reloj = RelojAvanceIPad(avance: avance) { [weak self] in self?.desplazar }
@@ -1722,7 +1725,8 @@ extension ControladorReflujoIPad {
     fileprivate func montarMarcar() {
         marcar.pulsar = { [weak self] b in self?.pulsarBarrita(b) }
         elegirConToques.debeEmpezar = { [weak self] g in
-            guard let self, !self.modelo.anotando, !self.marcos.activo, self.maqueta != nil else { return false }
+            guard let self, !self.modelo.anotando, !self.marcos.activo, self.maqueta != nil,
+                  !self.enTirador(g.location(in: self.desplazar)) else { return false }
             return self.letra(en: self.enUnidades(g), cerca: false) != nil
         }
         elegirConToques.alMantener = { [weak self] g in self?.mantenerLeyendo(g) }
@@ -1731,6 +1735,104 @@ extension ControladorReflujoIPad {
         toqueMarca.debeEmpezar = { [weak self] p in self?.toqueLeyendo(p) ?? false }
         toqueMarca.alTocar = { [weak self] p in self?.tocarLeyendo(p) }
         toqueMarca.poner(en: desplazar)
+        elegirParaLasCapturas()
+        for t in tiradores {
+            desplazar.addSubview(t)
+            // La hoja no se desplaza con un tirador en la mano.
+            desplazar.panGestureRecognizer.require(toFail: t.arrastre)
+            t.alArrastrar = { [weak self, weak t] g in if let t { self?.arrastrarTirador(t, g) } }
+        }
+    }
+
+    // MARK: Los tiradores
+
+    private func enTirador(_ p: CGPoint) -> Bool {
+        tiradores.contains { !$0.isHidden && $0.point(inside: $0.convert(p, from: desplazar), with: nil) }
+    }
+
+    /// Las capturas (`-PixPinModo elegido`): un trozo ya elegido.
+    private func elegirParaLasCapturas() {
+        guard UserDefaults.standard.string(forKey: "PixPinModo") == "elegido" else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+            guard let self, let m = self.maqueta,
+                  let k = m.colocados.firstIndex(where: { self.deTexto($0) && ($0.texto as NSString).length > 24 }) else { return }
+            self.eleccion = (ancla: LetraReflujo(colocado: k, letra: 3), punta: LetraReflujo(colocado: k, letra: 22))
+            self.pagina.setNeedsDisplay()
+            self.ponerBarrita()
+        }
+    }
+
+    /// Los renglones de los extremos de lo elegido, en la hoja que se desplaza.
+    private func extremos() -> (CGRect, CGRect)? {
+        guard let e = eleccion else { return nil }
+        let r = rangos(e)
+        guard let p = r.first, let u = r.last, let a = cajas(de: p.0, p.1).first, let b = cajas(de: u.0, u.1).last else { return nil }
+        func enHoja(_ c: CGRect) -> CGRect { contenido.convert(c.offsetBy(dx: -izq, dy: 0), to: desplazar) }
+        return (enHoja(a), enHoja(b))
+    }
+
+    /// Pone los tiradores en su sitio (o los quita): leyendo, con algo
+    /// elegido y ya levantado el dedo que lo eligio.
+    fileprivate func colocarTiradores() {
+        guard !modelo.anotando, !marcos.activo, marcar.deMarca == nil, palabraDeInicio == nil, let (a, b) = extremos() else {
+            for t in tiradores where !t.isHidden { t.isHidden = true }
+            return
+        }
+        tiradores[0].poner(en: a)
+        tiradores[1].poner(en: b)
+    }
+
+    private func arrastrarTirador(_ t: TiradorDeTexto, _ g: UIPanGestureRecognizer) {
+        let p = g.location(in: desplazar)
+        switch g.state {
+        case .began:
+            guard let e = eleccion, let (a, b) = extremos() else { return }
+            let caja = t.fin ? b : a
+            let borde = CGPoint(x: t.fin ? caja.maxX : caja.minX, y: caja.midY)
+            let m = TiradorEnLaMano(fija: t.fin ? min(e.ancla, e.punta) : max(e.ancla, e.punta),
+                                    desvio: CGPoint(x: borde.x - p.x, y: borde.y - p.y))
+            m.lupa = UITextLoupeSession.begin(at: borde, fromSelectionWidgetView: t, in: desplazar)
+            m.reloj = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self, weak g] _ in
+                MainActor.assumeIsolated { if let g { self?.empujarLaHoja(g) } }
+            }
+            enLaMano = m
+            ponerBarrita()
+        case .changed:
+            alargar(hasta: p)
+        default:
+            enLaMano?.soltar()
+            enLaMano = nil
+            ponerBarrita()
+        }
+    }
+
+    /// Lo elegido, del extremo fijo a donde va el dedo.
+    private func alargar(hasta p: CGPoint) {
+        guard let m = enLaMano else { return }
+        let q = CGPoint(x: p.x + m.desvio.x, y: p.y + m.desvio.y)
+        if let l = letra(en: enUnidades(desdeVista: q), cerca: true), l != m.fija, l != eleccion?.punta || eleccion?.ancla != m.fija {
+            eleccion = (ancla: m.fija, punta: l)
+            pagina.setNeedsDisplay()
+            colocarTiradores()
+        }
+        guard let e = eleccion, let (a, b) = extremos() else { return }
+        let alFinal = e.punta > e.ancla, caja = alFinal ? b : a
+        m.lupa?.move(to: q, withCaretRect: CGRect(x: alFinal ? caja.maxX : caja.minX, y: caja.minY, width: 2, height: caja.height),
+                     trackingCaret: false)
+    }
+
+    /// Cerca del borde de arriba o de abajo, la hoja sigue sola.
+    private func empujarLaHoja(_ g: UIPanGestureRecognizer) {
+        guard enLaMano != nil else { return }
+        let p = g.location(in: desplazar)
+        let d = TiradorEnLaMano.empuje(p.y - desplazar.contentOffset.y, alto: desplazar.bounds.height)
+        guard d != 0 else { return }
+        let tope = max(-desplazar.contentInset.top,
+                       desplazar.contentSize.height + desplazar.contentInset.bottom - desplazar.bounds.height)
+        let y = min(tope, max(-desplazar.contentInset.top, desplazar.contentOffset.y + d))
+        guard abs(y - desplazar.contentOffset.y) > 0.1 else { return }
+        desplazar.contentOffset.y = y
+        alargar(hasta: g.location(in: desplazar))
     }
 
     /// Un punto de un toque, en unidades del lector (las de la tinta).
@@ -1888,6 +1990,8 @@ extension ControladorReflujoIPad {
     /// elegido (un toque fuera lo suelta).
     private func toqueLeyendo(_ p: CGPoint) -> Bool {
         guard !modelo.anotando, !marcos.activo else { return false }
+        // Tocar un tirador no suelta lo elegido.
+        if enTirador(p) { return false }
         if eleccion != nil || marcar.deMarca != nil { return true }
         return marcaBajo(enUnidades(desdeVista: p)) != nil
     }
@@ -1926,6 +2030,9 @@ extension ControladorReflujoIPad {
     /// **Pone, mueve o quita la barrita**: leyendo, con texto elegido o una
     /// marca elegida, junto a lo que se ve de ello.
     func ponerBarrita() {
+        colocarTiradores()
+        // Con un tirador en la mano, la barrita estorba.
+        if enLaMano != nil { return marcar.quitar() }
         let leyendo = !modelo.anotando && !marcos.activo && !modelo.renombrando
         guard leyendo, maqueta != nil else { return marcar.quitar() }
         var cajasVistas: [CGRect] = []
@@ -2092,11 +2199,6 @@ private struct CuerpoReflujoIPad: View {
             VStack(spacing: 8) {
                 BarraVisorIPad(tipo: alEscribir != nil ? "Texto" : esLibro ? "Libro" : "Word", icono: esLibro ? "book" : "doc.text",
                                titulo: modelo.nombre, archivo: c.url.lastPathComponent,
-                               alFijar: {
-                                   if !GestorPinesIPad.compartido.pinear(url: c.url) {
-                                       GestorPinesIPad.compartido.pinearLoQueSeVe()
-                                   }
-                               },
                                alRenombrar: { c.empezarRenombrar() }) {
                     botones
                 } mas: {

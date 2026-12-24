@@ -218,6 +218,9 @@ struct BarrasDeFilas<Barras: View>: ViewModifier {
                     .seVaAlMoverse(quietud.moviendo)
                     .background(Color(uiColor: fondo), ignoresSafeAreaEdges: .top)
             }
+            // Moviendose, las letras de las columnas suben hasta el borde de la
+            // pantalla; al parar bajan debajo de la camara (el usuario, 24-dic).
+            .ignoresSafeArea(.container, edges: quietud.moviendo ? .top : [])
             .animation(.easeInOut(duration: 0.22), value: quietud.moviendo)
             .pantallaCompleta(quietud.moviendo)
     }

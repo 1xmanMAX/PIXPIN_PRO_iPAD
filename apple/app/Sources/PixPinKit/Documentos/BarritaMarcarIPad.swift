@@ -394,7 +394,7 @@ final class ElegirTextoConToques: NSObject, UIGestureRecognizerDelegate {
         super.init()
         let tipos = [UITouch.TouchType.direct, .indirectPointer].map { NSNumber(value: $0.rawValue) }
         mantener.addTarget(self, action: #selector(mantenido(_:)))
-        mantener.minimumPressDuration = 0.3
+        mantener.minimumPressDuration = 0.4
         mantener.allowedTouchTypes = tipos
         mantener.delegate = self
         doble.addTarget(self, action: #selector(dobleTocado(_:)))
