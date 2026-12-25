@@ -203,7 +203,9 @@ public struct VistaChat: View {
     /// **Lo de arriba y lo de abajo flotan** (el usuario, 24-dic, como
     /// Telegram): la conversacion ocupa toda la pantalla y pasa por detras,
     /// difuminada en el color del papel (`BrumaDelPapel`).
-    private var cuerpoDelChat: some View {
+    /// (En dos trozos: junto con sus hojas y dialogos, el compilador no
+    /// puede con ello.)
+    private var conversacionAlDia: some View {
         conversacionDeslizable
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) { arriba }
@@ -245,16 +247,22 @@ public struct VistaChat: View {
             menu.eleccion.quedarse(con: Set(idsCargados))
             etiquetarLoNuevo()
         }
-        .onAppear {
-            menu.irA = { id in ir(a: id) }
-            CompartirDelIPad.activar()
-            // Las capturas (`-PixPinModo buscar`).
-            if UserDefaults.standard.string(forKey: "PixPinSeccion") == "chat",
-               UserDefaults.standard.string(forKey: "PixPinModo") == "buscar" {
-                buscador.abrir()
-                buscador.texto = "a"
-            }
+        .onAppear(perform: alAparecer)
+    }
+
+    private func alAparecer() {
+        menu.irA = { id in ir(a: id) }
+        CompartirDelIPad.activar()
+        // Las capturas (`-PixPinModo buscar`).
+        let d = UserDefaults.standard
+        if d.string(forKey: "PixPinSeccion") == "chat", d.string(forKey: "PixPinModo") == "buscar" {
+            buscador.abrir()
+            buscador.texto = "a"
         }
+    }
+
+    private var cuerpoDelChat: some View {
+        conversacionAlDia
         // Describir, cambiar el nombre o la hora de avisar.
         .sheet(item: $menu.escritura) { e in
             HojaEscritura(escritura: e, guardar: { menu.guardar(e, $0) },
