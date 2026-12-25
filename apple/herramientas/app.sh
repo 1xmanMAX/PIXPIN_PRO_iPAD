@@ -253,7 +253,7 @@ capturas)
             xcrun simctl io "$udid" screenshot "$DIST/capturas/tareas-$de$modo.png" >/dev/null 2>&1 || true
         done
         # Cada pantalla de Ajustes.
-        for modo in aparato apariencia funciones recordatorios voz asistente documentos lienzo sincro avanzado; do
+        for modo in aparato apariencia funciones recordatorios voz asistente documentos lienzo sincro privacidad avanzado; do
             [[ "$tipo" == iPad && "$modo" != apariencia ]] && continue
             xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
             xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion ajustes -PixPinModo "$modo" \
