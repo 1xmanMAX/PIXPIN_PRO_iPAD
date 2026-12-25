@@ -12,8 +12,9 @@
 //   `PROYECTO` (la puerta a ese proyecto) y `CROQUIS` (el croquis 3D).
 //
 // Debajo de cada una, el pie: de donde viene, de quien llego, el codigo
-// (`#1·K7Q2`), la hora, las marcas (fijado, recordatorio, etiqueta) y el
-// punto de proyecto.
+// (`#1·K7Q2`), la hora, las marcas (fijado, recordatorio, etiqueta).
+// El punto rojo o verde de proyecto no va (el usuario, 25-dic-2026: «no es
+// util»).
 //
 // Cada burbuja resuelve su fichero UNA vez y pide su miniatura a la cache
 // compartida: ni decodifica la foto entera ni toca el disco en el hilo
@@ -112,11 +113,10 @@ struct BurbujaChat: View {
         }
     }
 
-    /// El codigo, la hora, las marcas y el punto (abajo a la derecha, como
+    /// El codigo, la hora y las marcas (abajo a la derecha, como
     /// Windows).
     private var pie: some View {
         HStack(spacing: 6 * escala) {
-            if let punto = mensaje.punto { PuntoDeProyecto(verde: punto) }
             // Editado en otra app: «Editado · 10:32» (Mac 6da35fb).
             if let ed = mensaje.editado { ChapaEditado(editado: ed) }
             Spacer(minLength: 0)
@@ -676,22 +676,6 @@ struct BurbujaCroquis: View {
 }
 
 // MARK: - Lo de debajo de la burbuja
-
-/// **El punto de proyecto**: verde si vive tambien en las hojas de un
-/// proyecto, rojo si solo en el chat (con un halo blanco).
-struct PuntoDeProyecto: View {
-    let verde: Bool
-    @Environment(\.escalaChat) private var escala
-
-    var body: some View {
-        Circle()
-            .fill(verde ? Color(hex: 0x2E9E4F) : Color(hex: 0xD24B3E))
-            .padding(1.5 * escala)
-            .background(Circle().fill(.white))
-            .frame(width: 9 * escala, height: 9 * escala)
-            .accessibilityLabel(verde ? "En un proyecto" : "Solo en el chat")
-    }
-}
 
 /// Lo que el movil o Windows dicen del mensaje y va debajo de su burbuja:
 /// de donde viene (la zona de un lienzo), el lienzo donde dibujo el
