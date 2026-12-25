@@ -269,6 +269,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
         hoja.frame = bounds
         if !encajada, bounds.width > 10, bounds.height > 10 {
             encajada = true
+            ponerPapelDeVista()
             // Un cuaderno abre en su modo: las hojas en fila y la primera al
             // ancho (Windows `ventana_editor/cuaderno.rs`, el Mac 321c3009).
             if modelo.fondo == nil, let m = editor.modoCuaderno() {
@@ -356,6 +357,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
 
     /// Tras anadir, quitar o mover hojas: la mesa y la pastilla al dia.
     func cuadernoCambio() {
+        ponerPapelDeVista()
         if modelo.fondo == nil, let m = editor.modoCuaderno() {
             mesaDelCuaderno = m.mesa
         } else {
@@ -725,8 +727,15 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
         super.removeFromSuperview()
     }
 
+    /// Las hojas de un cuaderno, del papel con que se ensena (de noche,
+    /// oscuras): la tinta se adapta a ese, y sobre una blanca no se leia.
+    private func ponerPapelDeVista() {
+        editor.ponerPapelDeVista(papel: modelo.papelDeVista.map { [Float($0.r), Float($0.g), Float($0.b)] })
+    }
+
     /// El modo noche comun cambio: el papel se pinta otra vez.
     func cambioDeNoche() {
+        cuadernoCambio()
         clave = nil
         copia = nil
         backgroundColor = modelo.papelDeVista.map { UIColor(cgColor: $0.cg) } ?? .white

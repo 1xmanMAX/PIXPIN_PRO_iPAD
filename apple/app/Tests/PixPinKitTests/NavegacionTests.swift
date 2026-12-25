@@ -2,6 +2,13 @@ import XCTest
 @testable import PixPinKit
 
 final class NavegacionTests: XCTestCase {
+    @MainActor
+    func testElFondoDeUnaPaginaSaleDeSuEstilo() {
+        XCTAssertEqual(ControladorHtmlIPad.color(css: "rgb(255, 0, 0)"), UIColor(red: 1, green: 0, blue: 0, alpha: 1))
+        XCTAssertNil(ControladorHtmlIPad.color(css: "rgba(0, 0, 0, 0)"))
+        XCTAssertNil(ControladorHtmlIPad.color(css: ""))
+    }
+
     /// Gratis: tres proyectos y veinte cosas; y sin tienda no se corta nunca.
     @MainActor
     func testLoGratisTieneTopeYSinTiendaNo() {

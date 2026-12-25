@@ -141,8 +141,9 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
       """
 
     /// Detras de la pagina (tambien al estirarla), el papel de todos.
-    private func ponerTono(noche: Bool) {
-        let c = noche ? TonoDelVisor.oscuro : UIColor.white
+    private func ponerTono(noche: Bool) { ponerTono(noche ? TonoDelVisor.oscuro : .white) }
+
+    private func ponerTono(_ c: UIColor) {
         web.backgroundColor = c
         web.scrollView.backgroundColor = c
         web.underPageBackgroundColor = c
@@ -150,6 +151,33 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
 
     func ponerNoche(_ si: Bool) {
         ponerTono(noche: si)
+        // **La que trae su dia y su noche** (los cronogramas): se le dice cual
+        // y no se le da la vuelta a la luz. Con el iPhone de noche salia clara
+        // a medias, porque ya venia oscura. La tinta si: negra no se veria.
+        let propia = """
+          (function(){if(!document.querySelector('meta[name="pixpin-tema"]'))return '';
+          var h=document.documentElement;h.classList.toggle('noche',\(si));h.classList.toggle('dia',\(!si));
+          var s=document.getElementById('pixpin-noche');if(!s){s=document.createElement('style');s.id='pixpin-noche';h.appendChild(s);}
+          s.textContent=\(si)?'#pixpin-tinta{filter:invert(1) hue-rotate(180deg)}':'';
+          return getComputedStyle(document.body||h).backgroundColor;})();
+          """
+        web.evaluateJavaScript(propia) { [weak self] r, _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                guard let fondo = r as? String, !fondo.isEmpty else { return self.darLaVuelta(si) }
+                if let c = Self.color(css: fondo) { self.ponerTono(c) }
+            }
+        }
+    }
+
+    /// «rgb(17, 24, 32)» a color; `nil` si es transparente u otra cosa.
+    static func color(css: String) -> UIColor? {
+        let n = css.split(whereSeparator: { !"0123456789.".contains($0) }).compactMap { Double($0) }
+        guard css.hasPrefix("rgb"), n.count == 3 || (n.count == 4 && n[3] > 0.99) else { return nil }
+        return UIColor(red: n[0] / 255, green: n[1] / 255, blue: n[2] / 255, alpha: 1)
+    }
+
+    private func darLaVuelta(_ si: Bool) {
         let js = si
             ? """
               (function(){var s=document.getElementById('pixpin-noche');if(!s){s=document.createElement('style');s.id='pixpin-noche';document.documentElement.appendChild(s);}
@@ -804,7 +832,7 @@ private struct WebHtmlIPad: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            if noche { controlador?.ponerNoche(true) }
+            controlador?.ponerNoche(noche)
             controlador?.alCargar()
         }
 

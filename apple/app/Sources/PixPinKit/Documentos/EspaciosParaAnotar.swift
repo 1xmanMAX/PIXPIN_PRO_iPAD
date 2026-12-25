@@ -202,12 +202,14 @@ enum PapelDeLosLados {
         ctx.setFillColor(tinta)
         // Muy lejos no se ven (y serian miles).
         if paso / max(u, 0.0001) > 7 {
-            let d = 1.3 * u
+            // Del tamano de la hoja, no de la pantalla: iguales en todas, y al
+            // acercar crecen con ella.
+            let d = min(paso * 0.075, 2.6 * u)
             var y = r.minY + (((v.minY - r.minY) / paso).rounded(.down) + 0.5) * paso
             while y < v.maxY {
                 var px = r.minX + (((v.minX - r.minX) / paso).rounded(.down) + 0.5) * paso
                 while px < v.maxX {
-                    ctx.addRect(CGRect(x: px - d / 2, y: y - d / 2, width: d, height: d))
+                    ctx.addEllipse(in: CGRect(x: px - d / 2, y: y - d / 2, width: d, height: d))
                     px += paso
                 }
                 y += paso

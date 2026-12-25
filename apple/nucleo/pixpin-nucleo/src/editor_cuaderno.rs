@@ -8,6 +8,7 @@
 //! en disco es el de Windows y Android (`tipoDePauta` en el `.excalidraw`).
 
 use pindesk_motor2d::cuaderno;
+use pindesk_motor2d::elemento::ColorRgba;
 use pindesk_motor2d::escena::Escena;
 use pindesk_motor2d::vector::Punto2;
 use pindesk_motor2d::marco;
@@ -16,9 +17,11 @@ use pindesk_motor2d::pintado::Orden;
 
 use crate::editor::EditorLienzo;
 
-/// Las ordenes del papel de las hojas que caen en `ventana` (todas sin ella).
+/// Las ordenes del papel de las hojas que caen en `ventana` (todas sin ella),
+/// del color `papel` (el del lienzo o, de noche, el que se ensena).
 pub(crate) fn ordenes_de_las_hojas(
     escena: &Escena,
+    papel: ColorRgba,
     zoom: f32,
     ventana: Option<(f32, f32, f32, f32)>,
 ) -> Vec<Orden> {
@@ -33,7 +36,7 @@ pub(crate) fn ordenes_de_las_hojas(
             continue;
         }
         let folio = (total > 1).then(|| (i + 1).to_string());
-        salida.extend(marco::ordenes_del_papel_con(h, zoom, escena.fondo, folio.as_deref()));
+        salida.extend(marco::ordenes_del_papel_con(h, zoom, papel, folio.as_deref()));
     }
     salida
 }
@@ -166,8 +169,26 @@ impl EditorLienzo {
         let n = cuaderno::paginas(&st.escena.elementos).len();
         (n > 0).then(|| ModoCuaderno {
             hojas: n as u32,
-            mesa: a_rgb(cuaderno::color_de_la_mesa(st.escena.fondo)),
+            mesa: a_rgb(cuaderno::color_de_la_mesa(st.papel_de_vista.unwrap_or(st.escena.fondo))),
         })
+    }
+
+    /// **El papel con que se ensena** (`[r, g, b]` de 0 a 1; `None`, el suyo):
+    /// de noche, las hojas y la mesa van oscuras como la tinta que se adapta
+    /// encima. No es un cambio del dibujo: ni se guarda ni se deshace.
+    pub fn poner_papel_de_vista(&self, papel: Option<Vec<f32>>) {
+        let nuevo = papel
+            .filter(|p| p.len() == 3)
+            .map(|p| ColorRgba::opaco(p[0], p[1], p[2]));
+        let cambia = {
+            let mut st = self.tomar();
+            let cambia = st.papel_de_vista != nuevo;
+            st.papel_de_vista = nuevo;
+            cambia
+        };
+        if cambia {
+            self.subir_version();
+        }
     }
 
     /// **Al abrir un cuaderno**: sus hojas clavadas y en fila con lo suyo
@@ -255,8 +276,15 @@ mod pruebas {
         assert_eq!(ed.hoja_en(h.0, h.1).unwrap().pauta, "rayada");
         // El papel se pinta (relleno y rayas).
         let st = ed.tomar();
-        assert!(ordenes_de_las_hojas(&st.escena, 1.0, None).len() > 2);
+        assert!(ordenes_de_las_hojas(&st.escena, st.escena.fondo, 1.0, None).len() > 2);
         drop(st);
+        // De noche, la mesa va oscura y no cuenta como un cambio del dibujo.
+        let (de_dia, cambios) = (ed.modo_cuaderno().unwrap().mesa, ed.cambios());
+        ed.poner_papel_de_vista(Some(vec![0.1, 0.1, 0.1]));
+        assert!(ed.modo_cuaderno().unwrap().mesa < 0x40_40_40);
+        assert_eq!(ed.cambios(), cambios);
+        ed.poner_papel_de_vista(None);
+        assert_eq!(ed.modo_cuaderno().unwrap().mesa, de_dia);
         // Casos negativos: una pauta que no existe no se pone; fuera de las
         // hojas no hay hoja.
         assert!(!ed.poner_pauta(Some(b), "no-existe".into()));

@@ -1159,9 +1159,11 @@ struct CabeceraChat: View {
                     Text(ficha?.nombre ?? "")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Color.primary)
-                    Text(subtitulo)
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.secondary)
+                    if !subtitulo.isEmpty {
+                        Text(subtitulo)
+                            .font(.system(size: 11))
+                            .foregroundStyle(Color.secondary)
+                    }
                 }
                 .lineLimit(1)
             }
@@ -1231,8 +1233,9 @@ struct CabeceraChat: View {
     private var subtitulo: String {
         guard let ficha else { return "" }
         if ficha.esAsistente { return "Asistente" }
-        let hojas = ficha.hojas == 1 ? "1 hoja" : "\(ficha.hojas) hojas"
-        return personas.map { "\(TextosCompartido.chapa($0)) · \(hojas)" } ?? hojas
+        // «0 hojas» no dice nada.
+        let hojas = ficha.hojas == 0 ? nil : ficha.hojas == 1 ? "1 hoja" : "\(ficha.hojas) hojas"
+        return [personas.map { TextosCompartido.chapa($0) }, hojas].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func cambiar(_ tecla: String) {

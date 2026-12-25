@@ -584,12 +584,43 @@ pub fn hoja_a_la_vista(hojas: &[&Elemento], arriba: f32, abajo: f32) -> Option<u
     })
 }
 
+/// **Un marco suelto en la columna de las hojas es una hoja** (el usuario,
+/// 25-dic-2026: una hoja sin papel, con la raya azul, encima de la buena): del
+/// mismo ancho y en el mismo sitio de lado que una con papel, coge el suyo.
+/// Los demas marcos no se tocan. `true` si adopto alguno.
+fn adoptar_marcos(escena: &mut Escena) -> bool {
+    let hojas: Vec<Elemento> = paginas(&escena.elementos).into_iter().cloned().collect();
+    let iguales = |a: &Elemento, b: &Elemento| {
+        let (ax0, _, ax1, _) = a.caja();
+        let (bx0, _, bx1, _) = b.caja();
+        let margen = (bx1 - bx0) * 0.02;
+        (ax0 - bx0).abs() <= margen && (ax1 - bx1).abs() <= margen
+    };
+    let nuevas: Vec<(u64, Elemento)> = escena
+        .elementos
+        .iter()
+        .filter(|e| marco::es_marco(e) && !e.borrado && e.extras.papel.is_none())
+        .filter_map(|e| hojas.iter().find(|h| iguales(e, h)).map(|h| (e.id, h.clone())))
+        .collect();
+    for (id, como) in &nuevas {
+        if let Some(e) = escena.buscar_mut(*id) {
+            e.extras.papel = como.extras.papel;
+            e.extras.pauta = como.extras.pauta;
+            e.extras.tipo_de_pauta = como.extras.tipo_de_pauta.clone();
+            e.extras.orientacion = como.extras.orientacion.clone();
+            e.tocar();
+        }
+    }
+    !nuevas.is_empty()
+}
+
 /// **Lo que se hace al abrir un cuaderno** (`normalizarCuaderno`): sus hojas
 /// clavadas, sin girar y en fila con el hueco de ahora, cada una con lo suyo.
 /// Es la migracion de los cuadernos de antes y no cambia nada en uno que ya
 /// este bien. No entra en el historial: no es algo que haya hecho el
 /// usuario. `true` si cambio algo.
 pub fn normalizar(escena: &mut Escena) -> bool {
+    let adoptadas = adoptar_marcos(escena);
     let hojas: Vec<u64> = paginas(&escena.elementos).iter().map(|h| h.id).collect();
     let Some(inicio) = hojas.first().and_then(|id| escena.buscar(*id)) else {
         return false;
@@ -608,7 +639,7 @@ pub fn normalizar(escena: &mut Escena) -> bool {
             }
         }
     }
-    let mut cambio = !de.is_empty();
+    let mut cambio = adoptadas || !de.is_empty();
     for (id, dx, dy) in de {
         if let Some(e) = escena.buscar_mut(id) {
             e.mover(dx, dy);
@@ -699,6 +730,29 @@ pub fn sitio_del_boton_anadir(elementos: &[Elemento]) -> Option<Punto2> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    /// Un marco sin papel en la columna de las hojas pasa a ser una; uno de
+    /// otro ancho, no.
+    #[test]
+    fn un_marco_del_ancho_de_las_hojas_es_una_hoja() {
+        let mut escena = Escena::nueva();
+        let hoja = anadir_hoja(&mut escena, Punto2::nuevo(0.0, 0.0));
+        let suya = escena.buscar(hoja).unwrap().clone();
+        let mut marco = suya.clone();
+        marco.id = 0;
+        marco.extras.papel = None;
+        marco.y -= marco.alto + 5.0;
+        let suelto = escena.anadir(marco.clone());
+        marco.ancho *= 0.5;
+        marco.y += 5000.0;
+        let otro = escena.anadir(marco);
+        assert_eq!(paginas(&escena.elementos).len(), 1);
+        assert!(normalizar(&mut escena));
+        let ids: Vec<u64> = paginas(&escena.elementos).iter().map(|h| h.id).collect();
+        assert_eq!(ids, vec![suelto, hoja], "la de arriba es la primera");
+        assert!(escena.buscar(otro).unwrap().extras.papel.is_none());
+        assert!(!normalizar(&mut escena), "la segunda vez ya esta bien");
+    }
 
     /// 21-nov-2026: el cuaderno nuevo es el del movil y vuelve igual del
     /// disco (las claves que el PC no pinta se conservan al guardar).

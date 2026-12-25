@@ -291,7 +291,7 @@ capturas)
         sleep 8
         xcrun simctl io "$udid" screenshot "$DIST/capturas/ajustes-${de}comprar.png" >/dev/null 2>&1 || true
         # El modo noche de los visores (la luna del «⋯»).
-        for ext in pdf docx xlsx html pptx md epub dxf csv; do
+        for ext in pdf docx xlsx html pptx md epub dxf csv mpx; do
             [[ "$tipo" == iPad && "$ext" != pdf && "$ext" != xlsx ]] && continue
             xcrun simctl terminate "$udid" $ID 2>/dev/null || true
             xcrun simctl launch "$udid" $ID -PixPinAbrir "muestra.$ext" -pixpin.modoNoche YES \

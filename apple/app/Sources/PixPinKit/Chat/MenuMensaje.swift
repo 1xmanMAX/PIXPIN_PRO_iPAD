@@ -562,14 +562,20 @@ struct MenuDeMensaje<Propias: View>: View {
 
     var body: some View {
         // ── La fila de etiquetas ──
+        // En una sola fila que se desliza (con `compactMenu` caben cuatro y
+        // las demas caian debajo, una por fila).
         ControlGroup {
             ForEach(MenuMensaje.etiquetas(de: c.almacen.nucleo), id: \.self) { e in
                 Button { c.etiquetar(m, e) } label: {
-                    Text(m.emoji == e ? "\(e)✓" : e)
+                    Label {
+                        Text(m.emoji == e ? "Quitar \(e)" : e)
+                    } icon: {
+                        Image(uiImage: EmojiDeMenu.imagen(e, puesto: m.emoji == e))
+                    }
                 }
             }
         }
-        .controlGroupStyle(.compactMenu)
+        .controlGroupStyle(.palette)
 
         // ── Lo diario ──
         Section {
@@ -961,6 +967,30 @@ struct BarraDeRespuesta: View {
     }
 }
 
+/// Un emoji como imagen: la fila de iconos de un menu no pinta letras. El
+/// puesto lleva su fondo.
+@MainActor
+enum EmojiDeMenu {
+    private static var hechas: [String: UIImage] = [:]
+
+    static func imagen(_ e: String, puesto: Bool) -> UIImage {
+        let clave = e + (puesto ? "*" : "")
+        if let h = hechas[clave] { return h }
+        let lado: CGFloat = 30
+        let img = UIGraphicsImageRenderer(size: CGSize(width: lado, height: lado)).image { c in
+            if puesto {
+                UIColor.tintColor.withAlphaComponent(0.35).setFill()
+                c.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: lado, height: lado))
+            }
+            let t = NSAttributedString(string: e, attributes: [.font: UIFont.systemFont(ofSize: puesto ? 18 : 22)])
+            let m = t.size()
+            t.draw(at: CGPoint(x: (lado - m.width) / 2, y: (lado - m.height) / 2))
+        }.withRenderingMode(.alwaysOriginal)
+        hechas[clave] = img
+        return img
+    }
+}
+
 /// «Mensaje fijado», arriba del chat: el ultimo fijado de lo cargado. Un
 /// toque lleva a el.
 struct BarraDeFijado: View {
@@ -976,14 +1006,17 @@ struct BarraDeFijado: View {
                     Text(fijado.resumen.isEmpty ? fijado.nombre : fijado.resumen)
                         .font(.caption).foregroundStyle(Paleta.proyectos.texto).lineLimit(1)
                 }
-                Spacer()
-                Image(systemName: "flag.fill").foregroundStyle(Paleta.chat.enviar)
+                Spacer(minLength: 0)
             }
-            .contentShape(Rectangle())
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            // De cristal, como la cabecera: las burbujas pasan por detras.
+            .cristal(RoundedRectangle(cornerRadius: 18), interactivo: true)
+            .contentShape(RoundedRectangle(cornerRadius: 18))
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 10)
+        .padding(.bottom, 6)
     }
 }
 

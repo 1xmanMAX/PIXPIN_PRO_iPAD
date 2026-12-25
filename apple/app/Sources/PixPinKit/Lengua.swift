@@ -22,7 +22,13 @@ public enum Lengua {
     /// espanol, sea cual sea el idioma del Mac que las pasa).
     public static let catalogo: CatalogoDeTextos = enPruebas
         ? CatalogoDeTextos.nuevo(idioma: "es", localeSistema: "es")
-        : textosDeLaApp(raiz: carpetaDeDatos().path, localeSistema: localeDelMac)
+        : textosDeLaApp(raiz: carpetaDeDatos().path, localeSistema: idiomaSinElegir)
+
+    /// **Sin elegir idioma, espanol**: buena parte de los textos del iPhone aun
+    /// no estan en el catalogo, y con el aparato en ingles salian las dos
+    /// lenguas mezcladas en la misma pantalla. Los demas, en Ajustes ›
+    /// Apariencia. (Cuando esten todos: `localeDelMac`.)
+    static let idiomaSinElegir = "es"
 
     /// Si corre dentro de XCTest.
     static var enPruebas: Bool { NSClassFromString("XCTestCase") != nil }

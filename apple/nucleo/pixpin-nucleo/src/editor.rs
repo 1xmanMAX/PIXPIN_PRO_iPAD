@@ -251,6 +251,10 @@ pub(crate) struct Estado {
     /// color): el paso de deshacer esta abierto hasta soltar (ver
     /// `editor_estilo`, `empezar_arrastre_de_estilo`).
     pub(crate) arrastre_estilo: bool,
+    /// **El papel con que se ensena ahora** (el modo noche), si no es el
+    /// suyo: las hojas de un cuaderno y su mesa van de ese color. Solo se
+    /// ve; lo guardado y lo exportado siguen con el suyo.
+    pub(crate) papel_de_vista: Option<ColorRgba>,
 }
 
 /// Lo que se toca al guardar (un cerrojo aparte: guardar no frena el
@@ -491,6 +495,7 @@ impl EditorLienzo {
                 vista: None,
                 a_escala: None,
                 arrastre_estilo: false,
+                papel_de_vista: None,
             }),
             disco: Mutex::new(Disco {
                 ultimo: excalidraw::escribir(&abierto),
@@ -1252,7 +1257,7 @@ impl EditorLienzo {
         // Las hojas con su papel (el PDF por marcos de un cuaderno: una
         // pagina por hoja), y encima lo dibujado.
         let mut ordenes =
-            crate::editor_cuaderno::ordenes_de_las_hojas(&st.escena, f32::INFINITY, None);
+            crate::editor_cuaderno::ordenes_de_las_hojas(&st.escena, st.escena.fondo, f32::INFINITY, None);
         ordenes.extend(crate::grafito_plano::ordenes_de_escena(&st.escena));
         empaquetar(
             &ordenes,
@@ -1289,7 +1294,12 @@ impl EditorLienzo {
         // Android 0.209-0.214): el papel de cada marco con papel, del color
         // del papel del lienzo, con su pauta al detalle del aumento y su
         // folio, antes que lo dibujado.
-        ordenes.extend(crate::editor_cuaderno::ordenes_de_las_hojas(&st.escena, zoom, Some(ventana)));
+        ordenes.extend(crate::editor_cuaderno::ordenes_de_las_hojas(
+            &st.escena,
+            st.papel_de_vista.unwrap_or(st.escena.fondo),
+            zoom,
+            Some(ventana),
+        ));
         for e in st
             .escena
             .a_la_vista()

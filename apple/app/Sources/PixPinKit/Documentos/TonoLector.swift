@@ -85,6 +85,8 @@ extension LienzoLeido {
         }
         func c(_ x: ColorLienzo) -> ColorLienzo {
             if let y = cache[x] { return y }
+            // El propio papel (las hojas de un cuaderno) no es tinta: se queda.
+            if abs(x.r - papel.r) < 0.004, abs(x.g - papel.g) < 0.004, abs(x.b - papel.b) < 0.004 { return x }
             let y = adaptar(x, a: papel)
             cache[x] = y
             return y
