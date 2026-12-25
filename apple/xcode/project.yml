@@ -40,8 +40,11 @@ settings:
     # (pantallas de una en una) sale sola por el tamano (`horizontalSizeClass`).
     TARGETED_DEVICE_FAMILY: "1,2"
     MARKETING_VERSION: "0.2.0"
-    CURRENT_PROJECT_VERSION: "59"
+    CURRENT_PROJECT_VERSION: "60"
     GENERATE_INFOPLIST_FILE: NO
+    # El tope de lo gratis y la compra (`Cuenta/Compra.swift`): "YES" solo
+    # para subirla a la App Store. Instalada a mano no se puede pagar.
+    PINDESK_COBRO: "NO"
     # Firma automatica: en Xcode se elige el equipo (tu Apple ID) en
     # Signing & Capabilities para instalarla en un iPhone o iPad (ver
     # docs/instalar.md). La CI compila sin firmar (`herramientas/app.sh` pasa

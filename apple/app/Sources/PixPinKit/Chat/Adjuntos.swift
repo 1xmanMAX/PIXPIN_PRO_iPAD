@@ -45,6 +45,7 @@ enum EntradaDeFicheros {
     /// texto, `false` (lo pega la caja de escribir, como siempre).
     static func pegar(en chat: String, almacen: Almacen) -> Bool {
         guard hayAdjuntosParaPegar() else { return false }
+        guard Compra.deja(.cosa) else { return true }
         let pb = UIPasteboard.general
         if let ficheros = pb.urls?.filter(\.isFileURL), !ficheros.isEmpty {
             Task { await almacen.adjuntar(urls: ficheros, en: chat) }
@@ -69,6 +70,7 @@ enum EntradaDeFicheros {
     /// Devuelve cuantos entraron.
     @discardableResult
     static func soltar(_ proveedores: [NSItemProvider], en chat: String, almacen: Almacen) async -> Int {
+        guard Compra.deja(.cosa) else { return 0 }
         let carpeta = FileManager.default.temporaryDirectory
             .appendingPathComponent("pixpin-soltado-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)

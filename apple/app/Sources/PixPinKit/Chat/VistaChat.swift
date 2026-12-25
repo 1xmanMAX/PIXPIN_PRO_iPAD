@@ -930,6 +930,8 @@ public struct VistaChat: View {
     private func adjuntar(_ accion: AccionAdjuntar) {
         enSalto = false
         let (almacen, chat, nav) = (self.almacen, self.chat, self.nav)
+        // Las notas y las tareas no gastan de lo gratis.
+        if accion != .nota, accion != .tareas, !Compra.deja(.cosa) { return }
         switch accion {
         case .foto:
             eligiendoFotos = true
@@ -958,6 +960,7 @@ public struct VistaChat: View {
             } despues: { _ in }
         case .tabla:
             crear { nucleo in try nucleo.crearTabla(chat: chat, nombre: "Tabla") } despues: { m in
+                Compra.apuntar(.cosa)
                 nav.abrir(.hoja(chat: chat, mensaje: m))
             }
         case .proyecto:
@@ -1003,6 +1006,7 @@ public struct VistaChat: View {
                     return
                 }
                 almacen.anadir([m], en: chat)
+                Compra.apuntar(.cosa)
                 await almacen.cargarChats()
                 guard let ruta = m.ruta, let url = await almacen.url(deRuta: ruta, en: chat) else { return }
                 ReplanteoIPad.abrir(url, nombre: m.nombre, nucleo: nucleo)

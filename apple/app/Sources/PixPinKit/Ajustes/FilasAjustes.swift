@@ -190,7 +190,11 @@ public enum FilasAjustes {
         let privacidad = FilaAjuste(id: "privacidad", seccion: .general, grupo: "Privacidad", titulo: "",
                                     ayuda: "Qué sale de este \(esteAparato), a quién y cuándo.",
                                     control: .vista { _ in AnyView(SeccionPrivacidad()) })
-        return [
+        // Gratis o completa: solo en la de la App Store.
+        let compra = FilaAjuste(id: "compra", seccion: .general, grupo: "PinDesk completa", titulo: "",
+                                ayuda: "Un solo pago quita el límite de proyectos y archivos.",
+                                control: .vista { _ in AnyView(SeccionCompra()) })
+        return (Compra.activa ? [compra] : []) + [
             cuenta,
             privacidad,
             filaIdioma(Lengua.t("ajustes-idioma")),

@@ -2,6 +2,23 @@ import XCTest
 @testable import PixPinKit
 
 final class NavegacionTests: XCTestCase {
+    /// Gratis: tres proyectos y veinte cosas; y sin tienda no se corta nunca.
+    @MainActor
+    func testLoGratisTieneTopeYSinTiendaNo() {
+        var l = LimiteGratis()
+        l.apuntar(.proyecto, 2)
+        l.apuntar(.cosa, 19)
+        XCTAssertTrue(l.puede(.proyecto) && l.puede(.cosa))
+        l.apuntar(.cosa, 5)
+        XCTAssertFalse(l.puede(.cosa))
+        XCTAssertTrue(l.puede(.proyecto), "cada tope va por su lado")
+        XCTAssertEqual(l.quedanCosas, 0)
+        l.apuntar(.proyecto, -4)
+        XCTAssertEqual(l.quedanProyectos, 1)
+        XCTAssertFalse(Compra.activa, "instalada a mano no cobra")
+        XCTAssertTrue(Compra.deja(.proyecto))
+    }
+
     /// Lo que se manda a una nube de IA tiene nombre y pide permiso; lo demas
     /// (Drive, una web) no es de esta lista. Y los avisos van en la app.
     func testLasNubesQuePidenPermiso() {

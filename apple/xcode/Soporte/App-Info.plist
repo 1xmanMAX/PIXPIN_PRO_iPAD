@@ -184,6 +184,9 @@
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<true/>
 	</dict>
+	<!-- Si cobra (`PINDESK_COBRO` de project.yml): solo la de la App Store. -->
+	<key>PinDeskCobro</key>
+	<string>$(PINDESK_COBRO)</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>

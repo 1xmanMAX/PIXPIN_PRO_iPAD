@@ -237,6 +237,7 @@ extension Almacen {
             try? FileManager.default.removeItem(atPath: g.rutaOrigen)
             anadir([m], en: chat)
             ponerError(nil)
+            Compra.apuntar(.cosa)
             return m
         case let .failure(e):
             ponerError("\(e)")

@@ -267,6 +267,7 @@ public final class Almacen: ObservableObject {
         let nucleo = self.nucleo
         do {
             _ = try await Task.detached(priority: .userInitiated) { try nucleo.crearChat(nombre: nombre) }.value
+            Compra.apuntar(.proyecto)
             NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
             await cargarChats()
         } catch {
@@ -343,6 +344,7 @@ public final class Almacen: ObservableObject {
             let m = try await Task.detached(priority: .userInitiated) {
                 try nucleo.crearLienzo(chat: chat, nombre: nil)
             }.value
+            Compra.apuntar(.cosa)
             anadir([m], en: chat)
             return m
         } catch {
@@ -406,6 +408,7 @@ public final class Almacen: ObservableObject {
                 GanchosAlmacen.alEntrarPdf?(u, nucleo)
             }
         }
+        Compra.apuntar(.cosa, hechos.count)
         return hechos
     }
 
@@ -479,6 +482,7 @@ public final class Almacen: ObservableObject {
             anadir([m], en: chat)
             error = nil
             GanchosAlmacen.alEnviar?([m], chat, self)
+            Compra.apuntar(.cosa)
             return m
         case let .failure(e):
             error = "\(e)"

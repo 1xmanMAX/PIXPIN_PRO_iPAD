@@ -118,7 +118,7 @@ enum PantallaAjustes: String, CaseIterable, Identifiable, Hashable {
 
     var grupos: [GrupoDeAjustes] {
         switch self {
-        case .aparato: [.init(nil, ["cuenta"])]
+        case .aparato: [.init(nil, ["compra", "cuenta"])]
         case .apariencia: [
                 .init("Tema", ["tema", "negro-puro"]),
                 .init("Color", ["color-tema", "estilo-color"]),

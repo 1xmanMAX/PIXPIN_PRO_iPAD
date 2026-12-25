@@ -261,6 +261,12 @@ capturas)
             sleep 6
             xcrun simctl io "$udid" screenshot "$DIST/capturas/ajustes-$de$modo.png" >/dev/null 2>&1 || true
         done
+        # La pantalla de compra (el precio lo pone la App Store: aqui no sale).
+        xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
+        xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion proyectos -PixPinModo comprar -PinDeskCobro YES \
+            -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+        sleep 8
+        xcrun simctl io "$udid" screenshot "$DIST/capturas/ajustes-${de}comprar.png" >/dev/null 2>&1 || true
         # El modo noche de los visores (la luna del «⋯»).
         for ext in pdf docx xlsx html pptx md epub dxf csv; do
             [[ "$tipo" == iPad && "$ext" != pdf && "$ext" != xlsx ]] && continue
