@@ -382,7 +382,7 @@ public struct VistaProyectos: View {
     private func crear() {
         let nombre = nuevo.trimmingCharacters(in: .whitespaces)
         nuevo = ""
-        guard !nombre.isEmpty else { return }
+        guard !nombre.isEmpty, Compra.deja(.proyecto) else { return }
         if nuevoCompartido {
             let enLaNube = nuevoEnLaNube
             _ = Task<Void, Never> { await crearCompartido(nombre, enLaNube: enLaNube) }
@@ -410,6 +410,7 @@ public struct VistaProyectos: View {
                 try enLaNube ? nucleo.crearChatCompartidoEnLaNube(nombre: nombre)
                     : nucleo.crearChatCompartido(nombre: nombre)
             }.value
+            Compra.apuntar(.proyecto)
             if enLaNube { nube.releer() }
             NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
             await almacen.cargarChats()

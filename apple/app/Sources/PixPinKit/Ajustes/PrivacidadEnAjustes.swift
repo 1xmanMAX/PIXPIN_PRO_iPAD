@@ -1,0 +1,92 @@
+// **Ajustes › Privacidad**: lo que sale del aparato, a quien y cuando (con su
+// permiso, que se quita aqui), donde vive lo tuyo y los avisos de las
+// librerias de otros.
+
+import SwiftUI
+import UIKit
+
+/// Lo publicado por quien hace la app. Sin direccion no sale su fila.
+enum PaginasLegales {
+    static let privacidad: URL? = nil
+    static let condiciones: URL? = nil
+}
+
+struct SeccionPrivacidad: View {
+    @State private var permisos: [PermisoDeTerceros: Bool] = [:]
+    @State private var licencias = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            parrafo("Lo tuyo se queda aquí",
+                    "Chats, archivos, dibujos, grabaciones y tareas se guardan en este \(esteAparato). PinDesk no lleva anuncios ni rastreadores, y pasar la voz a texto se hace en el aparato.")
+            parrafo("Con tus otros aparatos", "Al sincronizar van directos por tu red, cifrados, sin pasar por un servidor.")
+            Divider()
+            Text("Con tu permiso, a otros servicios").font(.subheadline.weight(.semibold))
+            ForEach(PermisoDeTerceros.deEstaVersion) { p in
+                Toggle(isOn: Binding(get: { permisos[p] ?? false }, set: { v in
+                    p.respuesta = v
+                    permisos[p] = v
+                })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(p.nombre)
+                        Text(p.que).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            parrafo("Solo cuando los usas",
+                    "Google Drive y Calendar, si conectas tu cuenta. El mapa de satélite pide a Esri los trozos de la zona que miras. El asistente busca en DuckDuckGo o Brave y abre las páginas que le pidas. Los conectores van a la dirección que tú pongas.")
+            Divider()
+            if let u = PaginasLegales.privacidad { Link("Política de privacidad", destination: u) }
+            if let u = PaginasLegales.condiciones { Link("Condiciones de uso", destination: u) }
+            Button("Software de otros y sus licencias") { licencias = true }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear { for p in PermisoDeTerceros.deEstaVersion { permisos[p] = p.respuesta ?? false } }
+        .sheet(isPresented: $licencias) { HojaDeLicencias() }
+    }
+
+    private func parrafo(_ titulo: String, _ texto: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(titulo).font(.subheadline.weight(.semibold))
+            Text(texto).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// `Licencias.txt` (lo hace `herramientas/licencias.py`).
+struct HojaDeLicencias: View {
+    @Environment(\.dismiss) private var cerrar
+
+    var body: some View {
+        NavigationStack {
+            TextoLargo(texto: Self.texto)
+                .ignoresSafeArea(edges: .bottom)
+                .navigationTitle("Software de otros")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button(Lengua.t("bandeja2-hecho")) { cerrar() } }
+                }
+        }
+    }
+
+    static var texto: String {
+        Bundle.main.url(forResource: "Licencias", withExtension: "txt")
+            .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+    }
+}
+
+/// Medio mega de texto: un `Text` se atragantaria.
+private struct TextoLargo: UIViewRepresentable {
+    let texto: String
+
+    func makeUIView(context: Context) -> UITextView {
+        let v = UITextView()
+        v.isEditable = false
+        v.font = .preferredFont(forTextStyle: .footnote)
+        v.textContainerInset = UIEdgeInsets(top: 12, left: 12, bottom: 24, right: 12)
+        v.text = texto
+        return v
+    }
+
+    func updateUIView(_ v: UITextView, context: Context) {}
+}

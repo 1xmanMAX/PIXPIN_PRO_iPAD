@@ -22,6 +22,7 @@ public final class AccionesApp {
         case vacio
         case cambio
         case sinArchivo
+        case topeGratis
 
         public var errorDescription: String? {
             switch self {
@@ -29,6 +30,7 @@ public final class AccionesApp {
             case .sinApp: return "PinDesk aún se está abriendo; inténtalo otra vez en un momento."
             case .sinArchivo: return "Ese archivo no está en este aparato."
             case .vacio: return "No hay nada que escribir."
+            case .topeGratis: return "Ya usaste los proyectos de la versión gratis. Abre PinDesk para ver la completa."
             case .cambio: return "La lista cambió mientras tanto; inténtalo otra vez."
             }
         }
@@ -317,8 +319,10 @@ public final class AccionesApp {
     public func crearProyecto(_ nombre: String) async throws -> Proyecto {
         let limpio = nombre.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !limpio.isEmpty else { throw Fallo.vacio }
+        guard Compra.deja(.proyecto, callado: true) else { throw Fallo.topeGratis }
         let nucleo = try self.nucleo()
         let f = try await Task.detached(priority: .userInitiated) { try nucleo.crearChat(nombre: limpio) }.value
+        Compra.apuntar(.proyecto)
         await almacen?.cargarChats()
         NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
         return Proyecto(id: f.id, nombre: f.nombre)

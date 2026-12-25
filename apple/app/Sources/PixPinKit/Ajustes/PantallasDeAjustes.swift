@@ -9,14 +9,14 @@ import SwiftUI
 
 /// Un tema de la portada.
 enum PantallaAjustes: String, CaseIterable, Identifiable, Hashable {
-    case aparato, apariencia, funciones, recordatorios, siri, voz, asistente, documentos, lienzo, palabras, sincro, avanzado
+    case aparato, apariencia, funciones, recordatorios, siri, voz, asistente, documentos, lienzo, palabras, sincro, privacidad, avanzado
 
     var id: String { rawValue }
 
     /// Los de la portada, por bloques (el aparato va arriba, aparte).
     static let portada: [[PantallaAjustes]] = [
         [.apariencia, .funciones], [.recordatorios, .siri, .voz, .asistente],
-        [.documentos, .lienzo, .palabras], [.sincro, .avanzado],
+        [.documentos, .lienzo, .palabras], [.sincro, .privacidad, .avanzado],
     ]
 
     var titulo: String {
@@ -32,6 +32,7 @@ enum PantallaAjustes: String, CaseIterable, Identifiable, Hashable {
         case .lienzo: "Lienzo"
         case .palabras: "Palabras mágicas"
         case .sincro: "Sincronización"
+        case .privacidad: "Privacidad"
         case .avanzado: "Avanzado"
         }
     }
@@ -50,6 +51,7 @@ enum PantallaAjustes: String, CaseIterable, Identifiable, Hashable {
         case .lienzo: "Imán, trazo y herramientas"
         case .palabras: "Copia una y se abre su herramienta"
         case .sincro: "Con el PC, el Mac y el móvil"
+        case .privacidad: "Qué sale de aquí, permisos y licencias"
         case .avanzado: "Datos, versión y volver a fábrica"
         }
     }
@@ -67,6 +69,7 @@ enum PantallaAjustes: String, CaseIterable, Identifiable, Hashable {
         case .lienzo: "scribble.variable"
         case .palabras: "wand.and.stars"
         case .sincro: "arrow.triangle.2.circlepath"
+        case .privacidad: "hand.raised.fill"
         case .avanzado: "gearshape.fill"
         }
     }
@@ -84,6 +87,7 @@ enum PantallaAjustes: String, CaseIterable, Identifiable, Hashable {
         case .lienzo: .teal
         case .palabras: .yellow
         case .sincro: .cyan
+        case .privacidad: .blue
         case .avanzado: .gray
         }
     }
@@ -91,7 +95,7 @@ enum PantallaAjustes: String, CaseIterable, Identifiable, Hashable {
     /// Las secciones de Windows de donde salen sus filas.
     private var secciones: [SeccionAjustes] {
         switch self {
-        case .aparato, .funciones, .siri, .documentos: [.general]
+        case .aparato, .funciones, .siri, .documentos, .privacidad: [.general]
         case .apariencia: [.apariencia, .general]
         case .recordatorios: [.general, .tareas]
         case .voz: [.voz]
@@ -114,7 +118,7 @@ enum PantallaAjustes: String, CaseIterable, Identifiable, Hashable {
 
     var grupos: [GrupoDeAjustes] {
         switch self {
-        case .aparato: [.init(nil, ["cuenta"])]
+        case .aparato: [.init(nil, ["compra", "cuenta"])]
         case .apariencia: [
                 .init("Tema", ["tema", "negro-puro"]),
                 .init("Color", ["color-tema", "estilo-color"]),
@@ -126,8 +130,10 @@ enum PantallaAjustes: String, CaseIterable, Identifiable, Hashable {
                       pie: "Si una tarea lleva alguna de estas palabras, sale como urgente.", aparte: "exclamationmark.circle"),
             ]
         case .siri: [.init(nil, ["siri"])]
+        case .privacidad: [.init(nil, ["privacidad"])]
         case .voz: [
-                .init("Leer en voz alta", ["voces-microsoft"]),
+                // Una u otra, segun la version (`VersionDeLaApp`).
+                .init("Leer en voz alta", ["voces-microsoft", "voces-apple"]),
                 .init("Voz de cada idioma", ["voz-es", "voz-en", "voz-pt", "voz-fr", "voz-de", "voz-it"],
                       aparte: "person.wave.2"),
                 .init("Dictado", ["voz-segundo", "voz-modo"]),

@@ -100,7 +100,8 @@ final class AjustesFilasIPadTests: XCTestCase {
         let ids = FilasAjustes.buscar("sincronízar SOLA").map(\.id)
         XCTAssertTrue(ids.contains("automatica"), "\(ids)")
         XCTAssertTrue(FilasAjustes.buscar("PDF").contains { $0.id == "pdf-nivel" })
-        XCTAssertTrue(FilasAjustes.buscar("microsoft").contains { $0.id == "voces-microsoft" })
+        // En la de la App Store, en su sitio, las de Apple.
+        XCTAssertEqual(FilasAjustes.buscar("microsoft").contains { $0.id == "voces-microsoft" }, !VersionDeLaApp.tienda)
         // Todas las palabras tienen que estar; vacio no encuentra nada.
         XCTAssertTrue(FilasAjustes.buscar("pdf zanahoria").isEmpty)
         XCTAssertTrue(FilasAjustes.buscar("   ").isEmpty)

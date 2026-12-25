@@ -217,7 +217,7 @@ final class ModeloClase: ObservableObject {
     var nombreDestino: String { almacen.chats.first { $0.id == destino }?.nombre ?? "este chat" }
 
     func empezar() {
-        guard fase == .preparar, !abriendo else { return }
+        guard fase == .preparar, !abriendo, Compra.deja(.cosa) else { return }
         abriendo = true
         let fichero = Ventanita.carpeta("clase").appendingPathComponent("clase-\(Ventanita.ahoraMs).m4a")
         _ = Task<Void, Never> {

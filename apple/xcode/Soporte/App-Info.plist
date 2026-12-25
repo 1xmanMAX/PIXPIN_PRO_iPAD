@@ -23,6 +23,8 @@
 		<string>id</string>
 		<string>tr</string>
 	</array>
+	<key>PinDeskId</key>
+	<string>$(PINDESK_ID)</string>
 	<key>CFBundleDisplayName</key>
 	<string>PinDesk</string>
 	<key>CFBundleExecutable</key>
@@ -166,11 +168,11 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>PinDesk guarda dónde estás en una celda de Lugar cuando tocas «Usar mi ubicación».</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>PinDesk graba notas de voz para tus proyectos.</string>
+	<string>PinDesk graba notas de voz, clases y reuniones, y te deja dictar.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>PinDesk pasa tus notas de voz a texto en este iPad, sin enviarlas a internet.</string>
+	<string>PinDesk pasa tu voz a texto en este mismo aparato, sin enviarla a internet.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>PinDesk hace fotos y escanea documentos para tus proyectos.</string>
+	<string>PinDesk hace fotos, escanea documentos y lee códigos QR para tus proyectos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>PinDesk mete fotos de tu fototeca en tus proyectos.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
@@ -184,6 +186,9 @@
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<true/>
 	</dict>
+	<!-- Si cobra (`PINDESK_COBRO` de project.yml): solo la de la App Store. -->
+	<key>PinDeskCobro</key>
+	<string>$(PINDESK_COBRO)</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>
@@ -194,8 +199,8 @@
 	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>io.github.1xmanmax.pixpin.sincronizar</string>
-		<string>io.github.1xmanmax.pixpin.sincronizar.largo</string>
+		<string>$(PINDESK_ID).sincronizar</string>
+		<string>$(PINDESK_ID).sincronizar.largo</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict/>

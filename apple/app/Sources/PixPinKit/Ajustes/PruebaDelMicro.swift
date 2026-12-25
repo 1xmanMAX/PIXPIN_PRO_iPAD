@@ -111,7 +111,7 @@ struct PruebaDelMicro: View {
                 Button(Lengua.t(m.probando ? "ajustes2-llamada-micro-parar" : "ajustes2-llamada-micro-probar")) { m.alternar() }
             }
             if m.mudo {
-                Text(Lengua.t("ajustes2-llamada-micro-mudo").replacingOccurrences(of: "Windows", with: "macOS"))
+                Text(Lengua.t("ajustes2-llamada-micro-mudo").replacingOccurrences(of: "Windows", with: "Ajustes"))
                     .font(.caption).foregroundStyle(.orange)
             }
         }

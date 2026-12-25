@@ -187,8 +187,16 @@ public enum FilasAjustes {
         let funciones = FilaAjuste(id: "funciones-que-uso", seccion: .general, grupo: Lengua.t("fqu-titulo"),
                                    titulo: "", ayuda: Lengua.t("fqu-desc"),
                                    control: .vista { m in AnyView(SeccionFuncionesQueUso(nucleo: m.nucleo)) })
-        return [
+        let privacidad = FilaAjuste(id: "privacidad", seccion: .general, grupo: "Privacidad", titulo: "",
+                                    ayuda: "Qué sale de este \(esteAparato), a quién y cuándo.",
+                                    control: .vista { _ in AnyView(SeccionPrivacidad()) })
+        // Gratis o completa: solo en la de la App Store.
+        let compra = FilaAjuste(id: "compra", seccion: .general, grupo: "PinDesk completa", titulo: "",
+                                ayuda: "Un solo pago quita el límite de proyectos y archivos.",
+                                control: .vista { _ in AnyView(SeccionCompra()) })
+        return (Compra.activa ? [compra] : []) + [
             cuenta,
+            privacidad,
             filaIdioma(Lengua.t("ajustes-idioma")),
             funciones,
             avisos,
@@ -300,16 +308,21 @@ public enum FilasAjustes {
                                       UserDefaults.standard.set(v, forKey: claveVocesMicrosoft)
                                       m.objectWillChange.send()
                                   }))
-        microsoft.cambiada = { _ in !vocesMicrosoft }
+        microsoft.cambiada = { _ in vocesMicrosoft }
         microsoft.restablecerOtro = { m in
             UserDefaults.standard.removeObject(forKey: claveVocesMicrosoft)
             m.objectWillChange.send()
         }
-        var filas = [microsoft]
+        let conMicrosoft = VersionDeLaApp.conVocesDeMicrosoft()
+        // En la de la App Store, en su sitio, las de Apple.
+        let apple = FilaAjuste(id: "voces-apple", seccion: .voz, grupo: g, titulo: "",
+                               ayuda: "La voz con que se lee, sin que el texto salga del \(esteAparato).",
+                               control: .vista { m in AnyView(SeccionVocesDeApple(modelo: m)) })
+        var filas = [conMicrosoft ? microsoft : apple]
         for (lengua, nombre) in idiomasDeVoz {
             var f = FilaAjuste(
                 id: "voz-\(lengua)", seccion: .voz, grupo: "Voz del \(esteAparato)", titulo: "Voz para leer en \(nombre)",
-                ayuda: lengua == "es" ? "En automático: la premium del \(esteAparato) si la hay y, si no, la de Microsoft. Si eliges una, se lee siempre con ella. Las premium se bajan en Ajustes del \(esteAparato) › Accesibilidad › Contenido leído › Voces." : "",
+                ayuda: lengua == "es" ? "En automático: la premium del \(esteAparato) si la hay\(conMicrosoft ? " y, si no, la de Microsoft" : ""). Si eliges una, se lee siempre con ella. Las premium se bajan en Ajustes del \(esteAparato) › Accesibilidad › Contenido leído › Voces." : "",
                 control: .vista { m in AnyView(EleccionVozIPad(lengua: lengua, modelo: m)) })
             f.cambiada = { _ in VozAlta.preferida(lengua: lengua) != nil }
             f.restablecerOtro = { m in
@@ -330,7 +343,7 @@ public enum FilasAjustes {
     }
 
     static var vocesMicrosoft: Bool {
-        UserDefaults.standard.object(forKey: claveVocesMicrosoft) as? Bool ?? true
+        PermisoDeTerceros.microsoft.respuesta == true
     }
 
     /// **La llamada con IA** (Windows 488649b4, Android `OidoDeLaLlamadaCard`):
@@ -509,10 +522,10 @@ public enum FilasAjustes {
         let g = Lengua.t("ajustes2-g-fichero")
         return [
             FilaAjuste(id: "fichero", seccion: .avanzado, grupo: g, titulo: Lengua.t("ajustes2-fichero"),
-                       ayuda: "pindesk.toml, el mismo que PinDesk para Windows. Lo que no está aquí sigue ahí, con sus comentarios. Lo cambiado a mano vale al reiniciar.",
+                       ayuda: "pindesk.toml, el mismo que en tu ordenador. Lo que no está aquí sigue ahí, con sus comentarios. Lo cambiado a mano vale al reiniciar.",
                        control: .vista { m in AnyView(TextoAjuste((m.ficheroAjustes as NSString).lastPathComponent)) }),
             FilaAjuste(id: "datos", seccion: .avanzado, grupo: g, titulo: "Carpeta de datos",
-                       ayuda: "Proyectos, capturas, sincronización y el archivo de ajustes viven dentro de PinDesk en este \(esteAparato) (en Archivos › En mi \(esteAparato) › PinDesk), con la misma estructura que en Windows.",
+                       ayuda: "Proyectos, capturas, sincronización y el archivo de ajustes viven dentro de PinDesk en este \(esteAparato) (en Archivos › En mi \(esteAparato) › PinDesk).",
                        control: .vista { m in AnyView(TextoAjuste(m.carpetaDatos.path)) }),
             FilaAjuste(id: "version", seccion: .avanzado, grupo: "PinDesk", titulo: "Versión",
                        ayuda: "", control: .vista { _ in AnyView(TextoAjuste(ModeloAjustes.version)) }),

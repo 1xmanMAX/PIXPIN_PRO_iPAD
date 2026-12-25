@@ -399,6 +399,7 @@ enum HacerFuncion {
     /// conversacion, como el «Lienzo» del clip) o, sin chat abierto, en
     /// «Mensajes guardados»; y se abre al momento a pantalla completa.
     private static func nuevoLienzo(_ almacen: Almacen, _ abierto: String?, cuaderno: Bool = false) async {
+        guard Compra.deja(.cosa) else { return }
         guard let chat = await destino(almacen, abierto) else {
             return almacen.ponerError("No se pudo crear el lienzo")
         }
@@ -411,7 +412,10 @@ enum HacerFuncion {
                 try nucleo.crearCuadernoConPapel(chat: chat, pauta: papel.pauta, tamano: papel.tamano,
                                                  horizontal: papel.horizontal, color: papel.color)
             }.value
-            if let creado { almacen.anadir([creado], en: chat) }
+            if let creado {
+                almacen.anadir([creado], en: chat)
+                Compra.apuntar(.cosa)
+            }
         } else {
             creado = await almacen.crearLienzo(en: chat)
         }

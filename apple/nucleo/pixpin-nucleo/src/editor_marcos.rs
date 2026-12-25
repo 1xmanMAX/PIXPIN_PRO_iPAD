@@ -43,6 +43,10 @@ const FAMILIA: &str = "Segoe UI";
 pub(crate) fn ordenes(escena: &Escena, zoom: f32) -> Vec<Orden> {
     let k = 1.0 / zoom.max(1e-6);
     let mut v = Vec::new();
+    // En un cuaderno, ni los marcos sueltos: las hojas son los marcos.
+    if !pindesk_motor2d::cuaderno::paginas(&escena.elementos).is_empty() {
+        return v;
+    }
     let sueltos = marco::hojas_en_orden(&escena.elementos)
         .into_iter()
         .filter(|m| m.extras.papel.is_none());

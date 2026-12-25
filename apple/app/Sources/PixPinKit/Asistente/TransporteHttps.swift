@@ -49,6 +49,7 @@ public final class TransporteHttps: TransporteApp, @unchecked Sendable {
         guard let destino = URL(string: url), destino.scheme == "https" else {
             return "dirección no válida"
         }
+        if let no = PermisoDeTerceros.porQueNo(a: destino) { return no }
         var pedido = URLRequest(url: destino)
         pedido.httpMethod = "POST"
         pedido.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -76,6 +77,7 @@ public final class TransporteHttps: TransporteApp, @unchecked Sendable {
         guard let destino = URL(string: url), destino.scheme == "https" else {
             return "dirección no válida"
         }
+        if let no = PermisoDeTerceros.porQueNo(a: destino) { return no }
         var pedido = URLRequest(url: destino)
         pedido.httpMethod = metodo
         for c in cabeceras {
@@ -109,6 +111,7 @@ public final class TransporteHttps: TransporteApp, @unchecked Sendable {
         guard let destino = URL(string: url), destino.scheme == "https" || destino.scheme == "http" else {
             return "dirección no válida"
         }
+        if let no = PermisoDeTerceros.porQueNo(a: destino) { return no }
         var pedido = URLRequest(url: destino)
         pedido.httpMethod = "GET"
         pedido.httpShouldHandleCookies = false
@@ -148,6 +151,7 @@ public final class TransporteHttps: TransporteApp, @unchecked Sendable {
         guard let destino = URL(string: url), destino.scheme == "https" || destino.host == "127.0.0.1" else {
             return "dirección no válida"
         }
+        if let no = PermisoDeTerceros.porQueNo(a: destino) { return no }
         var pedido = URLRequest(url: destino)
         pedido.httpMethod = metodo
         pedido.httpShouldHandleCookies = false

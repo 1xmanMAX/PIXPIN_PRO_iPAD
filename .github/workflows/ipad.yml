@@ -1,4 +1,5 @@
 name: iPad
+run-name: "${{ inputs.version == 'tienda' && 'PinDesk App Store' || 'PinDesk general' }} (${{ github.ref_name }})"
 
 # PinDesk (antes PixPin) para iPhone y iPad (apple/): compila el nucleo de Rust como
 # xcframework para el aparato y su simulador, monta el proyecto de Xcode con
@@ -19,11 +20,17 @@ on:
         type: choice
         default: ""
         options: ["", completa, restringida]
+      version:
+        description: "General (la que se prueba) o tienda (la que se sube a la App Store)"
+        type: choice
+        default: general
+        options: [general, tienda]
 
 # Solo se compila la ultima version: una subida nueva corta la que este en
 # marcha en su rama. (El nucleo se guarda en la cache nada mas compilarse.)
 concurrency:
-  group: ipad-${{ github.ref }}
+  # La general y la de la tienda no se cortan entre si.
+  group: ipad-${{ github.ref }}-${{ inputs.version || 'general' }}
   cancel-in-progress: true
 
 env:
@@ -32,6 +39,8 @@ env:
   SERVIDOR_PINDESK: ${{ vars.SERVIDOR_PINDESK }}
   FIRMA_PUBLICA: ${{ vars.FIRMA_PUBLICA }}
   PAGINA_PRO: ${{ vars.PAGINA_PRO }}
+  # Que version sale (herramientas/app.sh, apple/docs/ramas.md).
+  PINDESK_VERSION: ${{ inputs.version || 'general' }}
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
   CARGO_PROFILE_DEV_DEBUG: "0"
@@ -71,7 +80,13 @@ jobs:
         run: |
           e="$PEDIDA"
           if [ -n "$e" ]; then echo "PINDESK_EDICION=$e" >> "$GITHUB_ENV"; else e="$(tr -d '[:space:]' < edicion.txt 2>/dev/null || true)"; fi
-          if [ "$e" = "restringida" ]; then echo "SUFIJO_EDICION=-restringida" >> "$GITHUB_ENV"; fi
+          if [ "$e" = "restringida" ]; then echo "SUFIJO_EDICION=-restringida" >> "$GITHUB_ENV"; echo "SUFIJO_NUCLEO=-restringida" >> "$GITHUB_ENV"; fi
+          if [ "$PINDESK_VERSION" = "tienda" ]; then
+            # La de la App Store lleva todo a la vista y se paga dentro: con
+            # el catalogo de la restringida no se puede subir.
+            if [ "$e" = "restringida" ]; then echo "::error::La version de la tienda sale de la edicion completa"; exit 1; fi
+            echo "SUFIJO_EDICION=-AppStore" >> "$GITHUB_ENV"
+          fi
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: apple
@@ -91,7 +106,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: apple/PixPinCore/PixPinCoreFFI.xcframework
-          key: xcframework-ios-${{ hashFiles('apple/nucleo/**', 'apple/Cargo.lock', 'apple/Cargo.toml', 'apple/rust-toolchain.toml', 'apple/.cargo/config.toml', 'apple/herramientas/xcframework.sh') }}
+          # La edicion va dentro del nucleo: cada una con el suyo.
+          key: xcframework-ios${{ env.SUFIJO_NUCLEO }}-${{ hashFiles('apple/nucleo/**', 'apple/Cargo.lock', 'apple/Cargo.toml', 'apple/rust-toolchain.toml', 'apple/.cargo/config.toml', 'apple/herramientas/xcframework.sh') }}
       - name: Nucleo de Rust -> PixPinCoreFFI.xcframework (iPad + simulador)
         if: steps.nucleo.outputs.cache-hit != 'true'
         env:
@@ -122,15 +138,15 @@ jobs:
         id: ipa
         run: herramientas/app.sh ipa
       - name: Subir el .ipa sin firmar
-        if: ${{ !cancelled() && hashFiles('apple/dist/PinDesk-sin-firmar.ipa') != '' }}
+        if: ${{ !cancelled() && hashFiles('apple/dist/PinDesk*-sin-firmar.ipa') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: PinDesk-sin-firmar${{ env.SUFIJO_EDICION }}
-          path: apple/dist/PinDesk-sin-firmar.ipa
+          path: apple/dist/PinDesk*-sin-firmar.ipa
           if-no-files-found: error
           retention-days: 30
       - name: La version final se abre en un iPhone (simulador) y no se cierra
-        if: ${{ !cancelled() && hashFiles('apple/dist/PinDesk-sin-firmar.ipa') != '' }}
+        if: ${{ !cancelled() && hashFiles('apple/dist/PinDesk*-sin-firmar.ipa') != '' }}
         run: herramientas/app.sh arranque
       - name: Compilar para el simulador del iPad
         id: simulador
@@ -156,7 +172,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: PinDesk-simulador${{ env.SUFIJO_EDICION }}
-          path: apple/dist/PinDesk-simulador.zip
+          path: apple/dist/PinDesk*-simulador.zip
           if-no-files-found: error
           retention-days: 30
       - name: Subir la parte comun compilada (PixPinCoreFFI.xcframework, para abrir el proyecto en Xcode sin Rust)

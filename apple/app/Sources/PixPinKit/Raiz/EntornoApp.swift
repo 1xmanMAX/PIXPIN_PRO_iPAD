@@ -33,6 +33,8 @@ public final class EntornoApp: ObservableObject {
         // Que funciones se ven (la edicion restringida, como Android): lo
         // guardado y el catalogo del servidor. En la completa no hace nada.
         Disponible.compartido.arrancar(datos: carpetaDeDatos())
+        // Gratis o completa (apagado hasta estar en la App Store).
+        Compra.compartida.arrancar()
         // El informe de fallos de la vez anterior (Windows a135322f, Mac 242219d).
         InformeDeFallo.alArrancar()
         // Lo elegido en «Funciones que uso» (Windows 0.25.9, Mac 130eea2).

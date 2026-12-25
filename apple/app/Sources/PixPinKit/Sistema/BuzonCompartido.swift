@@ -30,8 +30,14 @@ import UIKit
 #endif
 
 public enum BuzonCompartido {
+    /// **De que version es esto**: la general o la de la App Store (docs/
+    /// ramas.md) tienen su identificador (`PINDESK_ID` de `project.yml`), y
+    /// puestas las dos en un iPhone no se tocan. Va en el Info.plist de la
+    /// app y de sus extensiones: el `bundleIdentifier` lo puede cambiar quien
+    /// la firma (Sideloadly).
+    public static let base = Bundle.main.object(forInfoDictionaryKey: "PinDeskId") as? String ?? "io.github.1xmanmax.pixpin"
     /// El App Group que piden la app y sus extensiones (sus entitlements).
-    public static let grupoDePartida = "group.io.github.1xmanmax.pixpin"
+    public static let grupoDePartida = "group." + base
     /// **El grupo que hay de verdad**. Al instalarla con un Apple ID propio
     /// (Sideloadly, AltStore), la herramienta puede darle otro nombre (con el
     /// equipo detras), porque un grupo es de una sola cuenta: se busca en lo
@@ -67,7 +73,7 @@ public enum BuzonCompartido {
 
     /// El aviso de Darwin que manda la extension al dejar una entrega (por
     /// si la app esta delante, en Split View o Slide Over).
-    public static let avisoDeEntrega = "io.github.1xmanmax.pixpin.entrega"
+    public static let avisoDeEntrega = base + ".entrega"
     /// Una entrega sin `entrega.json` mas vieja que esto se dio por perdida
     /// (la extension se cerro a medias) y se borra.
     public static let caducidadDeLoAMedias: TimeInterval = 24 * 3600
@@ -104,8 +110,8 @@ public enum BuzonCompartido {
     #if canImport(UIKit)
     // MARK: Sin App Group: por el portapapeles
 
-    static let tipoEntrega = "io.github.1xmanmax.pixpin.entrega"
-    static let tipoFichero = "io.github.1xmanmax.pixpin.fichero"
+    static let tipoEntrega = base + ".entrega"
+    static let tipoFichero = base + ".fichero"
     /// Lo mas que se manda asi (la extension tiene muy poca memoria).
     public static let topePorPortapapeles = 40 * 1024 * 1024
     /// Lo que abre la extension para que la app lo recoja ya.
@@ -203,7 +209,7 @@ public enum BuzonCompartido {
     /// extensiones comparten si las firma el mismo equipo.
     private static var enElLlavero: [CFString: Any] { [
         kSecClass: kSecClassGenericPassword,
-        kSecAttrService: "io.github.1xmanmax.pixpin.widgets",
+        kSecAttrService: base + ".widgets",
         kSecAttrAccount: "widgets",
     ] }
 

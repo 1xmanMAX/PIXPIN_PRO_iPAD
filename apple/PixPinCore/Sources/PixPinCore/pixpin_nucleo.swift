@@ -4266,6 +4266,13 @@ public protocol EditorLienzoProtocol: AnyObject, Sendable {
     func normalizarCuaderno()  -> Bool
     
     /**
+     * **El papel con que se ensena** (`[r, g, b]` de 0 a 1; `None`, el suyo):
+     * de noche, las hojas y la mesa van oscuras como la tinta que se adapta
+     * encima. No es un cambio del dibujo: ni se guarda ni se deshace.
+     */
+    func ponerPapelDeVista(papel: [Float]?) 
+    
+    /**
      * El papel (`clave` de la pauta) de la hoja `id`, o de todas (`None`).
      */
     func ponerPauta(id: UInt64?, clave: String)  -> Bool
@@ -5291,6 +5298,20 @@ open func normalizarCuaderno() -> Bool  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * **El papel con que se ensena** (`[r, g, b]` de 0 a 1; `None`, el suyo):
+     * de noche, las hojas y la mesa van oscuras como la tinta que se adapta
+     * encima. No es un cambio del dibujo: ni se guarda ni se deshace.
+     */
+open func ponerPapelDeVista(papel: [Float]?)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_editorlienzo_poner_papel_de_vista(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionSequenceFloat.lower(papel),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -104074,6 +104095,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_normalizar_cuaderno() != 38414) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_poner_papel_de_vista() != 48095) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_poner_pauta() != 20150) {

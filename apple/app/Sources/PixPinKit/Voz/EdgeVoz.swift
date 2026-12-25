@@ -20,9 +20,10 @@ enum EdgeVoz {
     static let servidorDeHablar = "api.msedgeservices.com"
     static let rutaDeHablar = "/tts/cognitiveservices/websocket/v1"
 
-    /// Si se usan (se puede apagar en los ajustes: `PixPinVocesMicrosoft`).
+    /// Si se usan: solo con permiso (se pregunta la primera vez que harian
+    /// falta; se cambia en Ajustes › Privacidad).
     static var activas: Bool {
-        UserDefaults.standard.object(forKey: "PixPinVocesMicrosoft") as? Bool ?? true
+        VersionDeLaApp.conVocesDeMicrosoft() && PermisoDeTerceros.microsoft.respuesta == true
     }
 
     /// **La voz de Microsoft para un idioma**: la natural de su lengua; si
@@ -239,6 +240,11 @@ final class AltavozMicrosoft: NSObject, Altavoz, AVAudioPlayerDelegate {
     func hablar(_ texto: String, voz: AVSpeechSynthesisVoice?, tasa: Float,
                 alDecir: @escaping @MainActor (NSRange) -> Void, alAcabar: @escaping @MainActor () -> Void) {
         callar()
+        // Sin una natural del aparato y sin haber preguntado: se pregunta, y
+        // mientras tanto lee la del aparato.
+        if VersionDeLaApp.conVocesDeMicrosoft(), PermisoDeTerceros.microsoft.respuesta == nil, !Lengua.enPruebas, !(voz.map(VozAlta.esNatural) ?? false) {
+            PermisoDeTerceros.microsoft.preguntar()
+        }
         guard Self.toca(voz), Date() > caidaHasta, !texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return delMac.hablar(texto, voz: voz, tasa: tasa, alDecir: alDecir, alAcabar: alAcabar)
         }
