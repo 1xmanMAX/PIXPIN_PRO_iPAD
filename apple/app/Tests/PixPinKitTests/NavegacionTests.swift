@@ -9,6 +9,31 @@ final class NavegacionTests: XCTestCase {
         XCTAssertNil(ControladorHtmlIPad.color(css: ""))
     }
 
+    /// La foto, entera en su burbuja: nunca recortada ni estirada.
+    @MainActor
+    func testLaFotoCabeEnteraEnSuBurbuja() {
+        let h = EncajeDeFoto.hueco(escala: 1, tope: 320)
+        XCTAssertEqual(h, CGSize(width: 320, height: 432))
+        XCTAssertEqual(EncajeDeFoto.tamano(CGSize(width: 400, height: 300), en: h), CGSize(width: 320, height: 240))
+        let alta = EncajeDeFoto.tamano(CGSize(width: 300, height: 1000), en: h)
+        XCTAssertEqual(alta.height, 432, accuracy: 0.01)
+        XCTAssertEqual(alta.width, 129.6, accuracy: 0.01)
+        XCTAssertEqual(EncajeDeFoto.tamano(CGSize(width: 50, height: 40), en: h), CGSize(width: 50, height: 40))
+        // Al ampliar, lo que se cogio sigue bajo los dedos.
+        let c = ZoomSobreElChat.centro(CGRect(x: 0, y: 0, width: 100, height: 100), desde: CGPoint(x: 20, y: 50),
+                                       ahora: CGPoint(x: 30, y: 50), escala: 2)
+        XCTAssertEqual(c, CGPoint(x: 90, y: 50))
+    }
+
+    func testElegirDeslizandoDosDedos() {
+        let o = ["a", "b", "c", "d"]
+        typealias E = ElegirConDosDedos
+        XCTAssertEqual(E.resultado(base: [], orden: o, de: "b", a: "d", quitando: false), ["b", "c", "d"])
+        XCTAssertEqual(E.resultado(base: ["d"], orden: o, de: "c", a: "a", quitando: false), ["a", "b", "c", "d"])
+        XCTAssertEqual(E.resultado(base: ["a", "b", "c"], orden: o, de: "b", a: "c", quitando: true), ["a"])
+        XCTAssertEqual(E.resultado(base: ["a"], orden: o, de: "x", a: "c", quitando: false), ["a"], "uno que ya no esta")
+    }
+
     /// Gratis: tres proyectos y veinte cosas; y sin tienda no se corta nunca.
     @MainActor
     func testLoGratisTieneTopeYSinTiendaNo() {

@@ -20,6 +20,7 @@
 // compartida: ni decodifica la foto entera ni toca el disco en el hilo
 // principal. Lo que hace un toque (abrir) y el menu lo pone `VistaChat`.
 
+import ImageIO
 import PDFKit
 import PixPinCore
 import SwiftUI
@@ -43,22 +44,55 @@ struct BurbujaChat: View {
     /// persona en un chat compartido.
     private var delAsistente: Bool { deOtro || MenuMensaje.esDelAsistente(mensaje) }
 
+    /// Una foto, un lienzo, una pagina o una clase: van de borde a borde
+    /// (`Chat/FotoEnLaBurbuja.swift`).
+    private var conFoto: Bool {
+        switch mensaje.clase {
+        case "IMAGEN": mensaje.ruta != nil
+        case "DIBUJO": mensaje.referencia != nil
+        case "PAGINA": true
+        case "MINIAPP": CarpetasDelChat.esGrabacion(mensaje)
+        default: false
+        }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4 * escala) {
-            if let r = mensaje.respondeA, !r.isEmpty {
-                CitaDeMensaje(citado: citado, irA: irACita,
-                              cuaderno: CitasDeCuadernos.compartidas.cita(r, en: chat, nucleo: almacen.nucleo))
+        Group {
+            if conFoto {
+                AlAnchoDeLaFoto(minimo: 200 * escala) {
+                    if respondeAAlgo { cita.padding(8 * escala) }
+                    contenido.layoutValue(key: EsLaFoto.self, value: true)
+                    VStack(alignment: .leading, spacing: 4 * escala) {
+                        LeyendaDeFoto(mensaje: mensaje)
+                        PieDelMovil(mensaje: mensaje, chat: chat)
+                        pie
+                    }
+                    .padding(.horizontal, 10 * escala)
+                    .padding(.vertical, 6 * escala)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 17 * escala, style: .continuous))
+            } else {
+                VStack(alignment: .leading, spacing: 4 * escala) {
+                    if respondeAAlgo { cita }
+                    contenido
+                    PieDelMovil(mensaje: mensaje, chat: chat)
+                    pie
+                }
+                .padding(.horizontal, 10 * escala)
+                .padding(.vertical, 7 * escala)
             }
-            contenido
-            PieDelMovil(mensaje: mensaje, chat: chat)
-            pie
         }
         .foregroundStyle(delAsistente ? Paleta.proyectos.texto : Paleta.chat.textoMio)
-        .padding(.horizontal, 10 * escala)
-        .padding(.vertical, 7 * escala)
         .background(delAsistente ? Paleta.chat.burbujaOtra : Paleta.chat.burbujaMia,
                     in: RoundedRectangle(cornerRadius: 17 * escala, style: .continuous))
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 17 * escala, style: .continuous))
+    }
+
+    private var respondeAAlgo: Bool { !(mensaje.respondeA ?? "").isEmpty }
+
+    private var cita: some View {
+        CitaDeMensaje(citado: citado, irA: irACita,
+                      cuaderno: CitasDeCuadernos.compartidas.cita(mensaje.respondeA ?? "", en: chat, nucleo: almacen.nucleo))
     }
 
     @ViewBuilder private var contenido: some View {
@@ -157,30 +191,71 @@ struct BurbujaImagen: View {
     let chat: String
     let almacen: Almacen
     @State private var url: URL?
+    @Environment(\.displayScale) private var escalaPantalla
     /// La escala del chat: la foto crece con la letra.
     @Environment(\.escalaChat) private var escala
     /// Estrecho (el iPhone): la foto no se sale de la burbuja.
     @Environment(\.topeBurbujaChat) private var tope
 
+    private var hueco: CGSize { EncajeDeFoto.hueco(escala: escala, tope: tope) }
+    // La ruta ya resuelta se usa al momento: sin la linea de espera, que
+    // luego crecia hasta la foto (Windows bd006fc).
+    private var suya: URL? { url ?? mensaje.ruta.flatMap { almacen.urlResuelta(deRuta: $0, en: chat) } }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            // Con lo dibujado encima, si la foto esta anotada (en el movil,
-            // en Windows o aqui): `Chat/FotoAnotadaChat.swift`.
-            FotoConLoAnotado(mensaje: mensaje, chat: chat, almacen: almacen, lado: MedidasChatCompacto.ladoFoto(escala: escala, tope: tope)) {
-                // La ruta ya resuelta se usa al momento: sin la linea de
-                // espera, que luego crecia hasta la foto (Windows bd006fc).
-                if let url = url ?? mensaje.ruta.flatMap({ almacen.urlResuelta(deRuta: $0, en: chat) }) {
-                    MiniaturaVista(url: url, lado: MedidasChatCompacto.ladoFoto(escala: escala, tope: tope))
-                } else {
-                    Label(mensaje.nombre, systemImage: "photo")
-                }
-            }
-            // El pie de la foto (el `texto` de un IMAGEN, como en el movil).
-            if !mensaje.texto.isEmpty {
-                Text(textoVisible(texto: mensaje.texto))
+        // Con lo dibujado encima, si la foto esta anotada (en el movil,
+        // en Windows o aqui): `Chat/FotoAnotadaChat.swift`.
+        FotoConLoAnotado(mensaje: mensaje, chat: chat, almacen: almacen, lado: hueco.width, alto: hueco.height, redondeo: 0) {
+            if let suya {
+                MiniaturaVista(url: suya, lado: hueco.width, alto: hueco.height, redondeo: 0)
+            } else {
+                Label(mensaje.nombre, systemImage: "photo").padding(10 * escala)
             }
         }
+        .modifier(AmpliarConDosDedos(rapida: { laQueHay() }, grande: { await laBuena() }))
         .task(id: mensaje.id) { url = await resolverFichero(mensaje, chat, almacen) }
+    }
+
+    /// Para ampliarla: la que ya se ve, y luego una grande.
+    private func laQueHay() -> UIImage? {
+        let lado = Int((max(hueco.width, hueco.height) * max(1, escalaPantalla)).rounded())
+        if case let .some(.some(a)) = FotosAnotadas.compartidas.hecha(mensaje, chat: chat, lado: lado) { return UIImage(cgImage: a) }
+        return suya.flatMap { Miniaturas.compartidas.enCache($0, lado: Int(max(hueco.width, hueco.height) * 2)) }
+            .map { UIImage(cgImage: $0) }
+    }
+
+    private func laBuena() async -> UIImage? {
+        if let a = await FotosAnotadas.compartidas.imagen(mensaje, chat: chat, almacen: almacen, lado: 2400) {
+            return UIImage(cgImage: a)
+        }
+        guard let suya else { return nil }
+        return await Task.detached(priority: .userInitiated) {
+            // Sin la cache de miniaturas: es grande y para un momento.
+            guard let f = CGImageSourceCreateWithURL(suya as CFURL, nil),
+                  let i = CGImageSourceCreateThumbnailAtIndex(f, 0, [
+                      kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                      kCGImageSourceThumbnailMaxPixelSize: 2800,
+                  ] as CFDictionary) else { return nil }
+            return UIImage(cgImage: i)
+        }.value
+    }
+}
+
+/// Lo escrito debajo de una foto, un lienzo o una pagina.
+struct LeyendaDeFoto: View {
+    let mensaje: MensajeChat
+
+    var body: some View {
+        if mensaje.clase == "DIBUJO", !mensaje.nombre.isEmpty {
+            Label(mensaje.nombre, systemImage: "scribble.variable").font(.system(size: 13, weight: .medium))
+        } else if mensaje.clase == "PAGINA" {
+            Text(mensaje.nombre.isEmpty ? "Página \((mensaje.pagina ?? 0) + 1)" : mensaje.nombre).font(.caption).opacity(0.7)
+        }
+        // El pie de la foto (el `texto` de un IMAGEN, como en el movil). El de
+        // una clase es su JSON.
+        if mensaje.clase != "MINIAPP", !mensaje.texto.isEmpty, mensaje.clase != "PAGINA" || mensaje.texto != mensaje.nombre {
+            Text(textoVisible(texto: mensaje.texto)).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
@@ -279,19 +354,13 @@ struct BurbujaDibujo: View {
     let mensaje: MensajeChat
     let chat: String
     let almacen: Almacen
+    @Environment(\.escalaChat) private var escala
+    @Environment(\.topeBurbujaChat) private var tope
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            MiniaturaLienzo(almacen: almacen, chat: chat, mensaje: mensaje)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-            if !mensaje.nombre.isEmpty {
-                Label(mensaje.nombre, systemImage: "scribble.variable")
-                    .font(.system(size: 13, weight: .medium))
-            }
-            if !mensaje.texto.isEmpty {
-                Text(textoVisible(texto: mensaje.texto))
-            }
-        }
+        MiniaturaLienzo(almacen: almacen, chat: chat, mensaje: mensaje,
+                        ancho: EncajeDeFoto.hueco(escala: escala, tope: tope).width)
+            .modifier(AmpliarConDosDedos(rapida: { nil }, grande: { nil }))
     }
 }
 
@@ -528,26 +597,21 @@ struct BurbujaPagina: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Group {
+        let ancho = EncajeDeFoto.hueco(escala: escala, tope: tope).width
+        Group {
                 if let hoja {
                     Image(uiImage: hoja).resizable().scaledToFit()
-                        .frame(width: MedidasChatCompacto.ladoFoto(escala: escala, tope: tope))
+                        .frame(width: ancho)
                         .background(Color.white)
                 } else if let imagen {
-                    MiniaturaVista(url: imagen, lado: MedidasChatCompacto.ladoFoto(escala: escala, tope: tope))
+                    MiniaturaVista(url: imagen, lado: ancho, alto: ancho * 1.35, redondeo: 0)
                 } else if falta {
-                    Label(titulo, systemImage: "doc.richtext")
+                    Label(titulo, systemImage: "doc.richtext").padding(10 * escala)
                 } else {
-                    ProgressView().frame(width: MedidasChatCompacto.ladoFoto(escala: escala, tope: tope), height: MedidasChatCompacto.ladoFoto(escala: escala, tope: tope) * 0.7)
+                    ProgressView().frame(width: ancho, height: ancho * 0.7)
                 }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            Text(titulo).font(.caption).opacity(0.7)
-            if !mensaje.texto.isEmpty, mensaje.texto != mensaje.nombre {
-                Text(textoVisible(texto: mensaje.texto))
-            }
         }
+        .modifier(AmpliarConDosDedos(rapida: { hoja }, grande: { nil }))
         .task(id: mensaje.id) { await leer() }
     }
 

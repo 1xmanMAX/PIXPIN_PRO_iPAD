@@ -106,6 +106,8 @@ public struct VistaChat: View {
     @State private var hechas = FilasHechas()
     /// Sujeta lo que se lee cuando entra lo de antes.
     @State private var ancla = AnclaDelChat()
+    /// Elegir deslizando dos dedos (`Chat/ElegirConDosDedos.swift`).
+    @State private var dosDedos = ElegirConDosDedos()
     /// Lo que cambia lo trae otro aparato: a quien lee arriba no se le baja.
     @State private var trayendo = false
 
@@ -253,11 +255,22 @@ public struct VistaChat: View {
     private func alAparecer() {
         menu.irA = { id in ir(a: id) }
         CompartirDelIPad.activar()
+        dosDedos.orden = { filas.map(\.id) }
+        dosDedos.elegidos = { [menu] in menu.eleccion.ids }
+        dosDedos.poner = { [menu] nuevos, ultimo in
+            withAnimation(.easeOut(duration: 0.12)) { menu.eleccion.poner(nuevos, ultimo: ultimo) }
+        }
+        ancla.alTenerLista = { [dosDedos] s in dosDedos.ir(a: s) }
         // Las capturas (`-PixPinModo buscar`).
         let d = UserDefaults.standard
         if d.string(forKey: "PixPinSeccion") == "chat", d.string(forKey: "PixPinModo") == "buscar" {
             buscador.abrir()
             buscador.texto = "a"
+        }
+        if d.string(forKey: "PixPinModo") == "fotos" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                if let m = cargados.last(where: { $0.clase == "IMAGEN" }) { ir(a: m.id) }
+            }
         }
     }
 
@@ -426,7 +439,7 @@ public struct VistaChat: View {
                         fila(m)
                             // Deslizar a la izquierda para responder, como
                             // Telegram (Windows 9b09dccf, Mac 6366624).
-                            .modifier(DeslizarParaResponder { menu.responder(m) })
+                            .modifier(DeslizarParaResponder(id: m.id, filas: dosDedos.filas) { menu.responder(m) })
                             .id(m.id)
                             .onAppear { asoma(i, de: lista) }
                     }
@@ -629,7 +642,7 @@ public struct VistaChat: View {
     /// queda poco por encima se pide otra tanda.
     private func asoma(_ i: Int, de lista: [MensajeChat]) {
         guard !buscador.filtrando else { return }
-        let lado = MedidasChatCompacto.ladoFoto(escala: f, tope: anchoBurbuja)
+        let lado = EncajeDeFoto.hueco(escala: f, tope: anchoBurbuja).height
         PrecargaDelChat.alrededor(de: i, en: lista, chat: chat, almacen: almacen, lado: Int(lado * 2))
         guard i < (enSalto ? PrecargaDelChat.margenEnSalto : PrecargaDelChat.margen),
               almacen.quedanAnteriores(chat: chat) else { return }
@@ -1411,6 +1424,9 @@ struct FranjaDeEnviados: View {
 /// Con `PanDeLado` y no con un `DragGesture`: en cada fila, ese le quitaba
 /// el dedo a la lista y el chat no se desplazaba.
 struct DeslizarParaResponder: ViewModifier {
+    /// El mensaje, y donde se apunta su sitio (elegir con dos dedos).
+    let id: String
+    let filas: FilasALaVista
     let responder: () -> Void
     static let umbral: CGFloat = 50
     @State private var corrido: CGFloat = 0
@@ -1418,6 +1434,7 @@ struct DeslizarParaResponder: ViewModifier {
     func body(content: Content) -> some View {
         content
             .offset(x: -corrido)
+            .background { SondaDeVista { filas.apuntar(id, $0) } }
             .overlay(alignment: .trailing) {
                 if corrido > 4 {
                     let r = min(1, corrido / Self.umbral)

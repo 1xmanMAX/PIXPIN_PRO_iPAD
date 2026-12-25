@@ -142,22 +142,27 @@ struct FotoConLoAnotado<SinAnotar: View>: View {
     let chat: String
     let almacen: Almacen
     let lado: CGFloat
+    /// Lo mas de alto y las esquinas, como en `MiniaturaVista`.
+    var alto: CGFloat?
+    var redondeo: CGFloat = 8
     @ViewBuilder let sinAnotar: () -> SinAnotar
     @State private var anotada: CGImage?
     @State private var recargas = 0
     @Environment(\.displayScale) private var escalaPantalla
 
-    private var pixeles: Int { Int((lado * max(1, escalaPantalla)).rounded()) }
+    private var pixeles: Int { Int((max(lado, alto ?? lado) * max(1, escalaPantalla)).rounded()) }
 
     var body: some View {
         Group {
             if let anotada {
-                let tam = tamanoDeFotoAnotada(CGSize(width: anotada.width, height: anotada.height), lado: lado)
+                let suya = CGSize(width: anotada.width, height: anotada.height)
+                let tam = alto.map { EncajeDeFoto.tamano(suya, en: CGSize(width: lado, height: $0), agrandar: true) }
+                    ?? tamanoDeFotoAnotada(suya, lado: lado)
                 Image(decorative: anotada, scale: max(1, escalaPantalla))
                     .resizable()
                     .interpolation(.high)
                     .frame(width: tam.width, height: tam.height)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .clipShape(RoundedRectangle(cornerRadius: redondeo))
                     .accessibilityLabel("Foto con lo anotado")
             } else {
                 sinAnotar()

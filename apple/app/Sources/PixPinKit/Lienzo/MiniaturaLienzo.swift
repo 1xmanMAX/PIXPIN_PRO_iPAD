@@ -29,11 +29,16 @@ public struct MiniaturaLienzo: View {
     @State private var recargas = 0
     @Environment(\.displayScale) private var escalaPantalla
 
-    /// El tamano de la burbuja, en puntos (el del Mac: 220 x 154).
+    /// El tamano de siempre, en puntos (el del Mac: 220 x 154).
     static let tamano = CGSize(width: 220, height: 154)
+    /// En la burbuja, a su ancho y sin esquinas propias.
+    private let tamano: CGSize
+    private let redondeo: CGFloat
 
-    public init(almacen: Almacen, chat: String, mensaje: MensajeChat) {
+    public init(almacen: Almacen, chat: String, mensaje: MensajeChat, ancho: CGFloat? = nil) {
         self.almacen = almacen; self.chat = chat; self.mensaje = mensaje
+        tamano = ancho.map { CGSize(width: $0, height: ($0 * 0.7).rounded()) } ?? Self.tamano
+        redondeo = ancho == nil ? 8 : 0
     }
 
     public var body: some View {
@@ -52,9 +57,9 @@ public struct MiniaturaLienzo: View {
                 RoundedRectangle(cornerRadius: 8).fill(.quaternary).overlay { ProgressView() }
             }
         }
-        .frame(width: MiniaturaLienzo.tamano.width, height: MiniaturaLienzo.tamano.height)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.separator.opacity(0.4)) }
+        .frame(width: tamano.width, height: tamano.height)
+        .clipShape(RoundedRectangle(cornerRadius: redondeo))
+        .overlay { if redondeo > 0 { RoundedRectangle(cornerRadius: redondeo).strokeBorder(.separator.opacity(0.4)) } }
         .contentShape(Rectangle())
         .onTapGesture(perform: editar)
         .accessibilityLabel(mensaje.nombre.isEmpty ? "Lienzo" : mensaje.nombre)
@@ -69,14 +74,14 @@ public struct MiniaturaLienzo: View {
             MiniaturasLienzo.compartidas.olvidar(chat: chat, referencia: referencia)
             recargas += 1
         }
-        .task(id: "\(mensaje.id)#\(recargas)#\(escalaPantalla)") {
+        .task(id: "\(mensaje.id)#\(recargas)#\(escalaPantalla)#\(tamano.width)") {
             LienzoDelIPad.activar()
             guard let referencia = mensaje.referencia, !referencia.isEmpty else {
                 falta = true
                 return
             }
-            let px = CGSize(width: MiniaturaLienzo.tamano.width * max(1, escalaPantalla),
-                            height: MiniaturaLienzo.tamano.height * max(1, escalaPantalla))
+            let px = CGSize(width: tamano.width * max(1, escalaPantalla),
+                            height: tamano.height * max(1, escalaPantalla))
             if let hecha = await MiniaturasLienzo.compartidas.imagen(chat: chat, referencia: referencia,
                                                                     pixeles: px, almacen: almacen) {
                 imagen = hecha

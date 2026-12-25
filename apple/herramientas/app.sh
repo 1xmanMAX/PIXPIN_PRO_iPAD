@@ -284,6 +284,12 @@ capturas)
             -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
         sleep 7
         xcrun simctl io "$udid" screenshot "$DIST/capturas/visor-${de}chat-buscar.png" >/dev/null 2>&1 || true
+        # Las fotos en su burbuja (el chat de las muestras de formatos).
+        xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+        xcrun simctl launch "$udid" $ID -PixPinSeccion chat -PixPinModo fotos \
+            -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+        sleep 9
+        xcrun simctl io "$udid" screenshot "$DIST/capturas/visor-${de}chat-fotos.png" >/dev/null 2>&1 || true
         # La pantalla de compra (el precio lo pone la App Store: aqui no sale).
         xcrun simctl terminate "$udid" $ID 2>/dev/null || true
         xcrun simctl launch "$udid" $ID -PixPinSeccion proyectos -PixPinModo comprar -PinDeskCobro YES \

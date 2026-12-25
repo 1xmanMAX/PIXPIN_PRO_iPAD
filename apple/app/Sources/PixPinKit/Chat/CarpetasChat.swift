@@ -302,17 +302,17 @@ struct BurbujaGrabacion: View {
 
     var body: some View {
         let g = grabacionDeCarpeta(texto: mensaje.texto)
-        let ancho = MedidasChatCompacto.ladoFoto(escala: escala, tope: tope)
-        VStack(alignment: .leading, spacing: 6 * escala) {
+        let ancho = EncajeDeFoto.hueco(escala: escala, tope: tope).width
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8 * escala) {
                 Image(systemName: "mic")
                     .font(.system(size: 18 * escala))
                     .foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(nombre).font(.system(size: 14 * escala, weight: .semibold)).lineLimit(2)
-                    Text(g?.detalle ?? "").font(.caption).opacity(0.7)
-                }
+                // Lo que duro va ya en la foto.
+                Text(nombre).font(.system(size: 14 * escala, weight: .semibold)).lineLimit(2)
             }
+            .padding(.horizontal, 10 * escala)
+            .padding(.vertical, 7 * escala)
             ZStack {
                 Color.white.opacity(0.55)
                 if let foto {
@@ -324,7 +324,7 @@ struct BurbujaGrabacion: View {
                 }
             }
             .frame(width: ancho, height: ancho * 0.5625)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .clipped()
             .overlay(alignment: .topLeading) {
                 HStack(spacing: 5 * escala) {
                     Circle().fill(Color(red: 0xE5 / 255, green: 0x39 / 255, blue: 0x35 / 255))
@@ -361,6 +361,7 @@ struct BurbujaGrabacion: View {
                 }
             }
         }
+        .frame(width: ancho, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityHint("Estudiar la clase")

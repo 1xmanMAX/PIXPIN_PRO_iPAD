@@ -112,6 +112,12 @@ struct EleccionChat: Equatable {
         if let a = ancla, !presentes.contains(a) { ancla = nil }
     }
 
+    /// Los que deja el gesto de los dos dedos; `ultimo`, por donde va.
+    mutating func poner(_ nuevos: Set<String>, ultimo: String) {
+        ids = nuevos
+        ancla = ultimo
+    }
+
     mutating func vaciar() {
         ids = []
         ancla = nil
