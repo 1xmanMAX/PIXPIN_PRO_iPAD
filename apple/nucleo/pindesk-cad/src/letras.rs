@@ -351,8 +351,8 @@ fn nombre_de_la_pareja(fichero: &str) -> Option<&'static str> {
         "arialbd.ttf" | "arialbi.ttf" | "swissb.ttf" | "tahomabd.ttf" | "verdanab.ttf" | "segoeuib.ttf" => {
             "LiberationSans-Bold.ttf"
         }
-        "arialn.ttf" | "arialni.ttf" | "swissc.ttf" | "swisscl.ttf" => "LiberationSansNarrow-Regular.ttf",
-        "arialnb.ttf" | "arialnbi.ttf" | "swisscb.ttf" => "LiberationSansNarrow-Bold.ttf",
+        "arialn.ttf" | "arialni.ttf" | "swissc.ttf" | "swisscl.ttf" => "PinDeskNarrow-Regular.ttf",
+        "arialnb.ttf" | "arialnbi.ttf" | "swisscb.ttf" => "PinDeskNarrow-Bold.ttf",
         "times.ttf" | "timesi.ttf" => "LiberationSerif-Regular.ttf",
         "timesbd.ttf" | "timesbi.ttf" => "LiberationSerif-Bold.ttf",
         "cour.ttf" | "couri.ttf" => "LiberationMono-Regular.ttf",
@@ -375,7 +375,7 @@ pub fn estrecho(ruta: &Path, mayuscula: f32) -> f32 {
         return 1.0;
     }
     let n = ruta.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let de_windows = if n.starts_with("LiberationSans") {
+    let de_windows = if n.starts_with("LiberationSans") || n.starts_with("PinDeskNarrow") {
         1467.0
     } else if n.starts_with("LiberationSerif") {
         1356.0

@@ -285,7 +285,7 @@ struct VistaKaraoke: View {
         if trozos.isEmpty {
             VStack(spacing: 8) {
                 Text("Esta canción aún no tiene letra")
-                Text("Pégala con el lápiz de la letra en el móvil o en Windows").foregroundStyle(.secondary)
+                Text("Se pone desde PinDesk en tu ordenador y llega al sincronizar").foregroundStyle(.secondary)
             }
             .font(.system(size: 15))
             .multilineTextAlignment(.center)

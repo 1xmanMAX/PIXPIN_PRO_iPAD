@@ -105,7 +105,7 @@ public enum Verbos {
         Fila(nombres: ["pinear-ultima", "ultima"], uso: "pinear-ultima", ayuda: "Saca como pin la captura mas reciente.",
              opciones: [], porEnlace: true) { _ in uno("pinear_ultima") },
         Fila(nombres: ["archivo"], uso: "archivo <id del mensaje> [--proyecto P]",
-             ayuda: "Saca a la pantalla el fichero de ese mensaje del chat (pindesk://atajo/archivo/<id> de Android).",
+             ayuda: "Saca a la pantalla el fichero de ese mensaje del chat.",
              opciones: ["proyecto", "id"], porEnlace: true, armar: armarArchivo),
         Fila(nombres: ["chat", "mensaje"], uso: "chat [texto] [fichero…] [--proyecto P]",
              ayuda: "Escribe en el chat (sin proyecto, en Mensajes guardados) el texto y los ficheros; sin nada, abre ese chat.",
@@ -305,7 +305,7 @@ public enum Verbos {
     /// La ayuda, sacada de la tabla.
     public static func ayuda() -> String {
         var s = "PinDesk: pedirle cosas a PinDesk desde fuera.\n\n"
-            + "Enlaces: pindesk://<verbo>?campo=valor (y pindesk://atajo/<verbo> de Android; pixpinmax:// y pixpin:// también valen).\n\nVerbos:\n"
+            + "Enlaces: pindesk://<verbo>?campo=valor.\n\nVerbos:\n"
         for f in tabla {
             s += "  " + f.uso.padding(toLength: max(52, f.uso.count), withPad: " ", startingAt: 0) + " " + f.ayuda + "\n"
         }

@@ -45,7 +45,7 @@ struct HojaClaves: View {
                             .tag("")
                     }
                 } footer: {
-                    Text("El mismo ajuste que Ajustes → Asistente en Windows y el Mac.")
+                    Text("La nube recibe lo que preguntas y lo que le adjuntas. La clave es tuya y se guarda cifrada en este \(esteAparato).")
                 }
                 ForEach(ProveedorNube.todos) { p in
                     seccion(p)

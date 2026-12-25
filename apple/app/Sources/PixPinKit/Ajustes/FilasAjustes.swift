@@ -187,8 +187,12 @@ public enum FilasAjustes {
         let funciones = FilaAjuste(id: "funciones-que-uso", seccion: .general, grupo: Lengua.t("fqu-titulo"),
                                    titulo: "", ayuda: Lengua.t("fqu-desc"),
                                    control: .vista { m in AnyView(SeccionFuncionesQueUso(nucleo: m.nucleo)) })
+        let privacidad = FilaAjuste(id: "privacidad", seccion: .general, grupo: "Privacidad", titulo: "",
+                                    ayuda: "Qué sale de este \(esteAparato), a quién y cuándo.",
+                                    control: .vista { _ in AnyView(SeccionPrivacidad()) })
         return [
             cuenta,
+            privacidad,
             filaIdioma(Lengua.t("ajustes-idioma")),
             funciones,
             avisos,
@@ -300,7 +304,7 @@ public enum FilasAjustes {
                                       UserDefaults.standard.set(v, forKey: claveVocesMicrosoft)
                                       m.objectWillChange.send()
                                   }))
-        microsoft.cambiada = { _ in !vocesMicrosoft }
+        microsoft.cambiada = { _ in vocesMicrosoft }
         microsoft.restablecerOtro = { m in
             UserDefaults.standard.removeObject(forKey: claveVocesMicrosoft)
             m.objectWillChange.send()
@@ -330,7 +334,7 @@ public enum FilasAjustes {
     }
 
     static var vocesMicrosoft: Bool {
-        UserDefaults.standard.object(forKey: claveVocesMicrosoft) as? Bool ?? true
+        PermisoDeTerceros.microsoft.respuesta == true
     }
 
     /// **La llamada con IA** (Windows 488649b4, Android `OidoDeLaLlamadaCard`):
@@ -509,10 +513,10 @@ public enum FilasAjustes {
         let g = Lengua.t("ajustes2-g-fichero")
         return [
             FilaAjuste(id: "fichero", seccion: .avanzado, grupo: g, titulo: Lengua.t("ajustes2-fichero"),
-                       ayuda: "pindesk.toml, el mismo que PinDesk para Windows. Lo que no está aquí sigue ahí, con sus comentarios. Lo cambiado a mano vale al reiniciar.",
+                       ayuda: "pindesk.toml, el mismo que en tu ordenador. Lo que no está aquí sigue ahí, con sus comentarios. Lo cambiado a mano vale al reiniciar.",
                        control: .vista { m in AnyView(TextoAjuste((m.ficheroAjustes as NSString).lastPathComponent)) }),
             FilaAjuste(id: "datos", seccion: .avanzado, grupo: g, titulo: "Carpeta de datos",
-                       ayuda: "Proyectos, capturas, sincronización y el archivo de ajustes viven dentro de PinDesk en este \(esteAparato) (en Archivos › En mi \(esteAparato) › PinDesk), con la misma estructura que en Windows.",
+                       ayuda: "Proyectos, capturas, sincronización y el archivo de ajustes viven dentro de PinDesk en este \(esteAparato) (en Archivos › En mi \(esteAparato) › PinDesk).",
                        control: .vista { m in AnyView(TextoAjuste(m.carpetaDatos.path)) }),
             FilaAjuste(id: "version", seccion: .avanzado, grupo: "PinDesk", titulo: "Versión",
                        ayuda: "", control: .vista { _ in AnyView(TextoAjuste(ModeloAjustes.version)) }),
