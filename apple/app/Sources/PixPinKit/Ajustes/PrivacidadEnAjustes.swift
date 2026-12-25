@@ -22,7 +22,7 @@ struct SeccionPrivacidad: View {
             parrafo("Con tus otros aparatos", "Al sincronizar van directos por tu red, cifrados, sin pasar por un servidor.")
             Divider()
             Text("Con tu permiso, a otros servicios").font(.subheadline.weight(.semibold))
-            ForEach(PermisoDeTerceros.allCases) { p in
+            ForEach(PermisoDeTerceros.deEstaVersion) { p in
                 Toggle(isOn: Binding(get: { permisos[p] ?? false }, set: { v in
                     p.respuesta = v
                     permisos[p] = v
@@ -41,7 +41,7 @@ struct SeccionPrivacidad: View {
             Button("Software de otros y sus licencias") { licencias = true }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onAppear { for p in PermisoDeTerceros.allCases { permisos[p] = p.respuesta ?? false } }
+        .onAppear { for p in PermisoDeTerceros.deEstaVersion { permisos[p] = p.respuesta ?? false } }
         .sheet(isPresented: $licencias) { HojaDeLicencias() }
     }
 

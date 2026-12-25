@@ -17,6 +17,11 @@ enum PermisoDeTerceros: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// Los que puede llegar a usar esta version.
+    static var deEstaVersion: [PermisoDeTerceros] {
+        allCases.filter { $0 != .microsoft || VersionDeLaApp.conVocesDeMicrosoft() }
+    }
+
     var nombre: String {
         switch self {
         case .claude: "Claude, de Anthropic"

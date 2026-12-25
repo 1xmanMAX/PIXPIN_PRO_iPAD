@@ -132,7 +132,8 @@ enum PantallaAjustes: String, CaseIterable, Identifiable, Hashable {
         case .siri: [.init(nil, ["siri"])]
         case .privacidad: [.init(nil, ["privacidad"])]
         case .voz: [
-                .init("Leer en voz alta", ["voces-microsoft"]),
+                // Una u otra, segun la version (`VersionDeLaApp`).
+                .init("Leer en voz alta", ["voces-microsoft", "voces-apple"]),
                 .init("Voz de cada idioma", ["voz-es", "voz-en", "voz-pt", "voz-fr", "voz-de", "voz-it"],
                       aparte: "person.wave.2"),
                 .init("Dictado", ["voz-segundo", "voz-modo"]),

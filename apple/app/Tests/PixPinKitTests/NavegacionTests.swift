@@ -15,7 +15,13 @@ final class NavegacionTests: XCTestCase {
         XCTAssertEqual(l.quedanCosas, 0)
         l.apuntar(.proyecto, -4)
         XCTAssertEqual(l.quedanProyectos, 1)
-        XCTAssertFalse(Compra.activa, "instalada a mano no cobra")
+        // La de la App Store no lleva lo que otros no dejan vender.
+        XCTAssertFalse(VersionDeLaApp.conVocesDeMicrosoft(tienda: true))
+        XCTAssertTrue(VersionDeLaApp.conVocesDeMicrosoft(tienda: false))
+        XCTAssertFalse(VersionDeLaApp.guionesDeAnuncios("www.youtube.com", tienda: true))
+        XCTAssertTrue(VersionDeLaApp.guionesDeAnuncios("elpais.com", tienda: true))
+        XCTAssertTrue(VersionDeLaApp.guionesDeAnuncios("www.youtube.com", tienda: false))
+        XCTAssertFalse(Compra.activa, "en las pruebas no cobra")
         XCTAssertTrue(Compra.deja(.proyecto))
     }
 

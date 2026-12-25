@@ -313,11 +313,16 @@ public enum FilasAjustes {
             UserDefaults.standard.removeObject(forKey: claveVocesMicrosoft)
             m.objectWillChange.send()
         }
-        var filas = [microsoft]
+        let conMicrosoft = VersionDeLaApp.conVocesDeMicrosoft()
+        // En la de la App Store, en su sitio, las de Apple.
+        let apple = FilaAjuste(id: "voces-apple", seccion: .voz, grupo: g, titulo: "",
+                               ayuda: "La voz con que se lee, sin que el texto salga del \(esteAparato).",
+                               control: .vista { m in AnyView(SeccionVocesDeApple(modelo: m)) })
+        var filas = [conMicrosoft ? microsoft : apple]
         for (lengua, nombre) in idiomasDeVoz {
             var f = FilaAjuste(
                 id: "voz-\(lengua)", seccion: .voz, grupo: "Voz del \(esteAparato)", titulo: "Voz para leer en \(nombre)",
-                ayuda: lengua == "es" ? "En automático: la premium del \(esteAparato) si la hay y, si no, la de Microsoft. Si eliges una, se lee siempre con ella. Las premium se bajan en Ajustes del \(esteAparato) › Accesibilidad › Contenido leído › Voces." : "",
+                ayuda: lengua == "es" ? "En automático: la premium del \(esteAparato) si la hay\(conMicrosoft ? " y, si no, la de Microsoft" : ""). Si eliges una, se lee siempre con ella. Las premium se bajan en Ajustes del \(esteAparato) › Accesibilidad › Contenido leído › Voces." : "",
                 control: .vista { m in AnyView(EleccionVozIPad(lengua: lengua, modelo: m)) })
             f.cambiada = { _ in VozAlta.preferida(lengua: lengua) != nil }
             f.restablecerOtro = { m in

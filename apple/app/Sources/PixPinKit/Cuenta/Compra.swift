@@ -20,6 +20,23 @@ import StoreKit
 import SwiftUI
 import UIKit
 
+/// **Lo que cambia en la version de la App Store** (docs/ramas.md), ademas
+/// del cobro: lo que las condiciones de otros no dejan en una app que se
+/// vende. En la general todo sigue.
+enum VersionDeLaApp {
+    static let tienda = (Bundle.main.object(forInfoDictionaryKey: "PinDeskCobro") as? String)?.uppercased() == "YES"
+
+    /// Las voces de Edge no son un servicio abierto a otras apps.
+    static func conVocesDeMicrosoft(tienda: Bool = tienda) -> Bool { !tienda }
+
+    /// Saltar los anuncios de YouTube va contra sus condiciones; quitar los
+    /// de las demas webs, no.
+    static func guionesDeAnuncios(_ dominio: String, tienda: Bool = tienda) -> Bool {
+        let d = dominio.lowercased()
+        return !(tienda && (d == "youtube.com" || d.hasSuffix(".youtube.com")))
+    }
+}
+
 /// Las cuentas del uso gratis, puras.
 struct LimiteGratis: Codable, Equatable {
     static let proyectosGratis = 3
@@ -66,8 +83,7 @@ final class Compra: ObservableObject {
     /// Si esta compilacion cobra.
     nonisolated static let activa: Bool = {
         guard !Lengua.enPruebas else { return false }
-        let deLaApp = (Bundle.main.object(forInfoDictionaryKey: "PinDeskCobro") as? String)?.uppercased() == "YES"
-        return deLaApp || UserDefaults.standard.bool(forKey: "PinDeskCobro")
+        return VersionDeLaApp.tienda || UserDefaults.standard.bool(forKey: "PinDeskCobro")
     }()
 
     @Published private(set) var completa: Bool

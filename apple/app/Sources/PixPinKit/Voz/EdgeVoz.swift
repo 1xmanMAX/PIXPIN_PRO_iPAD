@@ -23,7 +23,7 @@ enum EdgeVoz {
     /// Si se usan: solo con permiso (se pregunta la primera vez que harian
     /// falta; se cambia en Ajustes › Privacidad).
     static var activas: Bool {
-        PermisoDeTerceros.microsoft.respuesta == true
+        VersionDeLaApp.conVocesDeMicrosoft() && PermisoDeTerceros.microsoft.respuesta == true
     }
 
     /// **La voz de Microsoft para un idioma**: la natural de su lengua; si
@@ -242,7 +242,7 @@ final class AltavozMicrosoft: NSObject, Altavoz, AVAudioPlayerDelegate {
         callar()
         // Sin una natural del aparato y sin haber preguntado: se pregunta, y
         // mientras tanto lee la del aparato.
-        if PermisoDeTerceros.microsoft.respuesta == nil, !Lengua.enPruebas, !(voz.map(VozAlta.esNatural) ?? false) {
+        if VersionDeLaApp.conVocesDeMicrosoft(), PermisoDeTerceros.microsoft.respuesta == nil, !Lengua.enPruebas, !(voz.map(VozAlta.esNatural) ?? false) {
             PermisoDeTerceros.microsoft.preguntar()
         }
         guard Self.toca(voz), Date() > caidaHasta, !texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {

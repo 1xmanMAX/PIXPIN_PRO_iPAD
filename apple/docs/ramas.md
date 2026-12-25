@@ -20,6 +20,8 @@ lo probado en la general es lo que se sube.
 | Número | `0.x` de `project.yml` | `1.0.0` (`PINDESK_NUMERO`) |
 | Sale como | `PinDesk-sin-firmar.ipa` | `PinDesk-AppStore-sin-firmar.ipa` |
 
+- **Solo en la general**: las voces de Microsoft y saltar los anuncios de YouTube (`VersionDeLaApp`), que las
+  condiciones de esos servicios no dejan en una app que se vende. La de la tienda lee con las voces de Apple.
 - Las dos caben en el mismo iPhone y cada una tiene sus datos (App Group y avisos propios).
 - Al montar el `.ipa` se comprueba que la general no cobra y que la de la tienda sí; si no, falla.
 - Lo que solo deba ir en una se decide en el código con `Compra.activa` (la de la tienda).

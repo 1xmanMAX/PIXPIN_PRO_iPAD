@@ -34,6 +34,8 @@ final class NavegadorDelAgente: NSObject, NavegadorMac, @unchecked Sendable {
         if let web { return web }
         // El video a pantalla completa (Windows 0b005076).
         let conf = WKWebViewConfiguration()
+        // Los videos, con el reproductor de Apple y su ventanita flotante.
+        conf.allowsPictureInPictureMediaPlayback = true
         conf.preferences.isElementFullscreenEnabled = true
         let w = WKWebView(frame: CGRect(x: 0, y: 0, width: 1024, height: 768), configuration: conf)
         w.navigationDelegate = self
@@ -304,7 +306,9 @@ enum LoDelNavegador {
         if !estado.esPdf, let u = w.url?.absoluteString, pdfDeLaWeb(direccion: u, tipo: "", disposicion: "").esPdf {
             estado.esPdf = true
         }
-        for g in nucleo.anunciosGuiones(dominio: d) { w.evaluateJavaScript(g, completionHandler: nil) }
+        if VersionDeLaApp.guionesDeAnuncios(d) {
+            for g in nucleo.anunciosGuiones(dominio: d) { w.evaluateJavaScript(g, completionHandler: nil) }
+        }
         if let u = w.url?.absoluteString, esLoginDeGoogle(url: u) {
             estado.avisar(Lengua.t("navegar-login-google"), segundos: 8)
         }
