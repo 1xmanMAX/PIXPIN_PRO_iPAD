@@ -278,6 +278,12 @@ capturas)
             sleep 6
             xcrun simctl io "$udid" screenshot "$DIST/capturas/ajustes-$de$modo.png" >/dev/null 2>&1 || true
         done
+        # Buscar dentro del chat: la barra del nombre es la de buscar.
+        xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+        xcrun simctl launch "$udid" $ID -PixPinSeccion chat -PixPinModo buscar \
+            -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+        sleep 7
+        xcrun simctl io "$udid" screenshot "$DIST/capturas/visor-${de}chat-buscar.png" >/dev/null 2>&1 || true
         # La pantalla de compra (el precio lo pone la App Store: aqui no sale).
         xcrun simctl terminate "$udid" $ID 2>/dev/null || true
         xcrun simctl launch "$udid" $ID -PixPinSeccion proyectos -PixPinModo comprar -PinDeskCobro YES \

@@ -1,16 +1,16 @@
 // **Buscar dentro del chat** (la lupa de la cabecera de Windows, ⌘F como
 // su Ctrl+F; `busqueda` de `Abierto` en `ventana_chat.rs`):
 //
-// - ⌘F abre la caja arriba del chat; con la caja abierta y vacia se ve la
-//   conversacion entera;
+// - la lupa (o ⌘F) **convierte la barra del nombre en la de buscar** (el
+//   usuario, 25-dic-2026) y la ✕ la devuelve; con la caja abierta y vacia se
+//   ve la conversacion entera;
 // - al escribir, solo quedan las burbujas que casan (el texto o lo dicho en
 //   una voz —su resumen— y el nombre del fichero; sin mayusculas ni
-//   tildes), con lo buscado resaltado en las notas, y encima de la caja de
-//   escribir la barra «N resultados · Ver en contexto»;
+//   tildes), con lo buscado resaltado en las notas;
 // - bajo la caja, los chips de las etiquetas que de verdad hay puestas
 //   filtran por su emoji (pulsado otra vez, se quita);
-// - ↑ y ↓ (o ⇧⌘G y ⌘G) van de un resultado a otro, «3 de 12»; Intro o
-//   «Ver en contexto» quitan el filtro y llevan al elegido en su sitio;
+// - ↑ y ↓ (o ⇧⌘G y ⌘G) van de un resultado a otro, «3/12»; Intro o la
+//   mira quitan el filtro y llevan al elegido en su sitio;
 // - Esc apaga la lupa, antes que nada mas.
 //
 // El Mac carga el chat por paginas (§4bis.2 del plan): para buscar en todo
@@ -89,19 +89,11 @@ final class BuscadorDelChat: ObservableObject {
         abierto && (!texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || etiqueta != nil)
     }
 
-    /// «3 de 12», «Nada con eso» o nada (sin filtro).
+    /// «3/12», «0» o nada (sin filtro): corto, que cabe en la barra.
     var cuenta: String? {
         guard filtrando, !cargando else { return nil }
-        guard !hallados.isEmpty else { return Lengua.t("chat-buscar-nada") }
-        return "\((elegido ?? hallados.count - 1) + 1) de \(hallados.count)"
-    }
-
-    /// La barra de encima de la isla: sin nada escrito no hay recuento
-    /// (decir «312 resultados» no informa de nada), y con cero ya esta el
-    /// «Nada con eso».
-    var resultados: String? {
-        guard filtrando, !hallados.isEmpty else { return nil }
-        return hallados.count == 1 ? "1 resultado" : "\(hallados.count) resultados"
+        guard !hallados.isEmpty else { return "0" }
+        return "\((elegido ?? hallados.count - 1) + 1)/\(hallados.count)"
     }
 
     /// Abre la lupa (o, abierta, le devuelve el foco) y lee el chat.
@@ -197,70 +189,92 @@ final class BuscadorDelChat: ObservableObject {
 
 // MARK: - Las vistas
 
-/// La caja de la lupa, arriba del chat, con su recuento, ↑ ↓ y ✕; debajo,
-/// los chips de las etiquetas.
+/// **La barra de buscar, en el sitio de la del nombre**: la misma altura y el
+/// mismo cristal. Dentro, lo que se busca, por cual va, ↑ ↓ y la mira (a su
+/// sitio en la conversacion); fuera, la ✕ que devuelve la de siempre. Sin nada
+/// escrito, debajo, las etiquetas puestas en el chat, si las hay.
 struct BarraBuscarEnChat: View {
     @ObservedObject var buscador: BuscadorDelChat
     let verEnContexto: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Paleta.proyectos.apagado)
-                CampoDeUnaLinea(texto: $buscador.texto, invitacion: Lengua.t("chat-buscar-aqui"), tamano: 13,
-                                pedirFoco: buscador.focoPedido) { t in tecla(t) }
-                if buscador.cargando {
-                    ProgressView().controlSize(.small)
-                } else if let cuenta = buscador.cuenta {
-                    Text(cuenta)
-                        .font(.system(size: 12).monospacedDigit())
-                        .foregroundStyle(Paleta.proyectos.apagado)
-                        .fixedSize()
-                }
-                boton("chevron.up", "Anterior") { buscador.mover(-1) }
-                    .disabled(buscador.hallados.count < 2)
-                boton("chevron.down", "Siguiente") { buscador.mover(1) }
-                    .disabled(buscador.hallados.count < 2)
-                boton("xmark", "Cerrar la búsqueda") { buscador.cerrar() }
+            HStack(spacing: 10) {
+                caja
+                BotonDeCristal("xmark", ayuda: "Cerrar la búsqueda", tamano: 44) { buscador.cerrar() }
             }
-            .padding(.horizontal, 12)
-            .frame(height: 34)
-            .background(Paleta.proyectos.buscador, in: Capsule())
-            if !buscador.chips.isEmpty {
-                HStack(spacing: 6) {
-                    ForEach(buscador.chips, id: \.self) { e in
-                        Button { buscador.alternar(e) } label: {
-                            Text(e)
-                                .font(.system(size: 14))
-                                .padding(.horizontal, 10)
-                                .frame(height: 28)
-                                .background(buscador.etiqueta == e ? Paleta.chat.enviar.opacity(0.35)
-                                                                   : Paleta.proyectos.texto.opacity(0.08),
-                                            in: Capsule())
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .help(buscador.etiqueta == e ? "Quitar el filtro" : "Solo los que llevan \(e)")
+            if !buscador.chips.isEmpty, buscador.texto.isEmpty { etiquetas }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+    }
+
+    private var caja: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(.secondary)
+                .padding(.trailing, 4)
+            CampoDeUnaLinea(texto: $buscador.texto, invitacion: Lengua.t("chat-buscar-aqui"), tamano: 16,
+                            pedirFoco: buscador.focoPedido) { t in tecla(t) }
+            if buscador.cargando {
+                ProgressView().controlSize(.small).padding(.horizontal, 6)
+            } else if let cuenta = buscador.cuenta {
+                Text(cuenta)
+                    .font(.system(size: 13).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+                    .padding(.horizontal, 2)
+                    .accessibilityLabel(buscador.hallados.isEmpty ? Lengua.t("chat-buscar-nada")
+                                                                  : "Resultado \(cuenta.replacingOccurrences(of: "/", with: " de "))")
+            }
+            // Solo cuando sirven: sin resultados, el sitio es para escribir.
+            if buscador.hallados.count > 1 {
+                boton("chevron.up", "Anterior") { buscador.mover(-1) }
+                boton("chevron.down", "Siguiente") { buscador.mover(1) }
+            }
+            if !buscador.hallados.isEmpty {
+                boton("scope", Lengua.t("chat-buscar-en-contexto"), hacer: verEnContexto)
+            }
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 6)
+        .frame(height: 44)
+        .cristal()
+    }
+
+    private var etiquetas: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(buscador.chips, id: \.self) { e in
+                    Button { buscador.alternar(e) } label: {
+                        Text(e)
+                            .font(.system(size: 14))
+                            .padding(.horizontal, 10)
+                            .frame(height: 30)
+                            .background(buscador.etiqueta == e ? Paleta.chat.enviar.opacity(0.35)
+                                                               : Paleta.proyectos.texto.opacity(0.08),
+                                        in: Capsule())
+                            .contentShape(Capsule())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(buscador.etiqueta == e ? "Quitar el filtro \(e)" : "Solo los que llevan \(e)")
                 }
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
     }
 
-    private func boton(_ simbolo: String, _ ayuda: String, _ hacer: @escaping () -> Void) -> some View {
+    private func boton(_ simbolo: String, _ ayuda: String, hacer: @escaping () -> Void) -> some View {
         Button(action: hacer) {
             Image(systemName: simbolo)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Paleta.proyectos.apagado)
-                .frame(width: 22, height: 22)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.primary)
+                .frame(width: 32, height: 40)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(ayuda)
+        .accessibilityLabel(ayuda)
     }
 
     private func tecla(_ t: TeclaDeCampo) -> Bool {
@@ -273,31 +287,6 @@ struct BarraBuscarEnChat: View {
         case .flecha: return false
         }
         return true
-    }
-}
-
-/// «N resultados · Ver en contexto», encima de la caja de escribir.
-struct BarraDeResultados: View {
-    let rotulo: String
-    let verEnContexto: () -> Void
-
-    var body: some View {
-        HStack {
-            Text(rotulo)
-                .font(.system(size: 12))
-                .foregroundStyle(Paleta.proyectos.texto)
-            Spacer()
-            Button(Lengua.t("chat-buscar-en-contexto"), action: verEnContexto)
-                .buttonStyle(.plain)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Paleta.chat.enviar)
-                .help("Quitar el filtro e ir al elegido en su sitio")
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 34)
-        .background(Paleta.chat.campo, in: RoundedRectangle(cornerRadius: 16))
-        .padding(.horizontal, MedidasIsla.margenX)
-        .padding(.top, 6)
     }
 }
 

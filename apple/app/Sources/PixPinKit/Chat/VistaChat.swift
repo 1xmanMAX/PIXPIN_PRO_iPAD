@@ -169,7 +169,7 @@ public struct VistaChat: View {
     /// La cabecera (aparte: junta en `body` es demasiado para el compilador).
     private var cabecera: some View {
         let biblioteca: (() -> Void)? = ficha?.esGuardados == true ? { [almacen] in BibliotecaAudio.abrir(almacen: almacen) } : nil
-        return CabeceraChat(ficha: ficha, personas: chapas.personas[chat], buscando: buscador.abierto, alVolver: alVolver,
+        return CabeceraChat(ficha: ficha, personas: chapas.personas[chat], alVolver: alVolver,
                      buscar: { buscador.abrir() }, elegir: { empezarAElegir() },
                      escala: $escala, avisar: { menu.avisar($0) },
                      biblioteca: biblioteca,
@@ -248,6 +248,12 @@ public struct VistaChat: View {
         .onAppear {
             menu.irA = { id in ir(a: id) }
             CompartirDelIPad.activar()
+            // Las capturas (`-PixPinModo buscar`).
+            if UserDefaults.standard.string(forKey: "PixPinSeccion") == "chat",
+               UserDefaults.standard.string(forKey: "PixPinModo") == "buscar" {
+                buscador.abrir()
+                buscador.texto = "a"
+            }
         }
         // Describir, cambiar el nombre o la hora de avisar.
         .sheet(item: $menu.escritura) { e in
@@ -365,12 +371,17 @@ public struct VistaChat: View {
 
     /// La cabecera y las franjas que salen debajo de ella.
     @ViewBuilder private var arriba: some View {
-        cabecera
-        if ficha?.esAsistente == true {
-            CabeceraDelAsistente(almacen: almacen, chat: chat)
+        // Buscando, la barra del nombre es la de buscar; al cerrar, vuelve.
+        ZStack {
+            if buscador.abierto {
+                BarraBuscarEnChat(buscador: buscador, verEnContexto: verEnContexto).transition(.opacity)
+            } else {
+                cabecera.transition(.opacity)
+            }
         }
-        if buscador.abierto {
-            BarraBuscarEnChat(buscador: buscador, verEnContexto: verEnContexto)
+        .animation(.easeOut(duration: 0.18), value: buscador.abierto)
+        if ficha?.esAsistente == true, !buscador.abierto {
+            CabeceraDelAsistente(almacen: almacen, chat: chat)
         }
         if esDeAsignaturas, !chipsAsignaturas.isEmpty {
             FilaDeAsignaturas(chips: chipsAsignaturas, elegida: asignaturaElegida) { cual in
@@ -378,7 +389,7 @@ public struct VistaChat: View {
                 asignaturaDesde = Int64(Date().timeIntervalSince1970 * 1000)
             }
         }
-        if let fijado, !buscador.filtrando {
+        if let fijado, !buscador.abierto {
             BarraDeFijado(fijado: fijado) { ir(a: fijado.id) }
         }
         // «Enviados» (Windows 72a39366): cuanto dura lo de aqui.
@@ -480,15 +491,11 @@ public struct VistaChat: View {
         .onGeometryChange(for: CGFloat.self) { max(0, $0.size.width - 24) } action: { anchoChat = $0 }
     }
 
-    /// Lo de abajo: la barra de lo elegido, de los resultados o de la
+    /// Lo de abajo: la barra de lo elegido, o de la
     /// respuesta, lo que suena y la isla.
     @ViewBuilder private var abajo: some View {
         if !menu.eleccion.vacia {
             BarraDeElegidos(c: menu)
-        } else if let resultados = buscador.resultados {
-            // Buscando, el recuento manda sobre la respuesta, que sigue
-            // colgada y vuelve al cerrar la lupa (Windows).
-            BarraDeResultados(rotulo: resultados, verEnContexto: verEnContexto)
         } else if let respondido {
             BarraDeRespuesta(citado: respondido) { menu.respondiendo = nil }
         }
@@ -1107,7 +1114,6 @@ struct CabeceraChat: View {
     /// Compartido: cuantas personas (la chapa verde y «Compartido · N
     /// personas» delante, lo primero que hay que saber antes de escribir).
     var personas: UInt32?
-    let buscando: Bool
     var alVolver: (() -> Void)?
     let buscar: () -> Void
     let elegir: () -> Void
