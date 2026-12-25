@@ -5,6 +5,28 @@ edición restringida ya no necesita rama: se compila desde `main` con *Actions �
 restringida* (pone `PINDESK_EDICION`). `restringida` solo se distingue en `apple/edicion.txt`; no tiene
 nada que no esté aquí. `claude/vibrant-gates-0lx4dc` es donde se trabaja, y `main` se pone igual al acabar.
 
+## La general y la de la App Store
+
+**25-dic-2026, el usuario: «mantener la versión de la App Store separada de la versión general».** Salen
+del **mismo código** (`main`); lo que cambia se elige al compilar y nunca se guarda en una rama, así que
+lo probado en la general es lo que se sube.
+
+| | **General** | **App Store** |
+|---|---|---|
+| Para qué | Probar todo lo nuevo, instalada a mano | La que se sube |
+| Compilar | *Run workflow* tal cual | *Run workflow › version = **tienda*** |
+| Identificador | `io.github.1xmanmax.pixpin` | `io.github.1xmanmax.pindesk` |
+| Límite gratis y pago | No | Sí (`Cuenta/Compra.swift`) |
+| Número | `0.x` de `project.yml` | `1.0.0` (`PINDESK_NUMERO`) |
+| Sale como | `PinDesk-sin-firmar.ipa` | `PinDesk-AppStore-sin-firmar.ipa` |
+
+- Las dos caben en el mismo iPhone y cada una tiene sus datos (App Group y avisos propios).
+- Al montar el `.ipa` se comprueba que la general no cobra y que la de la tienda sí; si no, falla.
+- Lo que solo deba ir en una se decide en el código con `Compra.activa` (la de la tienda).
+- El identificador de la tienda no se puede cambiar después de publicarla.
+
+---
+
 Lo de abajo es como se hacía con dos ramas (8-nov-2026).
 
 El usuario: «divídelo en dos ramas. Una rama en la que tengas todas las funciones bien actualizadas

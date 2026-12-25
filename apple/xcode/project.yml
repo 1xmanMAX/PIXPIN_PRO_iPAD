@@ -40,10 +40,14 @@ settings:
     # (pantallas de una en una) sale sola por el tamano (`horizontalSizeClass`).
     TARGETED_DEVICE_FAMILY: "1,2"
     MARKETING_VERSION: "0.2.0"
-    CURRENT_PROJECT_VERSION: "60"
+    CURRENT_PROJECT_VERSION: "61"
     GENERATE_INFOPLIST_FILE: NO
-    # El tope de lo gratis y la compra (`Cuenta/Compra.swift`): "YES" solo
-    # para subirla a la App Store. Instalada a mano no se puede pagar.
+    # **Dos versiones del mismo codigo** (docs/ramas.md). Esto es la general,
+    # la que se prueba; la de la App Store cambia estos valores al compilar
+    # (`PINDESK_VERSION=tienda herramientas/app.sh ...`), nunca aqui:
+    # - quien es: con otro identificador, las dos caben en un iPhone;
+    PINDESK_ID: io.github.1xmanmax.pixpin
+    # - el tope de lo gratis y la compra (`Cuenta/Compra.swift`).
     PINDESK_COBRO: "NO"
     # Firma automatica: en Xcode se elige el equipo (tu Apple ID) en
     # Signing & Capabilities para instalarla en un iPhone o iPad (ver
@@ -89,7 +93,7 @@ targets:
         # Para `Comun/`, que compilan tambien los widgets.
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) PINDESK_APP"
         PRODUCT_MODULE_NAME: PixPinIPadApp
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.1xmanmax.pixpin
+        PRODUCT_BUNDLE_IDENTIFIER: $(PINDESK_ID)
         INFOPLIST_FILE: Soporte/App-Info.plist
         CODE_SIGN_ENTITLEMENTS: Soporte/App.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -110,7 +114,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: CompartirPixPin
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.1xmanmax.pixpin.compartir
+        PRODUCT_BUNDLE_IDENTIFIER: $(PINDESK_ID).compartir
         INFOPLIST_FILE: Soporte/Compartir-Info.plist
         CODE_SIGN_ENTITLEMENTS: Soporte/Compartir.entitlements
         APPLICATION_EXTENSION_API_ONLY: YES
@@ -132,7 +136,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: WidgetsPixPin
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.1xmanmax.pixpin.widgets
+        PRODUCT_BUNDLE_IDENTIFIER: $(PINDESK_ID).widgets
         INFOPLIST_FILE: Soporte/Widgets-Info.plist
         CODE_SIGN_ENTITLEMENTS: Soporte/Widgets.entitlements
         APPLICATION_EXTENSION_API_ONLY: YES
@@ -153,7 +157,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: NavegadorPixPin
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.1xmanmax.pixpin.navegador
+        PRODUCT_BUNDLE_IDENTIFIER: $(PINDESK_ID).navegador
         INFOPLIST_FILE: Soporte/Navegador-Info.plist
         CODE_SIGN_ENTITLEMENTS: Soporte/Navegador.entitlements
         APPLICATION_EXTENSION_API_ONLY: YES
@@ -184,6 +188,6 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.1xmanmax.pixpin.pruebas
+        PRODUCT_BUNDLE_IDENTIFIER: $(PINDESK_ID).pruebas
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/PixPin.app/PixPin"
         BUNDLE_LOADER: "$(TEST_HOST)"

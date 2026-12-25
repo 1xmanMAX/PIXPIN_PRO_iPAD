@@ -31,7 +31,7 @@ import UIKit
 
 @MainActor
 public enum SincroDeFondo {
-    public static let identificador = "io.github.1xmanmax.pixpin.sincronizar"
+    public static let identificador = BuzonCompartido.base + ".sincronizar"
     /// Lo antes que se pide el siguiente despertar.
     static let cadaCuanto: TimeInterval = 15 * 60
     static let identificadorLargo = identificador + ".largo"

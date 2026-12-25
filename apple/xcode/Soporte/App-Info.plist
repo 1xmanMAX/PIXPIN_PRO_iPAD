@@ -23,6 +23,8 @@
 		<string>id</string>
 		<string>tr</string>
 	</array>
+	<key>PinDeskId</key>
+	<string>$(PINDESK_ID)</string>
 	<key>CFBundleDisplayName</key>
 	<string>PinDesk</string>
 	<key>CFBundleExecutable</key>
@@ -197,8 +199,8 @@
 	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>io.github.1xmanmax.pixpin.sincronizar</string>
-		<string>io.github.1xmanmax.pixpin.sincronizar.largo</string>
+		<string>$(PINDESK_ID).sincronizar</string>
+		<string>$(PINDESK_ID).sincronizar.largo</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict/>

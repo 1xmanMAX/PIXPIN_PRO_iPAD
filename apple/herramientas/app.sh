@@ -19,6 +19,21 @@ DIST="$APPLE/dist"
 DERIVADOS="$APPLE/target/xcode"
 mkdir -p "$DIST"
 
+# **La general o la de la App Store** (docs/ramas.md): el mismo codigo con
+# otro identificador, su numero de version y el cobro encendido. Lo que sale
+# lleva «AppStore» en el nombre, para no confundirlas.
+version=()
+if [[ "${PINDESK_VERSION:-general}" == tienda ]]; then
+    ID="io.github.1xmanmax.pindesk"
+    DE="-AppStore"
+    version=(PINDESK_COBRO=YES "MARKETING_VERSION=${PINDESK_NUMERO:-1.0.0}")
+    echo "==> Version de la App Store ($ID)"
+else
+    ID="io.github.1xmanmax.pixpin"
+    DE=""
+fi
+version+=("PINDESK_ID=$ID")
+
 if [[ ! -d xcode/PixPin.xcodeproj ]]; then
     (cd xcode && xcodegen generate)
 fi
@@ -94,8 +109,10 @@ pide_permisos() {
         esac
         # Sin los comentarios del XML, que codesign no siempre acepta.
         plutil -convert xml1 -o "$limpio/$nombre.plist" "xcode/Soporte/$nombre.entitlements"
+        # Aqui no hay un Xcode que ponga los valores del proyecto.
+        sed -i '' "s/\$(PINDESK_ID)/$ID/g" "$limpio/$nombre.plist"
         codesign --force --sign - --entitlements "$limpio/$nombre.plist" --generate-entitlement-der "$p"
-        codesign -d --entitlements - --xml "$p" 2>/dev/null | grep -q "group.io.github.1xmanmax.pixpin" \
+        codesign -d --entitlements - --xml "$p" 2>/dev/null | grep -q "group.$ID" \
             || { echo "$p no pide el App Group" >&2; return 1; }
     done
     codesign --verify --deep --strict "$app"
@@ -107,7 +124,7 @@ pide_permisos() {
 defaults write com.apple.dt.Xcode IDEBuildingContinueBuildingAfterErrors -bool YES 2>/dev/null || true
 
 comun=(-project xcode/PixPin.xcodeproj -scheme AppPixPin -derivedDataPath "$DERIVADOS"
-       CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO)
+       CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO "${version[@]}")
 
 case "${1:-simulador}" in
 simulador)
@@ -117,8 +134,8 @@ simulador)
         -destination "generic/platform=iOS Simulator" \
         SWIFT_COMPILATION_MODE=singlefile ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
     app="$DERIVADOS/Build/Products/Debug-iphonesimulator/PixPin.app"
-    (cd "$(dirname "$app")" && rm -f "$DIST/PinDesk-simulador.zip" && zip -qry "$DIST/PinDesk-simulador.zip" PixPin.app)
-    echo "==> $DIST/PinDesk-simulador.zip"
+    (cd "$(dirname "$app")" && rm -f "$DIST/PinDesk$DE-simulador.zip" && zip -qry "$DIST/PinDesk$DE-simulador.zip" PixPin.app)
+    echo "==> $DIST/PinDesk$DE-simulador.zip"
     ;;
 pruebas)
     udid="$(simulador)"
@@ -144,8 +161,8 @@ capturas)
             xcrun simctl ui "$udid" appearance "$aspecto" || true
             sufijo=""; [[ "$aspecto" == dark ]] && sufijo="-oscuro"
             for seccion in proyectos chat buscar-abierto funciones tareas galeria timeline lecciones mesa buscar asistente aparatos ajustes bandeja; do
-                xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
-                xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion "$seccion" \
+                xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+                xcrun simctl launch "$udid" $ID -PixPinSeccion "$seccion" \
                     -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
                 sleep 6
                 xcrun simctl io "$udid" screenshot "$DIST/capturas/$tipo$sufijo-$seccion.png" >/dev/null 2>&1 || true
@@ -168,17 +185,17 @@ capturas)
         xcrun simctl bootstatus "$udid" -b >/dev/null
         xcrun simctl install "$udid" "$app"
         xcrun simctl ui "$udid" appearance light || true
-        datos="$(xcrun simctl get_app_container "$udid" io.github.1xmanmax.pixpin data)"
+        datos="$(xcrun simctl get_app_container "$udid" $ID data)"
         mkdir -p "$datos/Documents"
         cp "$muestras/"* "$datos/Documents/"
         de=""; [[ "$tipo" == iPad ]] && de="iPad-"
         # Una vuelta en vacio (con seccion: sin pedir los avisos, que taparian
         # todas las fotos): tras encender el simulador la primera tarda mas.
-        xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion proyectos -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+        xcrun simctl launch "$udid" $ID -PixPinSeccion proyectos -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
         sleep 12
         # Y otra abriendo: el primer documento tarda en salir.
-        xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
-        xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinAbrir muestra.docx \
+        xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+        xcrun simctl launch "$udid" $ID -PixPinAbrir muestra.docx \
             -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
         sleep 15
         for fichero in "$muestras/"*; do
@@ -187,8 +204,8 @@ capturas)
             if [[ "$tipo" == iPad ]]; then
                 case "$ext" in pdf|html|xlsx|docx|epub|dxf|dwg|ifc|png) ;; *) continue ;; esac
             fi
-            xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
-            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinAbrir "$nombre" \
+            xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+            xcrun simctl launch "$udid" $ID -PixPinAbrir "$nombre" \
                 -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
             # Abrir tarda: crear el chat, copiar y maquetar (un Word, un plano).
             sleep 9
@@ -197,8 +214,8 @@ capturas)
         # El plano con cada modo puesto (`-PixPinModo`): la medida, los
         # marcos, los marcadores y anotar, con sus listas y su barra.
         for modo in medir marcos marcadores anotar; do
-            xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
-            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinAbrir muestra.dxf -PixPinModo "$modo" \
+            xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+            xcrun simctl launch "$udid" $ID -PixPinAbrir muestra.dxf -PixPinModo "$modo" \
                 -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
             sleep 9
             xcrun simctl io "$udid" screenshot "$DIST/capturas/plano-$de$modo.png" >/dev/null 2>&1 || true
@@ -207,8 +224,8 @@ capturas)
         python3 "$APPLE/herramientas/levantamiento-de-muestra.py" > "$datos/Documents/levantamiento.csv"
         for foto in "muestra.pdf leyendo" "muestra.pdf tintas" "muestra.pdf estilo" "muestra.ifc paseo" "muestra.xlsx leyendo-xlsx" "muestra.md elegido" "muestra.pdf hojas" "muestra.pdf compartir" "muestra.docx espacios" "muestra.epub leyendo-epub" "levantamiento.csv puntos" "levantamiento.csv puntos-lista" "letras-cad.dxf letras"; do
             read -r nombre modo <<< "$foto"
-            xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
-            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinAbrir "$nombre" -PixPinModo "${modo%-xlsx}" \
+            xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+            xcrun simctl launch "$udid" $ID -PixPinAbrir "$nombre" -PixPinModo "${modo%-xlsx}" \
                 -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
             sleep 9
             xcrun simctl io "$udid" screenshot "$DIST/capturas/visor-$de$modo.png" >/dev/null 2>&1 || true
@@ -216,38 +233,38 @@ capturas)
         # El lienzo ya editando (se abre limpio: `formato-excalidraw`), de dia y
         # de noche.
         for noche in NO YES; do
-            xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
-            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinAbrir muestra.excalidraw -PixPinEditar YES \
+            xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+            xcrun simctl launch "$udid" $ID -PixPinAbrir muestra.excalidraw -PixPinEditar YES \
                 -pixpin.modoNoche "$noche" -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
             sleep 9
             xcrun simctl io "$udid" screenshot "$DIST/capturas/visor-${de}lienzo-noche-$noche.png" >/dev/null 2>&1 || true
         done
         # El punto del estilo con cada herramienta, los numeros y las piezas.
         for modo in letra grosor numeros piezas; do
-            xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
-            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinAbrir muestra.excalidraw -PixPinEditar YES \
+            xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+            xcrun simctl launch "$udid" $ID -PixPinAbrir muestra.excalidraw -PixPinEditar YES \
                 -PixPinModo "$modo" -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
             sleep 9
             xcrun simctl io "$udid" screenshot "$DIST/capturas/visor-${de}lienzo-$modo.png" >/dev/null 2>&1 || true
         done
         # Los widgets, a su tamano.
         for modo in llamada tarjetas lista; do
-            xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
-            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion widgets -PixPinModo "$modo" \
+            xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+            xcrun simctl launch "$udid" $ID -PixPinSeccion widgets -PixPinModo "$modo" \
                 -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
             sleep 4
             xcrun simctl io "$udid" screenshot "$DIST/capturas/widgets-$de$modo.png" >/dev/null 2>&1 || true
         done
         # Apuntar una tarea con hora (mantener pulsado enviar).
-        xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
-        xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion tareas -PixPinModo aviso \
+        xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+        xcrun simctl launch "$udid" $ID -PixPinSeccion tareas -PixPinModo aviso \
             -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
         sleep 7
         xcrun simctl io "$udid" screenshot "$DIST/capturas/tareas-${de}aviso.png" >/dev/null 2>&1 || true
         # La llamada: sonando y contestada.
         for modo in llamada en-llamada; do
-            xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
-            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion tareas -PixPinModo "$modo" \
+            xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+            xcrun simctl launch "$udid" $ID -PixPinSeccion tareas -PixPinModo "$modo" \
                 -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
             sleep 6
             xcrun simctl io "$udid" screenshot "$DIST/capturas/tareas-$de$modo.png" >/dev/null 2>&1 || true
@@ -255,23 +272,23 @@ capturas)
         # Cada pantalla de Ajustes.
         for modo in aparato apariencia funciones recordatorios voz asistente documentos lienzo sincro privacidad avanzado; do
             [[ "$tipo" == iPad && "$modo" != apariencia ]] && continue
-            xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
-            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion ajustes -PixPinModo "$modo" \
+            xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+            xcrun simctl launch "$udid" $ID -PixPinSeccion ajustes -PixPinModo "$modo" \
                 -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
             sleep 6
             xcrun simctl io "$udid" screenshot "$DIST/capturas/ajustes-$de$modo.png" >/dev/null 2>&1 || true
         done
         # La pantalla de compra (el precio lo pone la App Store: aqui no sale).
-        xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
-        xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion proyectos -PixPinModo comprar -PinDeskCobro YES \
+        xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+        xcrun simctl launch "$udid" $ID -PixPinSeccion proyectos -PixPinModo comprar -PinDeskCobro YES \
             -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
         sleep 8
         xcrun simctl io "$udid" screenshot "$DIST/capturas/ajustes-${de}comprar.png" >/dev/null 2>&1 || true
         # El modo noche de los visores (la luna del «⋯»).
         for ext in pdf docx xlsx html pptx md epub dxf csv; do
             [[ "$tipo" == iPad && "$ext" != pdf && "$ext" != xlsx ]] && continue
-            xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
-            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinAbrir "muestra.$ext" -pixpin.modoNoche YES \
+            xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+            xcrun simctl launch "$udid" $ID -PixPinAbrir "muestra.$ext" -pixpin.modoNoche YES \
                 -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
             sleep 9
             xcrun simctl io "$udid" screenshot "$DIST/capturas/noche-$de$ext.png" >/dev/null 2>&1 || true
@@ -279,16 +296,16 @@ capturas)
         # El mismo con «Negro puro».
         for ext in pdf docx dxf; do
             [[ "$tipo" == iPad ]] && continue
-            xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
-            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinAbrir "muestra.$ext" -pixpin.modoNoche YES \
+            xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+            xcrun simctl launch "$udid" $ID -PixPinAbrir "muestra.$ext" -pixpin.modoNoche YES \
                 -pindesk.negroPuro YES -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
             sleep 9
             xcrun simctl io "$udid" screenshot "$DIST/capturas/negro-$ext.png" >/dev/null 2>&1 || true
         done
         # Las vistas de la Mesa, con una coleccion de ejemplo.
         for modo in tabla lista tablero mes semana galeria cronograma grafico documento inbox; do
-            xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
-            xcrun simctl launch "$udid" io.github.1xmanmax.pixpin -PixPinSeccion mesa -PixPinModo "$modo" \
+            xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+            xcrun simctl launch "$udid" $ID -PixPinSeccion mesa -PixPinModo "$modo" \
                 -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
             sleep 6
             xcrun simctl io "$udid" screenshot "$DIST/capturas/mesa-$de$modo.png" >/dev/null 2>&1 || true
@@ -303,13 +320,19 @@ ipa)
         -destination "generic/platform=iOS"
     app="$DERIVADOS/Build/Products/Release-iphoneos/PixPin.app"
     completa "$app" "$DERIVADOS/Build/Products/Release-iphoneos"
+    # Que no se mezclen: la general no cobra, la de la App Store si.
+    cobra="$(plutil -extract PinDeskCobro raw "$app/Info.plist")"
+    quien="$(plutil -extract PinDeskId raw "$app/Info.plist")"
+    esperado=NO; [[ -n "$DE" ]] && esperado=YES
+    [[ "$cobra" == "$esperado" && "$quien" == "$ID" ]] \
+        || { echo "La version no es la que toca: cobra=$cobra, id=$quien" >&2; exit 1; }
     pide_permisos "$app"
     tmp="$(mktemp -d)"
     mkdir -p "$tmp/Payload"
     cp -R "$app" "$tmp/Payload/"
-    (cd "$tmp" && rm -f "$DIST/PinDesk-sin-firmar.ipa" && zip -qry "$DIST/PinDesk-sin-firmar.ipa" Payload)
+    (cd "$tmp" && rm -f "$DIST/PinDesk$DE-sin-firmar.ipa" && zip -qry "$DIST/PinDesk$DE-sin-firmar.ipa" Payload)
     rm -rf "$tmp"
-    echo "==> $DIST/PinDesk-sin-firmar.ipa"
+    echo "==> $DIST/PinDesk$DE-sin-firmar.ipa"
     ;;
 arranque)
     # La misma version que se instala (Release, optimizada), abierta en un
@@ -325,12 +348,12 @@ arranque)
     udid="$(simulador iPhone)"
     xcrun simctl boot "$udid" 2>/dev/null || true
     xcrun simctl bootstatus "$udid" -b >/dev/null
-    xcrun simctl uninstall "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
+    xcrun simctl uninstall "$udid" $ID 2>/dev/null || true
     xcrun simctl install "$udid" "$aparte/PixPin.app"
     mal=0
     # Recien instalada (crea sus datos) y otra vez con ellos ya hechos.
     for vez in primera segunda; do
-        pid="$(xcrun simctl launch "$udid" io.github.1xmanmax.pixpin | awk '{print $NF}')" || pid=""
+        pid="$(xcrun simctl launch "$udid" $ID | awk '{print $NF}')" || pid=""
         sleep 25
         if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
             echo "==> La $vez vez sigue abierta (proceso $pid)"
@@ -340,7 +363,7 @@ arranque)
         fi
         mkdir -p "$DIST/capturas"
         xcrun simctl io "$udid" screenshot "$DIST/capturas/arranque-$vez.png" >/dev/null 2>&1 || true
-        xcrun simctl terminate "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
+        xcrun simctl terminate "$udid" $ID 2>/dev/null || true
         sleep 2
     done
     if [[ "$mal" == 1 ]]; then
@@ -350,7 +373,7 @@ arranque)
             echo "==> $i"; head -c 12000 "$i"; echo
         done
     fi
-    xcrun simctl uninstall "$udid" io.github.1xmanmax.pixpin 2>/dev/null || true
+    xcrun simctl uninstall "$udid" $ID 2>/dev/null || true
     xcrun simctl shutdown "$udid" || true
     mv "$aparte/productos" "$productos"
     rm -rf "$aparte"
