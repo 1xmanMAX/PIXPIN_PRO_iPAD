@@ -233,7 +233,7 @@ public struct VistaAsistenteIPad: View {
                 .frame(maxWidth: 860)
                 .frame(maxWidth: .infinity)
             }
-            .scrollDismissesKeyboard(.interactively)
+            .scrollDismissesKeyboard(.immediately)
             .onChange(of: modelo.burbujas.count) { _, _ in
                 if let ultima = modelo.burbujas.last?.id {
                     withAnimation { lector.scrollTo(ultima, anchor: .bottom) }

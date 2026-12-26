@@ -122,7 +122,7 @@ final class ControladorNotaWebIPad: NSObject, ObservableObject, WKNavigationDele
         web = WKWebView(frame: .zero, configuration: config)
         web.isOpaque = false
         web.backgroundColor = TonoDelVisor.papel
-        web.scrollView.keyboardDismissMode = .interactive
+        web.scrollView.keyboardDismissMode = .onDrag
         web.scrollView.contentInsetAdjustmentBehavior = .never
         super.init()
         dedos.poner(en: web, quietud)

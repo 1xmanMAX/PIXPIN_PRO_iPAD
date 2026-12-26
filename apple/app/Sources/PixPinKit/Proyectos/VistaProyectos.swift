@@ -688,7 +688,7 @@ struct ListaProyectos<MenuFila: View>: View {
                 Color.clear.frame(height: 150)
             }
         }
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.immediately)
         .onScrollGeometryChange(for: SeguidorDeLaBarra.Sitio.self) { g in
             SeguidorDeLaBarra.Sitio(y: g.contentOffset.y + g.contentInsets.top,
                                     tope: g.contentSize.height + g.contentInsets.top + g.contentInsets.bottom - g.containerSize.height)

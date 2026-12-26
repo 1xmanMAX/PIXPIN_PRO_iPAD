@@ -56,7 +56,7 @@ struct VistaDocumentoIPad: View {
             ScrollView {
                 if let d = doc { hoja(d) }
             }
-            .scrollDismissesKeyboard(.interactively)
+            .scrollDismissesKeyboard(.immediately)
             .background(Paleta.v2.fondo)
             .navigationTitle(plantilla == nil ? m.tabla?.nombre ?? "" : Lengua.t("col-pla-editar"))
             .navigationBarTitleDisplayMode(.inline)

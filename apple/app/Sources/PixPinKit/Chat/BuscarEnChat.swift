@@ -4,13 +4,15 @@
 // - la lupa (o ⌘F) **convierte la barra del nombre en la de buscar** (el
 //   usuario, 25-dic-2026) y la ✕ la devuelve; con la caja abierta y vacia se
 //   ve la conversacion entera;
-// - al escribir, solo quedan las burbujas que casan (el texto o lo dicho en
-//   una voz —su resumen— y el nombre del fichero; sin mayusculas ni
-//   tildes), con lo buscado resaltado en las notas;
-// - bajo la caja, los chips de las etiquetas que de verdad hay puestas
-//   filtran por su emoji (pulsado otra vez, se quita);
-// - ↑ y ↓ (o ⇧⌘G y ⌘G) van de un resultado a otro, «3/12»; Intro o la
-//   mira quitan el filtro y llevan al elegido en su sitio;
+// - al escribir, la conversacion va al mas nuevo que casa (el texto o lo
+//   dicho en una voz —su resumen— y el nombre del fichero; sin mayusculas ni
+//   tildes), con lo buscado resaltado en las notas; «Ver como lista» deja
+//   solo las burbujas que casan, y tocar una la ensena en su sitio;
+// - bajo la caja, las etiquetas que de verdad hay puestas, con cuantas, filtran
+//   por su emoji (pulsada otra vez, se quita);
+// - abajo, en vez de la caja de escribir (como Telegram; el usuario,
+//   26-dic-2026): ir a un dia, «3 de 12», ↑ y ↓ de un resultado a otro, y la
+//   lista;
 // - Esc apaga la lupa, antes que nada mas.
 //
 // El Mac carga el chat por paginas (§4bis.2 del plan): para buscar en todo
@@ -68,6 +70,11 @@ final class BuscadorDelChat: ObservableObject {
     @Published var elegido: Int?
     @Published private(set) var cargando = false
     @Published private(set) var chips: [String] = []
+    /// Cuantos llevan cada una, y cuantos mensajes tiene el chat.
+    @Published private(set) var cuantos: [String: Int] = [:]
+    @Published private(set) var total: Int?
+    /// Solo los que casan, en vez de la conversacion entera.
+    @Published var comoLista = false
     /// Sube para devolver el foco a la caja (⌘F con la lupa ya abierta).
     @Published private(set) var focoPedido = 0
     /// El chat entero, mientras la lupa esta abierta (posicion = indice).
@@ -89,11 +96,29 @@ final class BuscadorDelChat: ObservableObject {
         abierto && (!texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || etiqueta != nil)
     }
 
-    /// «3/12», «0» o nada (sin filtro): corto, que cabe en la barra.
+    /// Se ven solo los que casan.
+    var enLista: Bool { filtrando && comoLista }
+
+    /// «6.380 mensajes» o, buscando, «3 de 12» (el 1, el mas nuevo).
     var cuenta: String? {
-        guard filtrando, !cargando else { return nil }
-        guard !hallados.isEmpty else { return "0" }
-        return "\((elegido ?? hallados.count - 1) + 1)/\(hallados.count)"
+        guard !cargando else { return nil }
+        guard filtrando else { return total.map { $0 == 1 ? "1 mensaje" : "\($0.formatted()) mensajes" } }
+        guard !hallados.isEmpty else { return "Nada con eso" }
+        return "\(hallados.count - (elegido ?? hallados.count - 1)) de \(hallados.count)"
+    }
+
+    /// Los dias que abarca el chat, para ir a uno.
+    var dias: ClosedRange<Date>? {
+        guard let a = todos.first?.cuando, let b = todos.last?.cuando else { return nil }
+        let (x, y) = (min(a, b), max(a, b))
+        return Date(timeIntervalSince1970: TimeInterval(x) / 1000) ... Date(timeIntervalSince1970: TimeInterval(y) / 1000)
+    }
+
+    /// El primer mensaje de ese dia o, si no hubo, el siguiente.
+    func delDia(_ d: Date) -> HalladoEnChat? {
+        let desde = Int64(Calendar.current.startOfDay(for: d).timeIntervalSince1970 * 1000)
+        guard let i = todos.firstIndex(where: { $0.cuando >= desde }) ?? todos.indices.last else { return nil }
+        return HalladoEnChat(mensaje: todos[i], posicion: UInt64(i))
     }
 
     /// Abre la lupa (o, abierta, le devuelve el foco) y lee el chat.
@@ -114,6 +139,9 @@ final class BuscadorDelChat: ObservableObject {
         elegido = nil
         todos = []
         chips = []
+        cuantos = [:]
+        total = nil
+        comoLista = false
         cargando = false
     }
 
@@ -139,6 +167,8 @@ final class BuscadorDelChat: ObservableObject {
         guard mio == turno, abierto else { return }
         todos = leidos
         chips = etiquetasUsadas(leidos.map(\.emoji))
+        cuantos = leidos.reduce(into: [:]) { n, m in if let e = m.emoji { n[e, default: 0] += 1 } }
+        total = leidos.count
         cargando = false
         filtrar()
     }
@@ -190,15 +220,15 @@ final class BuscadorDelChat: ObservableObject {
 // MARK: - Las vistas
 
 /// **La barra de buscar, en el sitio de la del nombre**: la misma altura y el
-/// mismo cristal. Dentro, lo que se busca, por cual va, ↑ ↓ y la mira (a su
-/// sitio en la conversacion); fuera, la ✕ que devuelve la de siempre. Sin nada
-/// escrito, debajo, las etiquetas puestas en el chat, si las hay.
+/// mismo cristal; fuera, la ✕ que devuelve la de siempre. Sin nada escrito,
+/// debajo, las etiquetas puestas en el chat, si las hay. Por cual va y ↑ ↓,
+/// abajo (`PieDeBuscarEnChat`).
 struct BarraBuscarEnChat: View {
     @ObservedObject var buscador: BuscadorDelChat
     let verEnContexto: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 caja
                 BotonDeCristal("xmark", ayuda: "Cerrar la búsqueda", tamano: 44) { buscador.cerrar() }
@@ -210,83 +240,169 @@ struct BarraBuscarEnChat: View {
     }
 
     private var caja: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 15, weight: .medium))
+                .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(.secondary)
-                .padding(.trailing, 4)
-            CampoDeUnaLinea(texto: $buscador.texto, invitacion: Lengua.t("chat-buscar-aqui"), tamano: 16,
-                            pedirFoco: buscador.focoPedido) { t in tecla(t) }
-            if buscador.cargando {
-                ProgressView().controlSize(.small).padding(.horizontal, 6)
-            } else if let cuenta = buscador.cuenta {
-                Text(cuenta)
-                    .font(.system(size: 13).monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .fixedSize()
-                    .padding(.horizontal, 2)
-                    .accessibilityLabel(buscador.hallados.isEmpty ? Lengua.t("chat-buscar-nada")
-                                                                  : "Resultado \(cuenta.replacingOccurrences(of: "/", with: " de "))")
-            }
-            // Solo cuando sirven: sin resultados, el sitio es para escribir.
-            if buscador.hallados.count > 1 {
-                boton("chevron.up", "Anterior") { buscador.mover(-1) }
-                boton("chevron.down", "Siguiente") { buscador.mover(1) }
-            }
-            if !buscador.hallados.isEmpty {
-                boton("scope", Lengua.t("chat-buscar-en-contexto"), hacer: verEnContexto)
-            }
+            CampoDeUnaLinea(texto: $buscador.texto,
+                            invitacion: buscador.chips.isEmpty ? Lengua.t("chat-buscar-aqui") : "Buscar mensajes o etiquetas",
+                            tamano: 17, pedirFoco: buscador.focoPedido) { t in tecla(t) }
+            if buscador.cargando { ProgressView().controlSize(.small) }
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 6)
+        .padding(.horizontal, 14)
         .frame(height: 44)
         .cristal()
     }
 
     private var etiquetas: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 ForEach(buscador.chips, id: \.self) { e in
+                    let puesta = buscador.etiqueta == e
                     Button { buscador.alternar(e) } label: {
-                        Text(e)
-                            .font(.system(size: 14))
-                            .padding(.horizontal, 10)
-                            .frame(height: 30)
-                            .background(buscador.etiqueta == e ? Paleta.chat.enviar.opacity(0.35)
-                                                               : Paleta.proyectos.texto.opacity(0.08),
-                                        in: Capsule())
-                            .contentShape(Capsule())
+                        HStack(spacing: 6) {
+                            Text(e).font(.system(size: 16))
+                            Text("\(buscador.cuantos[e] ?? 0)")
+                                .font(.system(size: 13).monospacedDigit())
+                                .foregroundStyle(puesta ? Color.white : Color.secondary)
+                        }
+                        .padding(.leading, 10)
+                        .padding(.trailing, 16)
+                        .frame(height: 28)
+                        .background(puesta ? Paleta.chat.enviar : Color(uiColor: .systemFill), in: FormaDeEtiqueta())
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(buscador.etiqueta == e ? "Quitar el filtro \(e)" : "Solo los que llevan \(e)")
+                    .accessibilityLabel(puesta ? "Quitar el filtro \(e)" : "Solo los que llevan \(e)")
                 }
             }
+            .padding(.horizontal, 8)
         }
-    }
-
-    private func boton(_ simbolo: String, _ ayuda: String, hacer: @escaping () -> Void) -> some View {
-        Button(action: hacer) {
-            Image(systemName: simbolo)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Color.primary)
-                .frame(width: 32, height: 40)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(ayuda)
-        .accessibilityLabel(ayuda)
+        .frame(height: 40)
+        .clipShape(Capsule())
+        .cristal()
     }
 
     private func tecla(_ t: TeclaDeCampo) -> Bool {
         switch t {
         case .flecha(.arriba): buscador.mover(-1)
         case .flecha(.abajo): buscador.mover(1)
-        case .intro: verEnContexto()
-        case .introConMayusculas: buscador.mover(-1)
+        // En la lista, a su sitio; en la conversacion, al anterior.
+        case .intro: if buscador.enLista { verEnContexto() } else { buscador.mover(-1) }
+        case .introConMayusculas: buscador.mover(1)
         case .escape: buscador.cerrar()
         case .flecha: return false
         }
         return true
+    }
+}
+
+/// La etiqueta de papel: con la punta a la derecha.
+private struct FormaDeEtiqueta: Shape {
+    func path(in r: CGRect) -> Path {
+        let punta = min(9, r.width / 3), radio: CGFloat = 7
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX + radio, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX - punta - 2, y: r.minY))
+        p.addQuadCurve(to: CGPoint(x: r.maxX - punta + 3, y: r.minY + 4), control: CGPoint(x: r.maxX - punta + 1, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX - 1, y: r.midY - 2))
+        p.addQuadCurve(to: CGPoint(x: r.maxX - 1, y: r.midY + 2), control: CGPoint(x: r.maxX, y: r.midY))
+        p.addLine(to: CGPoint(x: r.maxX - punta + 3, y: r.maxY - 4))
+        p.addQuadCurve(to: CGPoint(x: r.maxX - punta - 2, y: r.maxY), control: CGPoint(x: r.maxX - punta + 1, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX + radio, y: r.maxY))
+        p.addQuadCurve(to: CGPoint(x: r.minX, y: r.maxY - radio), control: CGPoint(x: r.minX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.minY + radio))
+        p.addQuadCurve(to: CGPoint(x: r.minX + radio, y: r.minY), control: CGPoint(x: r.minX, y: r.minY))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// **Lo de abajo mientras se busca**, en el sitio de la caja de escribir: ir a
+/// un dia con cuantos hay; ↑ ↓ de un resultado a otro; y verlos en lista o en
+/// la conversacion.
+struct PieDeBuscarEnChat: View {
+    @ObservedObject var buscador: BuscadorDelChat
+    let irAlDia: (HalladoEnChat) -> Void
+    @State private var eligiendoDia = false
+    @State private var dia = Date()
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button {
+                dia = buscador.dias?.upperBound ?? Date()
+                eligiendoDia = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "calendar").font(.system(size: 18)).foregroundStyle(Color.primary)
+                    if let c = buscador.cuenta {
+                        Text(c).font(.system(size: 15).monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                    } else {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 42)
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .cristal(interactivo: true)
+            .disabled(buscador.dias == nil)
+            .accessibilityHint("Ir a un día")
+            .popover(isPresented: $eligiendoDia) { calendario }
+            Spacer(minLength: 0)
+            if buscador.hallados.count > 1 {
+                HStack(spacing: 0) {
+                    paso("chevron.up", "Anterior", -1)
+                    paso("chevron.down", "Siguiente", 1)
+                }
+                .cristal()
+            }
+            if !buscador.hallados.isEmpty {
+                Button { withAnimation(.easeOut(duration: 0.18)) { buscador.comoLista.toggle() } } label: {
+                    Text(buscador.comoLista ? "Ver en el chat" : "Ver en lista")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Color.primary)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 14)
+                        .frame(height: 42)
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .cristal(interactivo: true)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+    }
+
+    @ViewBuilder private var calendario: some View {
+        if let dias = buscador.dias {
+            DatePicker("Ir a un día", selection: $dia, in: dias, displayedComponents: .date)
+                .datePickerStyle(.graphical)
+                .labelsHidden()
+                .frame(width: 320)
+                .padding(12)
+                .presentationCompactAdaptation(.popover)
+                .onChange(of: dia) { _, d in
+                    guard eligiendoDia, let h = buscador.delDia(d) else { return }
+                    eligiendoDia = false
+                    irAlDia(h)
+                }
+        }
+    }
+
+    private func paso(_ simbolo: String, _ ayuda: String, _ n: Int) -> some View {
+        Button { buscador.mover(n) } label: {
+            Image(systemName: simbolo)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Color.primary)
+                .frame(width: 42, height: 42)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(ayuda)
     }
 }
 

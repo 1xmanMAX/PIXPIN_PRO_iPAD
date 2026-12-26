@@ -65,6 +65,8 @@ public struct VistaChat: View {
     /// ⇧ pulsada en el teclado del iPad: un toque marca el tramo.
     /// El panel Información del chat.
     @State private var verInfo = false
+    @Environment(\.horizontalSizeClass) private var claseDeAncho
+    private var estrecho: Bool { claseDeAncho == .compact }
     /// El ancho del chat: en estrecho (el iPhone) las burbujas no pasan del
     /// 86 % (`MedidasChatCompacto`).
     @State private var anchoChat: CGFloat = 0
@@ -121,7 +123,7 @@ public struct VistaChat: View {
     /// de dentro de una carpeta no sale suelto (lo representa su tarjeta,
     /// Windows e1150e8), salvo con la lupa o al ir a el desde su carpeta.
     private var filas: [MensajeChat] {
-        if buscador.filtrando { return buscador.hallados.map(\.mensaje) }
+        if buscador.enLista { return buscador.hallados.map(\.mensaje) }
         let todas = hechas.filas(cargados, salvo: destacado)
         // Con una asignatura elegida arriba, solo lo suyo (y lo recien puesto,
         // que aun no lleva la etiqueta).
@@ -267,7 +269,9 @@ public struct VistaChat: View {
             buscador.abrir()
             buscador.texto = "a"
         }
-        if d.string(forKey: "PixPinModo") == "fotos" {
+        if d.string(forKey: "PixPinModo") == "fotos", let s = d.string(forKey: "PixPinFicha"), s == "YES" {
+            verInfo = true
+        } else if d.string(forKey: "PixPinModo") == "fotos" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
                 if let m = cargados.last(where: { $0.clase == "IMAGEN" }) { ir(a: m.id) }
                 // Y un par elegidos, para ver la barra.
@@ -387,7 +391,11 @@ public struct VistaChat: View {
             .ignoresSafeArea()
         }
         .background { atajos }
-        .sheet(isPresented: $verInfo) {
+        // En el iPhone, a pantalla completa; en el iPad, en su hoja.
+        .fullScreenCover(isPresented: Binding(get: { verInfo && estrecho }, set: { verInfo = $0 })) {
+            VistaInfoChat(almacen: almacen, chat: chat, titulo: ficha?.nombre ?? "")
+        }
+        .sheet(isPresented: Binding(get: { verInfo && !estrecho }, set: { verInfo = $0 })) {
             VistaInfoChat(almacen: almacen, chat: chat, titulo: ficha?.nombre ?? "")
         }
     }
@@ -434,14 +442,14 @@ public struct VistaChat: View {
                     // Solo si se llega antes que la tanda. Con su `id`: si
                     // sigue a la vista tras una, pide la otra (antes pedia
                     // una sola vez y se quedaba girando).
-                    if !buscador.filtrando, almacen.quedanAnteriores(chat: chat) {
+                    if !buscador.enLista, almacen.quedanAnteriores(chat: chat) {
                         ProgressView().frame(maxWidth: .infinity)
                             .task(id: almacen.inicioCargado(chat)) { await almacen.cargarAnteriores(chat: chat) }
                     }
                     let lista = filas
                     ForEach(hechas.sitios(lista)) { sitio in
                         let i = sitio.indice, m = lista[i]
-                        if !buscador.filtrando, SeparadorDeDia.cambia(lista[safe: i - 1], m) {
+                        if !buscador.enLista, SeparadorDeDia.cambia(lista[safe: i - 1], m) {
                             SeparadorDeDia(cuando: m.cuando)
                         }
                         fila(m)
@@ -451,7 +459,7 @@ public struct VistaChat: View {
                             .id(m.id)
                             .onAppear { asoma(i, de: lista) }
                     }
-                    if !buscador.filtrando, almacen.quedanPosteriores(chat: chat) {
+                    if !buscador.enLista, almacen.quedanPosteriores(chat: chat) {
                         ProgressView().frame(maxWidth: .infinity)
                             .task(id: lista.count) { await almacen.cargarPosteriores(chat: chat) }
                     }
@@ -464,7 +472,7 @@ public struct VistaChat: View {
             .onReceive(NotificationCenter.default.publisher(for: .pindeskEntranAntes)) { aviso in
                 if aviso.object as? String == chat { ancla.guardar() }
             }
-            .scrollDismissesKeyboard(.interactively)
+            .scrollDismissesKeyboard(.immediately)
             // Cuanto queda por debajo de lo que se ve (`al_final::se_ve`).
             .onScrollGeometryChange(for: Bool.self) { geo in
                 geo.contentSize.height - geo.visibleRect.maxY > geo.containerSize.height / 3
@@ -474,16 +482,15 @@ public struct VistaChat: View {
             .overlay(alignment: .bottomTrailing) {
                 // El «↓»: vuelve al ultimo mensaje y lo deja pegado al final
                 // (lo nuevo que llegue se sigue viendo).
-                if lejosDelFinal || enSalto, !buscador.filtrando {
+                if lejosDelFinal || enSalto, !buscador.abierto {
                     BotonDeCristal("chevron.down", ayuda: "Ir al último mensaje") { alUltimo(lector) }
                         .padding(14)
                         .transition(.opacity)
                 }
             }
             .overlay {
-                if buscador.filtrando, !buscador.cargando, buscador.hallados.isEmpty {
-                    PildoraDelPapel(texto: "Nada con eso")
-                } else if !buscador.filtrando, cargados.isEmpty, almacen.totales[chat] == 0 {
+                // Buscando, que no hay nada lo dice la barra de abajo.
+                if !buscador.enLista, cargados.isEmpty, almacen.totales[chat] == 0 {
                     PildoraDelPapel(texto: "Aún no hay nada aquí")
                 }
             }
@@ -503,9 +510,17 @@ public struct VistaChat: View {
                     lector.scrollTo(id, anchor: .center)
                 }
             }
-            // Buscando, ↑ ↓ llevan al resultado elegido.
-            .onChange(of: elegidoEnBusqueda) { _, id in
-                guard let id else { return }
+            // Buscando, lo elegido (al escribir o con ↑ ↓) se ve: en la lista
+            // se desplaza; en la conversacion, a su pagina, cuando se deja de
+            // teclear.
+            .task(id: "\(elegidoEnBusqueda ?? "")|\(buscador.comoLista)") {
+                guard let id = elegidoEnBusqueda else { return }
+                if !buscador.comoLista {
+                    try? await Task.sleep(for: .milliseconds(250))
+                    guard !Task.isCancelled, let h = buscador.hallados.first(where: { $0.id == id }) else { return }
+                    irAlHallado(h)
+                    return
+                }
                 DispatchQueue.main.async {
                     ancla.soltar()
                     lector.scrollTo(id, anchor: .center)
@@ -523,13 +538,21 @@ public struct VistaChat: View {
     /// Lo de abajo: la barra de lo elegido, o de la
     /// respuesta, lo que suena y la isla.
     @ViewBuilder private var abajo: some View {
-        if let respondido {
+        if let respondido, !buscador.abierto {
             BarraDeRespuesta(citado: respondido) { menu.respondiendo = nil }
         }
         // Lo que suena, encima de la caja de escribir (D3).
         BarraReproductor().padding(.horizontal, MedidasIsla.margenX).padding(.top, 4)
         // Lo que se esta escuchando en voz alta («Escuchar» de un mensaje).
         BarraEscucharSuelta().padding(.horizontal, MedidasIsla.margenX).padding(.top, 4)
+        if buscador.abierto {
+            PieDeBuscarEnChat(buscador: buscador) { irAlHallado($0) }
+        } else {
+            isla
+        }
+    }
+
+    private var isla: some View {
         IslaDeEscribir(borrador: $borrador, chat: chat, almacen: almacen, foco: focoCaja,
                        enviar: enviar, escaparVacio: escaparVacio,
                        pegarAdjuntos: { [menu] campo in
@@ -647,7 +670,7 @@ public struct VistaChat: View {
     /// Una fila entra en pantalla: lo de sus vecinas se prepara ya, y si
     /// queda poco por encima se pide otra tanda.
     private func asoma(_ i: Int, de lista: [MensajeChat]) {
-        guard !buscador.filtrando else { return }
+        guard !buscador.enLista else { return }
         let lado = EncajeDeFoto.hueco(escala: f, tope: anchoBurbuja).height
         PrecargaDelChat.alrededor(de: i, en: lista, chat: chat, almacen: almacen, lado: Int(lado * 2))
         guard i < (enSalto ? PrecargaDelChat.margenEnSalto : PrecargaDelChat.margen),
@@ -671,6 +694,10 @@ public struct VistaChat: View {
         }
         if !menu.eleccion.vacia {
             withAnimation(.easeOut(duration: 0.15)) { menu.eleccion.alternar(m.id) }
+        } else if buscador.enLista, let i = buscador.hallados.firstIndex(where: { $0.id == m.id }) {
+            // En la lista de lo encontrado, a su sitio en la conversacion.
+            buscador.elegido = i
+            withAnimation(.easeOut(duration: 0.18)) { buscador.comoLista = false }
         } else {
             abrir(m)
         }
@@ -817,6 +844,12 @@ public struct VistaChat: View {
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             if destacado == id { withAnimation { destacado = nil } }
         }
+    }
+
+    /// Lleva a uno encontrado, sin cerrar la lupa: carga su pagina si no esta.
+    private func irAlHallado(_ h: HalladoEnChat) {
+        buscador.comoLista = false
+        if idsCargados.contains(h.id) { ir(a: h.id) } else { saltar(a: h.id, posicion: h.posicion) }
     }
 
     /// «Ver en contexto»: apaga la lupa y salta al resultado elegido en su

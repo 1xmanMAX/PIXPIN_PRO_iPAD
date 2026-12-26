@@ -361,6 +361,9 @@ final class PantallaCompletaTests: XCTestCase {
         XCTAssertTrue(OcultarTeclado.baja(y: 200, teclado: 500))
         XCTAssertFalse(OcultarTeclado.baja(y: 440, teclado: 500), "ahi van enviar y el micro")
         XCTAssertFalse(OcultarTeclado.baja(y: 200, teclado: .infinity), "sin teclado, nada")
+        // Mover la lista de detras lo baja tambien pegado a el.
+        XCTAssertTrue(OcultarTeclado.baja(y: 440, teclado: 500, enLista: true))
+        XCTAssertFalse(OcultarTeclado.baja(y: 440, teclado: .infinity, enLista: true))
     }
 
     // MARK: Las tintas sobre un documento

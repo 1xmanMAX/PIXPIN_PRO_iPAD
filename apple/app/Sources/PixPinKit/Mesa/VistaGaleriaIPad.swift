@@ -54,7 +54,7 @@ struct VistaGaleriaIPad: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 6)
         }
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.immediately)
         .frame(maxHeight: .infinity)
     }
 

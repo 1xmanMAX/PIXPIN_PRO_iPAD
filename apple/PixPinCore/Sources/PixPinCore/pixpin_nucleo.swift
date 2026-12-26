@@ -81567,6 +81567,11 @@ public enum SeccionFicha: Equatable, Hashable {
     case fotos
     case videos
     case archivos
+    /**
+     * Los audios que llegaron como archivo (no las notas de voz): como en
+     * Telegram, aparte de «Archivos» (solo en el iPad y el iPhone).
+     */
+    case musica
     case enlaces
     case voz
     case dibujos
@@ -81603,15 +81608,17 @@ public struct FfiConverterTypeSeccionFicha: FfiConverterRustBuffer {
         
         case 5: return .archivos
         
-        case 6: return .enlaces
+        case 6: return .musica
         
-        case 7: return .voz
+        case 7: return .enlaces
         
-        case 8: return .dibujos
+        case 8: return .voz
         
-        case 9: return .fijados
+        case 9: return .dibujos
         
-        case 10: return .buzon
+        case 10: return .fijados
+        
+        case 11: return .buzon
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -81641,24 +81648,28 @@ public struct FfiConverterTypeSeccionFicha: FfiConverterRustBuffer {
             writeInt(&buf, Int32(5))
         
         
-        case .enlaces:
+        case .musica:
             writeInt(&buf, Int32(6))
         
         
-        case .voz:
+        case .enlaces:
             writeInt(&buf, Int32(7))
         
         
-        case .dibujos:
+        case .voz:
             writeInt(&buf, Int32(8))
         
         
-        case .fijados:
+        case .dibujos:
             writeInt(&buf, Int32(9))
         
         
-        case .buzon:
+        case .fijados:
             writeInt(&buf, Int32(10))
+        
+        
+        case .buzon:
+            writeInt(&buf, Int32(11))
         
         }
     }

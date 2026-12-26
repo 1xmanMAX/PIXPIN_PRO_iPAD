@@ -41,17 +41,14 @@ import UIKit
 /// Las medidas de la ficha (`pixpin_ui::info`, las `ISLA_*`), al 100 %.
 enum MedidasFicha {
     static let relleno: CGFloat = 16
-    static let cabecera: CGFloat = 64
-    static let avatar: CGFloat = 40
-    static let boton: CGFloat = 36
-    static let botonHueco: CGFloat = 4
-    static let buscarAlto: CGFloat = 36
-    static let tira: CGFloat = 44
-    static let pestanaRelleno: CGFloat = 14
-    static let subrayado: CGFloat = 3
+    static let margen: CGFloat = 14
+    static let boton: CGFloat = 44
+    static let tira: CGFloat = 40
+    static let pestanaRelleno: CGFloat = 15
+    static let radio: CGFloat = 24
     static let hueco: CGFloat = 2
     static let mes: CGFloat = 36
-    static let fila: CGFloat = 60
+    static let fila: CGFloat = 58
     static let filaEnlace: CGFloat = 72
     static let miniaturaFila: CGFloat = 44
     static let pieDeLista: CGFloat = 8
@@ -68,6 +65,7 @@ enum TextosFicha {
         case .fotos: "Fotos"
         case .videos: "Vídeos"
         case .archivos: "Archivos"
+        case .musica: "Música"
         case .enlaces: "Enlaces"
         case .voz: "Voz"
         case .dibujos: "Dibujos"
@@ -81,6 +79,7 @@ enum TextosFicha {
         switch s {
         case .fotos, .galeria: "photo.on.rectangle"
         case .videos: "video"
+        case .musica: "music.note"
         case .enlaces: "link"
         case .voz: "mic"
         case .dibujos: "scribble.variable"
@@ -96,6 +95,7 @@ enum TextosFicha {
         case .fotos: "Las fotos del chat saldrán aquí"
         case .videos: "Los vídeos del chat saldrán aquí"
         case .archivos: "Los archivos del chat saldrán aquí"
+        case .musica: "Los audios del chat saldrán aquí"
         case .enlaces: "Los enlaces del chat saldrán aquí"
         case .voz: "Las notas de voz saldrán aquí"
         case .dibujos: "Los dibujos del chat saldrán aquí"
@@ -103,6 +103,23 @@ enum TextosFicha {
         case .buzon: "El buzón está vacío"
         case .todo: "Aquí no hay nada todavía"
         }
+    }
+
+    /// «107 audios»: cuantas hay en la pestana puesta, bajo el nombre.
+    static func cuantas(_ s: SeccionFicha, _ n: Int) -> String {
+        let (una, varias) = switch s {
+        case .galeria: ("hoja", "hojas")
+        case .fotos: ("foto", "fotos")
+        case .videos: ("vídeo", "vídeos")
+        case .archivos: ("archivo", "archivos")
+        case .musica: ("audio", "audios")
+        case .enlaces: ("enlace", "enlaces")
+        case .voz: ("nota de voz", "notas de voz")
+        case .dibujos: ("dibujo", "dibujos")
+        case .fijados: ("fijado", "fijados")
+        case .buzon, .todo: ("cosa", "cosas")
+        }
+        return "\(n.formatted()) \(n == 1 ? una : varias)"
     }
 
     /// «24 cosas  ·  K7Q2» (`info-resumen`).
@@ -166,6 +183,12 @@ enum TextosFicha {
         let d = Date(timeIntervalSince1970: TimeInterval(ms) / 1000)
         if Calendar.current.isDateInToday(d) { return d.formatted(date: .omitted, time: .shortened) }
         return d.formatted(.dateTime.day().month(.abbreviated).year())
+    }
+
+    /// El dia y la hora: «23 dic 2026, 21:28».
+    static func diaYHora(_ ms: Int64) -> String {
+        Date(timeIntervalSince1970: TimeInterval(ms) / 1000)
+            .formatted(.dateTime.day().month(.abbreviated).year().hour().minute())
     }
 
     static func tamano(_ bytes: Int64) -> String {
@@ -383,7 +406,7 @@ final class ModeloFichaDelChat: ObservableObject {
             UIApplication.shared.open(url, options: [:], completionHandler: nil)
             return
         }
-        if c.foto == nil, c.mensaje.clase == "VOZ" {
+        if c.foto == nil, c.mensaje.clase == "VOZ" || seccion == .musica {
             AbrirDeLaFicha.sonar(c.mensaje, chat: chat, almacen: almacen)
             return
         }
@@ -572,37 +595,17 @@ struct AvatarDelChat: View {
     }
 }
 
-/// **El avatar de la isla**: tocarlo abre la hoja de la foto del chat
-/// (Windows 22bf4dc). En el iPad la ficha ya es una hoja, asi que la de la
-/// foto sale encima de ella desde aqui (no por `PeticionDeFoto`, que la
-/// pediria a la seccion de debajo, ocupada con la ficha).
-struct AvatarDeLaIsla: View {
-    /// Mirado aqui: al guardar una foto nueva, la isla la ensena ya.
-    @ObservedObject var almacen: Almacen
-    let id: String
-    @State private var eligiendo = false
-
-    var body: some View {
-        let datos = almacen.chats.first(where: { $0.id == id })
-        Button { eligiendo = true } label: {
-            AvatarDelChat(id: id, nombre: datos?.nombre ?? "", lado: MedidasFicha.avatar, foto: datos?.foto)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .hoverEffect(.lift)
-        .accessibilityLabel(TextosFoto.actuales.menu)
-        .sheet(isPresented: $eligiendo) {
-            HojaFotoDelChat(chat: id, almacen: almacen) { eligiendo = false }
-        }
-    }
-}
-
-/// **La ficha**, en una hoja encima del chat. Tocar dentro no sale de ella.
+/// **La ficha**, encima del chat, con la cara de la de Telegram (el usuario,
+/// 26-dic-2026): volver, el nombre con cuantas hay y la lupa, en cristal; las
+/// pestanas en una pildora; y lo de la pestana en una tarjeta. Con la lupa, el
+/// nombre se convierte en la caja de buscar. La foto del chat se cambia desde
+/// su menu en la lista.
 struct VistaInfoChat: View {
     let almacen: Almacen
     let chat: String
     let titulo: String
     @Environment(\.dismiss) private var cerrarHoja
+    @Environment(\.horizontalSizeClass) private var clase
     @StateObject private var ficha: ModeloFichaDelChat
     @FocusState private var enBuscar: Bool
     @FocusState private var conTeclado: Bool
@@ -618,23 +621,40 @@ struct VistaInfoChat: View {
         almacen.chats.first { $0.id == chat }?.nombre ?? titulo
     }
 
+    /// Cuantas hay en la pestana; en «Todo», con el codigo del chat.
+    private var subtitulo: String {
+        if ficha.seccion == .todo, let l = ficha.leida { return TextosFicha.resumen(cosas: l.cosas, codigo: l.codigo) }
+        let n = ficha.pestanas.first { $0.seccion == ficha.seccion }?.cuenta
+        return n.map { TextosFicha.cuantas(ficha.seccion, Int($0)) } ?? ""
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if let c = ficha.previa {
                 cabeceraDeLaPrevia(c)
-                Paleta.proyectos.separador.frame(height: 1)
                 PreviaDeLaFicha(ficha: ficha, cosa: c)
             } else {
                 cabecera
                 TiraDePestanas(ficha: ficha)
-                    .padding(.horizontal, MedidasFicha.relleno / 2)
-                    .frame(height: MedidasFicha.tira)
-                Paleta.proyectos.separador.frame(height: 1)
+                    .padding(.horizontal, MedidasFicha.margen)
+                    .padding(.top, 4)
+                    .padding(.bottom, 12)
                 ContenidoDeLaFicha(ficha: ficha)
             }
+            // Lo que suena, aqui tambien se para y se adelanta.
+            BarraReproductor().padding(.horizontal, MedidasFicha.margen).padding(.vertical, 4)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Paleta.proyectos.lista.ignoresSafeArea())
+        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+        // Desde el borde, atras: a pantalla completa no lo trae el sistema.
+        .overlay(alignment: .leading) {
+            if clase == .compact {
+                Color.clear.frame(width: 14).contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 20).onEnded { v in
+                        if v.translation.width > 60 { atras() }
+                    })
+            }
+        }
         .focusable()
         .focused($conTeclado)
         .focusEffectDisabled()
@@ -645,6 +665,11 @@ struct VistaInfoChat: View {
             conTeclado = true
         }
         .presentationDragIndicator(.hidden)
+    }
+
+    /// De la previa a la lista; de la lista, al chat.
+    private func atras() {
+        if ficha.enPrevia != nil { ficha.enPrevia = nil } else { ficha.cerrar() }
     }
 
     private func teclear(_ k: KeyPress) -> Bool {
@@ -661,69 +686,60 @@ struct VistaInfoChat: View {
         return ficha.tecla(t)
     }
 
-    // La cabecera: avatar, nombre y cuantas cosas, lupa y aspa. Con la lupa
-    // encendida, la caja de buscar ocupa el sitio del avatar y del nombre.
+    // Con la lupa, la caja de buscar ocupa el sitio de volver y del nombre, y
+    // su ✕ los devuelve.
     private var cabecera: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 10) {
             if ficha.buscando {
-                TextField("", text: $ficha.buscado,
-                          prompt: Text(TextosFicha.buscar).foregroundStyle(Paleta.proyectos.apagado))
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 15))
-                    .foregroundStyle(Paleta.proyectos.texto)
-                    .focused($enBuscar)
-                    .submitLabel(.search)
-                    .autocorrectionDisabled()
-                    .padding(.horizontal, 14)
-                    .frame(height: MedidasFicha.buscarAlto)
-                    .background(Paleta.proyectos.buscador, in: Capsule())
-                    .onAppear { enBuscar = true }
-            } else {
-                AvatarDeLaIsla(almacen: almacen, id: chat)
-                rotulos(nombreDelChat,
-                       subtitulo: ficha.leida.map { TextosFicha.resumen(cosas: $0.cosas, codigo: $0.codigo) } ?? "")
-                    .padding(.leading, 12)
-            }
-            Spacer(minLength: 8)
-            BotonRedondoFicha(simbolo: "magnifyingglass", ayuda: TextosFicha.buscar, puesto: ficha.buscando) {
-                if ficha.buscando {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    TextField(TextosFicha.buscar, text: $ficha.buscado)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 17))
+                        .focused($enBuscar)
+                        .submitLabel(.search)
+                        .autocorrectionDisabled()
+                        .onAppear { enBuscar = true }
+                }
+                .padding(.horizontal, 14)
+                .frame(height: MedidasFicha.boton)
+                .cristal()
+                BotonDeCristal("xmark", ayuda: "Cerrar la búsqueda", tamano: MedidasFicha.boton) {
                     ficha.apagarLupa()
                     conTeclado = true
-                } else {
+                }
+            } else {
+                BotonDeCristal(clase == .compact ? "chevron.left" : "xmark", ayuda: "Cerrar", tamano: MedidasFicha.boton) {
+                    ficha.cerrar()
+                }
+                rotulos(nombreDelChat, subtitulo: subtitulo)
+                BotonDeCristal("magnifyingglass", ayuda: TextosFicha.buscar, tamano: MedidasFicha.boton) {
                     ficha.buscando = true
                 }
             }
-            BotonRedondoFicha(simbolo: "xmark", ayuda: "Cerrar") { ficha.cerrar() }
-                .padding(.leading, MedidasFicha.botonHueco)
         }
-        .padding(.leading, MedidasFicha.relleno)
-        .padding(.trailing, MedidasFicha.relleno - 4)
-        .frame(height: MedidasFicha.cabecera)
+        .padding(.horizontal, MedidasFicha.margen)
+        .padding(.vertical, 8)
+        .animation(.easeOut(duration: 0.18), value: ficha.buscando)
     }
 
-    // En la previa: volver en el sitio del avatar, el nombre de la cosa y
-    // «3 de 24 · cuando · peso», y sus dos botones junto al aspa.
+    // En la previa: volver, el nombre de la cosa y «3 de 24 · cuando · peso»,
+    // y sus dos botones.
     private func cabeceraDeLaPrevia(_ c: CosaDeLaFicha) -> some View {
-        HStack(spacing: 0) {
-            BotonRedondoFicha(simbolo: "arrow.left", ayuda: "Volver", lado: MedidasFicha.avatar) {
-                ficha.enPrevia = nil
-            }
+        HStack(spacing: 10) {
+            BotonDeCristal("chevron.left", ayuda: "Volver", tamano: MedidasFicha.boton) { ficha.enPrevia = nil }
             rotulos(TextosFicha.nombre(c), subtitulo: subtituloDePrevia(c))
-                .padding(.leading, 12)
-            Spacer(minLength: 8)
-            BotonRedondoFicha(simbolo: "bubble.left.and.bubble.right", ayuda: TextosFicha.verEnElChat) {
+            BotonDeCristal("bubble.left.and.bubble.right", ayuda: TextosFicha.verEnElChat, tamano: MedidasFicha.boton) {
                 ficha.verEnElChat(c)
             }
-            BotonRedondoFicha(simbolo: AbrirDeLaFicha.icono(c), ayuda: AbrirDeLaFicha.rotulo(c)) {
+            BotonDeCristal(AbrirDeLaFicha.icono(c), ayuda: AbrirDeLaFicha.rotulo(c), tamano: MedidasFicha.boton) {
                 ficha.abrirLaPrevia()
             }
-            .padding(.leading, MedidasFicha.botonHueco)
-            BotonRedondoFicha(simbolo: "xmark", ayuda: "Cerrar") { ficha.cerrar() }
-                .padding(.leading, MedidasFicha.botonHueco)
         }
-        .padding(.leading, MedidasFicha.relleno)
-        .padding(.trailing, MedidasFicha.relleno - 4)
-        .frame(height: MedidasFicha.cabecera)
+        .padding(.horizontal, MedidasFicha.margen)
+        .padding(.vertical, 8)
     }
 
     private func subtituloDePrevia(_ c: CosaDeLaFicha) -> String {
@@ -735,49 +751,21 @@ struct VistaInfoChat: View {
     }
 
     private func rotulos(_ t: String, subtitulo: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(t)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Paleta.proyectos.texto)
-            Text(subtitulo)
-                .font(.system(size: 13))
-                .foregroundStyle(Paleta.proyectos.apagado)
+        VStack(spacing: 1) {
+            Text(t).font(.system(size: 17, weight: .semibold)).truncationMode(.middle)
+            Text(subtitulo).font(.system(size: 13)).foregroundStyle(.secondary)
         }
         .lineLimit(1)
-        .truncationMode(.tail)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// Un boton redondo de la ficha, con su fondo mientras esta encendido (como
-/// la lupa) o con el puntero encima.
-private struct BotonRedondoFicha: View {
-    let simbolo: String
-    let ayuda: String
-    var puesto = false
-    var lado: CGFloat = MedidasFicha.boton
-    let accion: () -> Void
-
-    var body: some View {
-        Button(action: accion) {
-            Image(systemName: simbolo)
-                .font(.system(size: 16))
-                .foregroundStyle(puesto ? Color.white : Paleta.proyectos.texto)
-                .frame(width: lado, height: lado)
-                .background(puesto ? Paleta.proyectos.filaElegida : .clear, in: Circle())
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .hoverEffect(.highlight)
-        .accessibilityLabel(ayuda)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 }
 
 // MARK: - Las pestanas
 
-/// **La tira de pestanas**: texto con la rayita de color bajo la activa y la
-/// cuenta apagada detras, en una sola fila. Si sobran, el sitio se reparte
-/// entre todas; si no caben, la tira se desplaza y la activa se ve.
+/// **La tira de pestanas**: una pildora de cristal con la puesta mas oscura.
+/// Si sobran, el sitio se reparte entre todas; si no caben, la tira se
+/// desplaza y la activa se ve. Cuantas hay lo dice la cabecera.
 private struct TiraDePestanas: View {
     @ObservedObject var ficha: ModeloFichaDelChat
 
@@ -792,9 +780,14 @@ private struct TiraDePestanas: View {
                         }
                     }
                 }
-                .onChange(of: ficha.seccion, initial: true) { _, s in proxy.scrollTo(s) }
+                .onChange(of: ficha.seccion, initial: true) { _, s in
+                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(s, anchor: .center) }
+                }
             }
         }
+        .frame(height: MedidasFicha.tira)
+        .clipShape(Capsule())
+        .cristal()
     }
 }
 
@@ -828,28 +821,18 @@ private struct PestanaDeLaFicha: View {
 
     var body: some View {
         Button(action: accion) {
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(TextosFicha.rotulo(pestana.seccion))
-                    .font(.system(size: 15, weight: activa ? .semibold : .regular))
-                    .foregroundStyle(activa ? Paleta.chat.enviar : Paleta.proyectos.texto)
-                Text("\(pestana.cuenta)")
-                    .font(.system(size: 13))
-                    .foregroundStyle(activa ? Paleta.chat.enviar.opacity(0.75) : Paleta.proyectos.apagado)
-            }
-            .fixedSize()
-            .frame(height: MedidasFicha.tira)
-            // La rayita, tan ancha como el texto y pegada abajo.
-            .overlay(alignment: .bottom) {
-                if activa {
-                    Capsule().fill(Paleta.chat.enviar).frame(height: MedidasFicha.subrayado)
-                }
-            }
-            .padding(.horizontal, MedidasFicha.pestanaRelleno)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
+            Text(TextosFicha.rotulo(pestana.seccion))
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(Color.primary)
+                .fixedSize()
+                .padding(.horizontal, MedidasFicha.pestanaRelleno)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background { if activa { Capsule().fill(Color(uiColor: .systemFill)).padding(3) } }
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .hoverEffect(.highlight)
+        .accessibilityAddTraits(activa ? .isSelected : [])
     }
 }
 
@@ -908,24 +891,32 @@ private struct ContenidoDeLaFicha: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    // Cada mes bajo su rotulo; en la rejilla, de borde a borde.
+    // Lo que se mira, en rejilla de borde a borde con cada mes bajo su
+    // rotulo; lo que se lee, seguido en una tarjeta (cada fila dice su dia).
     private func porMeses(ancho: CGFloat) -> some View {
         let columnas = Int(columnasDeLaFicha(ancho: UInt32(max(ancho, 1))))
         let rejilla = Array(repeating: GridItem(.flexible(), spacing: MedidasFicha.hueco), count: max(columnas, 1))
         return LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(ficha.porMeses) { mes in
-                RotuloDelMes(cuando: ficha.cosas[safe: mes.desde]?.mensaje.cuando ?? 0)
-                if ficha.cuadricula {
+            if ficha.cuadricula {
+                ForEach(ficha.porMeses) { mes in
+                    RotuloDelMes(cuando: ficha.cosas[safe: mes.desde]?.mensaje.cuando ?? 0)
                     LazyVGrid(columns: rejilla, spacing: MedidasFicha.hueco) {
                         ForEach(mes.desde ..< mes.hasta, id: \.self) { i in cosa(i) }
                     }
                     .padding(.bottom, MedidasFicha.hueco)
-                } else {
-                    ForEach(mes.desde ..< mes.hasta, id: \.self) { i in cosa(i) }
                 }
+            } else {
+                ForEach(ficha.cosas.indices, id: \.self) { i in cosa(i) }
             }
         }
-        .padding(.horizontal, ficha.cuadricula ? 0 : MedidasFicha.relleno / 2)
+        .padding(.vertical, ficha.cuadricula ? 0 : 6)
+        .background {
+            if !ficha.cuadricula {
+                RoundedRectangle(cornerRadius: MedidasFicha.radio, style: .continuous)
+                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+            }
+        }
+        .padding(.horizontal, ficha.cuadricula ? 0 : MedidasFicha.margen)
         .padding(.bottom, MedidasFicha.pieDeLista)
     }
 
@@ -1149,19 +1140,20 @@ private struct FilaDeLaFicha: View {
             chapa
                 .frame(width: MedidasFicha.miniaturaFila, height: MedidasFicha.miniaturaFila)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
+            // El final de un nombre dice tanto como el principio.
             VStack(alignment: .leading, spacing: 2) { lineas }
                 .lineLimit(1)
-                .truncationMode(.tail)
+                .truncationMode(enlace == nil ? .middle : .tail)
             Spacer(minLength: 0)
             if m.fijado { Image(systemName: "flag.fill").foregroundStyle(Paleta.proyectos.apagado) }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 12)
         .frame(height: enlace != nil ? MedidasFicha.filaEnlace : MedidasFicha.fila)
         .contentShape(Rectangle())
         .hoverEffect(.highlight)
     }
 
-    private var cuando: String { TextosFicha.hora(m.cuando) }
+    private var cuando: String { TextosFicha.diaYHora(m.cuando) }
 
     @ViewBuilder
     private var lineas: some View {
@@ -1169,7 +1161,7 @@ private struct FilaDeLaFicha: View {
             // El sitio en negrita, la direccion y, si el mensaje decia algo
             // mas, eso.
             Text(e.donde)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Paleta.proyectos.texto)
             Text(e.url)
                 .font(.system(size: 13))
@@ -1181,15 +1173,15 @@ private struct FilaDeLaFicha: View {
                 .foregroundStyle(Paleta.proyectos.apagado)
         } else if m.clase == "VOZ" {
             Text(m.nombre.isEmpty ? TextosFicha.notaDeVoz : TextosFicha.nombre(m))
-                .font(.system(size: 15))
+                .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Paleta.proyectos.texto)
             let dura = duracionEnLaFicha(ms: m.duracionMs)
-            Text(((dura.isEmpty ? [] : [dura]) + [cuando]).joined(separator: "  ·  "))
+            Text(((dura.isEmpty ? [] : [dura]) + [cuando]).joined(separator: " • "))
                 .font(.system(size: 13))
                 .foregroundStyle(Paleta.proyectos.apagado)
         } else {
-            let nombre = seccion == .archivos && !m.nombre.isEmpty ? m.nombre : TextosFicha.nombre(m)
-            Text(TextosFicha.conNegritas(nombre, buscado: buscado, tam: 15))
+            let nombre = deArchivos && !m.nombre.isEmpty ? m.nombre : TextosFicha.nombre(m)
+            Text(TextosFicha.conNegritas(nombre, buscado: buscado, tam: 16, peso: .semibold))
                 .foregroundStyle(Paleta.proyectos.texto)
             Text(segunda)
                 .font(.system(size: 13))
@@ -1197,13 +1189,15 @@ private struct FilaDeLaFicha: View {
         }
     }
 
-    /// «de que es · cuanto pesa · cuando»; en «Archivos», sin el de que es.
+    private var deArchivos: Bool { seccion == .archivos || seccion == .musica }
+
+    /// «de que es • cuanto pesa • cuando»; en «Archivos», sin el de que es.
     private var segunda: String {
         var partes: [String] = []
-        if seccion != .archivos, let k = TextosFicha.clase(m.clase) { partes.append(k) }
+        if !deArchivos, let k = TextosFicha.clase(m.clase) { partes.append(k) }
         if m.bytes > 0 { partes.append(TextosFicha.tamano(m.bytes)) }
         partes.append(cuando)
-        return partes.joined(separator: "  ·  ")
+        return partes.joined(separator: " • ")
     }
 
     @ViewBuilder
@@ -1216,7 +1210,7 @@ private struct FilaDeLaFicha: View {
                         .font(.system(size: MedidasFicha.miniaturaFila * 0.45))
                         .foregroundStyle(.white)
                 }
-        } else if m.clase == "VOZ" {
+        } else if m.clase == "VOZ" || seccion == .musica {
             // Su boton: pausa si es la que suena.
             let suena = voz.actual == m.id && voz.sonando
             circulo(suena ? "pause.fill" : "play.fill", Paleta.chat.enviar)

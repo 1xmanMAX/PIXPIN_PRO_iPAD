@@ -507,7 +507,7 @@ struct TextoNotaIPad: UIViewRepresentable {
         v.smartQuotesType = .no
         v.smartDashesType = .no
         v.alwaysBounceVertical = true
-        v.keyboardDismissMode = .interactive
+        v.keyboardDismissMode = .onDrag
         // Buscar (y reemplazar) del sistema: ⌘F, ⌘G.
         v.isFindInteractionEnabled = true
         v.text = modelo.textoInicial

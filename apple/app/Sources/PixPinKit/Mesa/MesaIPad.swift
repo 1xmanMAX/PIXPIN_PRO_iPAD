@@ -989,7 +989,7 @@ private struct VistaColeccionIPad: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.immediately)
         .frame(maxHeight: .infinity)
     }
 

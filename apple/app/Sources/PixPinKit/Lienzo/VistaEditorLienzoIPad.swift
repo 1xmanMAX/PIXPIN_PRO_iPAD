@@ -37,7 +37,7 @@ import UniformTypeIdentifiers
 /// La vista que edita. Camara: `origen` es el punto del mundo en la esquina
 /// de arriba a la izquierda y `zoom` los puntos de pantalla por unidad.
 @MainActor
-public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractionDelegate,
+public final class VistaEditorLienzoIPad: UIView, UIKeyInput, EscribeSinCampo, UIPencilInteractionDelegate,
     UIGestureRecognizerDelegate, UIDropInteractionDelegate {
     let modelo: ModeloEditorLienzo
     private var editor: EditorLienzo { modelo.editor }
@@ -1176,14 +1176,12 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
 
     override public var canBecomeFirstResponder: Bool { editor.escribiendo() }
 
-    /// El boton de ocultar el teclado: termina el texto.
-    private lazy var barraDelTeclado = BarraDelTeclado.siHaceFalta { [weak self] in
-        guard let self else { return }
-        _ = self.editor.terminarTexto()
-        self.trasCambio()
-        self.setNeedsDisplay()
+    /// Al mover el lienzo se esconde el teclado: termina el texto.
+    func dejarDeEscribirAqui() {
+        _ = editor.terminarTexto()
+        trasCambio()
+        setNeedsDisplay()
     }
-    override public var inputAccessoryView: UIView? { barraDelTeclado }
 
     public var hasText: Bool { true }
 

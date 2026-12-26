@@ -807,7 +807,8 @@ final class VisorPlano: ObservableObject {
 
 /// **El plano en Metal.** Una `MTKView` parada que pinta solo al cambiar
 /// algo; los gestos mueven la camara (`CamaraPlano`).
-final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInteractionDelegate, UIKeyInput {
+final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInteractionDelegate, UIKeyInput,
+    EscribeSinCampo {
     let visor: VisorPlano
     private let motor: MotorMetal
     private let pintor: PintorPlano
@@ -1673,14 +1674,13 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
 
     override var canBecomeFirstResponder: Bool { escribiendo }
 
-    private lazy var barraDelTeclado = BarraDelTeclado.siHaceFalta { [weak self] in
-        guard let self, let a = self.visor.anotador else { return }
+    func dejarDeEscribirAqui() {
+        guard let a = visor.anotador else { return }
         _ = a.editor.terminarTexto()
         a.trasCambio()
-        self.encima.pintarDeNuevo()
-        self.ajustarTeclado()
+        encima.pintarDeNuevo()
+        ajustarTeclado()
     }
-    override var inputAccessoryView: UIView? { barraDelTeclado }
 
     /// El teclado sale mientras se escribe un texto y se va al terminar.
     func ajustarTeclado() {

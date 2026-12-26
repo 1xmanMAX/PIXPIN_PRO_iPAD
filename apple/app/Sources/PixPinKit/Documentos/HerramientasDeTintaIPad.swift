@@ -302,7 +302,7 @@ final class HerramientasDeTinta {
 
 /// **El teclado de la tinta**: una vista que no se ve y se queda con las
 /// teclas mientras se escribe un texto sobre el documento.
-final class TecladoDeTinta: UIView, UIKeyInput {
+final class TecladoDeTinta: UIView, UIKeyInput, EscribeSinCampo {
     weak var tinta: HerramientasDeTinta?
     /// Donde se toco para escribir, en la ventana.
     var punto: CGPoint?
@@ -320,8 +320,7 @@ final class TecladoDeTinta: UIView, UIKeyInput {
 
     override var canBecomeFirstResponder: Bool { tinta?.escribiendo != nil }
 
-    private lazy var barraDelTeclado = BarraDelTeclado.siHaceFalta { [weak self] in self?.tinta?.dejarDeEscribir() }
-    override var inputAccessoryView: UIView? { barraDelTeclado }
+    func dejarDeEscribirAqui() { tinta?.dejarDeEscribir() }
 
     var hasText: Bool { true }
     func insertText(_ text: String) { tinta?.teclear(text) }
