@@ -173,6 +173,8 @@ guia)
         if [[ "$que" == avisos ]]; then
             sleep 6
             xcrun simctl io "$udid" screenshot "$DIST/guia/avisos-despues.png" >/dev/null 2>&1 || true
+            sample "$(pgrep -f 'PixPin.app/PixPin' | head -1)" 2 -file "$DIST/guia-muestra.txt" >/dev/null 2>&1 || true
+            grep -m1 -A70 "com.apple.main-thread" "$DIST/guia-muestra.txt" | cut -c1-190 || true
         fi
     done
     foto abiertos 16 -PixPinSeccion proyectos -PixPinGuia abiertos

@@ -48,7 +48,9 @@ enum AlarmaDeLlamada {
                            h[8], h[9], h[10], h[11], h[12], h[13], h[14], h[15]))
     }
 
-    static var permiso: Permiso {
+    /// Preguntarselo al sistema puede tardar (la primera vez, mucho): fuera del
+    /// hilo principal salvo en Ajustes.
+    nonisolated static var permiso: Permiso {
         #if canImport(AlarmKit)
         if #available(iOS 26.0, *) {
             switch AlarmManager.shared.authorizationState {
@@ -65,14 +67,14 @@ enum AlarmaDeLlamada {
     @discardableResult
     static func pedirPermiso() async -> Bool {
         #if canImport(AlarmKit)
-        if #available(iOS 26.0, *), permiso == .sinPreguntar {
+        if #available(iOS 26.0, *), await Task.detached(priority: .userInitiated, operation: { Self.permiso }).value == .sinPreguntar {
             // Las capturas de la CI, sin dialogo que las tape.
             let d = UserDefaults.standard
             guard d.string(forKey: "PixPinSeccion") == nil, d.string(forKey: "PixPinAbrir") == nil else { return false }
             _ = try? await AlarmManager.shared.requestAuthorization()
         }
         #endif
-        return permiso == .si
+        return await Task.detached(priority: .userInitiated) { Self.permiso }.value == .si
     }
 
     /// Las que se estan poniendo, una detras de otra.
@@ -97,25 +99,29 @@ enum AlarmaDeLlamada {
         let avisos = todos.filter { !delante || ($0.cuando ?? .distantPast).timeIntervalSinceNow > margen + 1 }
         #if canImport(AlarmKit)
         if #available(iOS 26.0, *) {
+            // Mientras contesta el sistema, su notificacion de siempre.
+            for a in avisos { CentroAvisos.compartido.poner(a) }
+            // Sin llamadas y sin permiso no hay nada que mirar.
+            var permiso = await Task.detached(priority: .userInitiated) { Self.permiso }.value
             if !avisos.isEmpty, permiso == .sinPreguntar, UIApplication.shared.applicationState == .active {
-                await pedirPermiso()
+                permiso = await pedirPermiso() ? .si : .no
             }
-            let m = AlarmManager.shared
-            let puestas = (try? m.alarms) ?? []
+            guard permiso == .si else { return }
+            let puestas = await Task.detached(priority: .userInitiated) { (try? AlarmManager.shared.alarms) ?? [] }.value
             let quiero = Dictionary(avisos.prefix(tope).compactMap { a in
                 a.cuando.map { (idDe(clave: a.id, cuando: $0), a) }
             }, uniquingKeysWith: { a, _ in a })
             let prueba = pruebaPuesta
-            for a in puestas where a.state == .scheduled && quiero[a.id] == nil && a.id != prueba {
-                try? m.cancel(id: a.id)
+            let sobran = puestas.filter { $0.state == .scheduled && quiero[$0.id] == nil && $0.id != prueba }.map(\.id)
+            if !sobran.isEmpty {
+                await Task.detached(priority: .userInitiated) { for id in sobran { try? AlarmManager.shared.cancel(id: id) } }.value
             }
             let ya = Set(puestas.map(\.id))
             for (id, a) in quiero {
                 var puesta = ya.contains(id)
-                if !puesta, permiso == .si { puesta = await poner(a, id: id) }
-                if puesta { CentroAvisos.compartido.quitar([a.id]) } else { CentroAvisos.compartido.poner(a) }
+                if !puesta { puesta = await poner(a, id: id) }
+                if puesta { CentroAvisos.compartido.quitar([a.id]) }
             }
-            for a in avisos.dropFirst(tope) { CentroAvisos.compartido.poner(a) }
             return
         }
         #endif
