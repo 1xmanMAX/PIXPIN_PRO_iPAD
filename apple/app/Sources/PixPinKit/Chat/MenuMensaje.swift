@@ -1062,54 +1062,96 @@ struct AvisoDelChat: View {
     }
 }
 
-/// La barra de los elegidos, encima de la caja de escribir: lo que hace la
-/// de Windows con lo marcado (Copiar, Compartir, Fijar, Reenviar y Borrar).
+/// **Con mensajes elegidos, la barra del nombre es la de que hacer con
+/// ellos** (el usuario, 25-dic-2026): la misma altura y el mismo cristal que
+/// la cabecera y la de buscar, asi nada se mueve debajo del dedo. La ✕ los
+/// suelta y vuelve el nombre.
 struct BarraDeElegidos: View {
     @ObservedObject var c: ChatAbierto
-    /// Compacto (el iPhone): mas junta y «Cancelar» en una ✕.
     @Environment(\.horizontalSizeClass) private var clase
 
-    private var compacta: Bool { clase == .compact }
+    private var todos: [String] { (c.almacen.mensajes[c.chat] ?? []).map(\.id) }
 
     var body: some View {
         let ids = c.elegidos()
-        HStack(spacing: compacta ? 10 : 14) {
-            Text(compacta ? "\(ids.count)" : ids.count == 1 ? "1 elegido" : "\(ids.count) elegidos")
-                .font(.callout.weight(.medium))
-                .lineLimit(1)
-                .accessibilityLabel(ids.count == 1 ? "1 elegido" : "\(ids.count) elegidos")
-            Spacer()
-            Button { c.copiar(ids) } label: { Label(Lengua.t("chat-copiar"), systemImage: "doc.on.doc") }
-            Button { c.compartir(ids) } label: { Label(Lengua.t("compartir-titulo"), systemImage: "square.and.arrow.up") }
-            Button { c.fijar(ids) } label: { Label("Fijar", systemImage: "flag") }
-            Menu {
+        HStack(spacing: 10) {
+            BotonDeCristal("xmark", ayuda: Lengua.t("chat-cancelar-caja"), tamano: 44) { soltar() }
+                .keyboardShortcut(.cancelAction)
+            HStack(spacing: 0) {
+                Text(clase == .compact ? "\(ids.count)" : ids.count == 1 ? "1 elegido" : "\(ids.count) elegidos")
+                    .font(.system(size: 17, weight: .semibold).monospacedDigit())
+                    .contentTransition(.numericText())
+                    .lineLimit(1)
+                    .accessibilityLabel(ids.count == 1 ? "1 elegido" : "\(ids.count) elegidos")
+                Spacer(minLength: 4)
+                reenviar(ids)
+                accion("square.and.arrow.up", Lengua.t("compartir-titulo")) { hecho { c.compartir(ids) } }
+                accion("doc.on.doc", Lengua.t("chat-copiar")) { hecho { c.copiar(ids) } }
+                accion("trash", Lengua.t("chat-borrar")) { c.pedirBorrar(ids) }
+                    .foregroundStyle(.red)
+                mas(ids)
+            }
+            .foregroundStyle(Color.primary)
+            .padding(.leading, 16)
+            .padding(.trailing, 4)
+            .frame(height: 44)
+            .cristal()
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+    }
+
+    /// A otro chat.
+    private func reenviar(_ ids: [String]) -> some View {
+        Menu {
+            Section(Lengua.t("chat-reenviar")) {
                 ForEach(c.otrosChats, id: \.id) { f in
                     Button(f.nombre) { c.reenviar(ids, a: f.id) }
                 }
-            } label: {
-                Label(Lengua.t("chat-reenviar"), systemImage: "arrowshape.turn.up.right")
             }
-            Button(role: .destructive) { c.pedirBorrar(ids) } label: {
-                Label(Lengua.t("chat-borrar"), systemImage: "trash")
-            }
-            .foregroundStyle(.red)
-            Button { c.eleccion.vaciar() } label: {
-                if compacta {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                } else {
-                    Text(Lengua.t("chat-cancelar-caja"))
-                }
-            }
-            .keyboardShortcut(.cancelAction)
-            .accessibilityLabel(Lengua.t("chat-cancelar-caja"))
+        } label: {
+            icono("arrowshape.turn.up.right")
         }
-        .labelStyle(.iconOnly)
-        .font(.system(size: 17))
-        .padding(.horizontal, compacta ? 12 : 14)
-        .padding(.vertical, 8)
-        .background(Paleta.chat.isla, in: RoundedRectangle(cornerRadius: 16))
-        .padding(.horizontal, MedidasIsla.margenX)
-        .padding(.top, 6)
+        .accessibilityLabel(Lengua.t("chat-reenviar"))
+    }
+
+    private func mas(_ ids: [String]) -> some View {
+        Menu {
+            if ids.count == 1, let m = c.almacen.mensajes[c.chat]?.first(where: { $0.id == ids[0] }) {
+                Button {
+                    soltar()
+                    c.responder(m)
+                } label: { Label(Lengua.t("v2menus-responder"), systemImage: "arrowshape.turn.up.left") }
+            }
+            Button { hecho { c.fijar(ids) } } label: { Label("Fijar", systemImage: "pin") }
+            Button {
+                withAnimation(.easeOut(duration: 0.15)) { c.eleccion.poner(Set(todos), ultimo: todos.last ?? "") }
+            } label: { Label("Elegir todos", systemImage: "checkmark.circle") }
+        } label: {
+            icono("ellipsis")
+        }
+        .accessibilityLabel(Lengua.t("v2menus-mas"))
+    }
+
+    /// Lo hace y sale de elegir (con uno solo, las de su menu no lo sueltan).
+    private func hecho(_ hacer: () -> Void) {
+        hacer()
+        soltar()
+    }
+
+    private func soltar() { withAnimation(.easeOut(duration: 0.18)) { c.eleccion.vaciar() } }
+
+    private func accion(_ simbolo: String, _ nombre: String, _ hacer: @escaping () -> Void) -> some View {
+        Button(action: hacer) { icono(simbolo) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(nombre)
+    }
+
+    private func icono(_ simbolo: String) -> some View {
+        Image(systemName: simbolo)
+            .font(.system(size: 17, weight: .medium))
+            .frame(width: 42, height: 44)
+            .contentShape(Rectangle())
     }
 }
 

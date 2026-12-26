@@ -270,6 +270,10 @@ public struct VistaChat: View {
         if d.string(forKey: "PixPinModo") == "fotos" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
                 if let m = cargados.last(where: { $0.clase == "IMAGEN" }) { ir(a: m.id) }
+                // Y un par elegidos, para ver la barra.
+                if d.bool(forKey: "PixPinElegidos") {
+                    menu.eleccion.poner(Set(cargados.suffix(2).map(\.id)), ultimo: cargados.last?.id ?? "")
+                }
             }
         }
     }
@@ -392,15 +396,19 @@ public struct VistaChat: View {
 
     /// La cabecera y las franjas que salen debajo de ella.
     @ViewBuilder private var arriba: some View {
-        // Buscando, la barra del nombre es la de buscar; al cerrar, vuelve.
+        // Una sola barra, que es la de lo que se hace: con mensajes elegidos,
+        // que hacer con ellos; buscando, la de buscar; si no, el nombre.
         ZStack {
-            if buscador.abierto {
+            if !menu.eleccion.vacia {
+                BarraDeElegidos(c: menu).transition(.opacity)
+            } else if buscador.abierto {
                 BarraBuscarEnChat(buscador: buscador, verEnContexto: verEnContexto).transition(.opacity)
             } else {
                 cabecera.transition(.opacity)
             }
         }
         .animation(.easeOut(duration: 0.18), value: buscador.abierto)
+        .animation(.easeOut(duration: 0.18), value: menu.eleccion.vacia)
         if ficha?.esAsistente == true, !buscador.abierto {
             CabeceraDelAsistente(almacen: almacen, chat: chat)
         }
@@ -515,9 +523,7 @@ public struct VistaChat: View {
     /// Lo de abajo: la barra de lo elegido, o de la
     /// respuesta, lo que suena y la isla.
     @ViewBuilder private var abajo: some View {
-        if !menu.eleccion.vacia {
-            BarraDeElegidos(c: menu)
-        } else if let respondido {
+        if let respondido {
             BarraDeRespuesta(citado: respondido) { menu.respondiendo = nil }
         }
         // Lo que suena, encima de la caja de escribir (D3).
