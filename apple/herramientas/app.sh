@@ -178,6 +178,10 @@ guia)
         fi
     done
     foto abiertos 16 -PixPinSeccion proyectos -PixPinGuia abiertos
+    for i in 1 2 3 4; do
+        foto "prueba-rapido$i" 9 -PixPinSeccion proyectos -PixPinGuia "rapido$i"
+        foto "prueba-lento$i" 12 -PixPinSeccion proyectos -PixPinGuia "lento$i"
+    done
     # Y de noche.
     xcrun simctl ui "$udid" appearance dark || true
     for que in avisos video-corto pendientes proximos; do

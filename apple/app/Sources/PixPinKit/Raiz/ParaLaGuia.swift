@@ -63,7 +63,7 @@ enum ParaLaGuia {
                      "grabar-video", "stickers", "stickers-panel", "karaoke", "llamada-texto", "llamada-video", "abiertos"]
         let obras = ["Casa Rosales", "Casa Ramos", "Edificio Sol", "Colegio Norte", "Puente Sur", "Almacén 3", "Casa Vega", "Residencial Lima",
                      "Oficina Centro", "Casa Prado", "Taller Este", "Parque Río", "Casa Luna", "Torre Mar", "Vía 12", "Planta Baja"]
-        let i = todos.firstIndex(of: que) ?? 0
+        guard let i = todos.firstIndex(of: que) else { return que }
         return UITraitCollection.current.userInterfaceStyle == .dark ? obras[(i + 5) % obras.count] + " II" : obras[i]
     }
 
@@ -88,6 +88,13 @@ enum ParaLaGuia {
         let pendientes = PendientesDelChat.compartido
         switch que {
         case "avisos":
+            await avisos(chat, almacen)
+        // Si lo escrito nada mas abrir el chat se queda a medio pintar: varias
+        // veces de golpe y varias con el chat ya quieto.
+        case let q where q.hasPrefix("rapido"):
+            await avisos(chat, almacen)
+        case let q where q.hasPrefix("lento"):
+            try? await Task.sleep(for: .seconds(3))
             await avisos(chat, almacen)
         case "proximos":
             await avisos(chat, almacen)
