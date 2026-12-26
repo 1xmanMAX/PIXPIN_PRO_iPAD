@@ -198,10 +198,11 @@ final class ModeloLlamada: ObservableObject {
         self.detalle = detalle
         let t = texto?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         textoALeer = t.isEmpty ? nil : t
-        transcripcion = FormatoVoz.trozos(llamada.texto).map(\.texto).joined(separator: "\n")
-        if transcripcion.isEmpty { transcripcion = t }
-        esVideo = llamada.audio.lowercased().hasSuffix(".mp4")
-        if esVideo { altavoz = true }
+        let video = llamada.audio.lowercased().hasSuffix(".mp4")
+        esVideo = video
+        let dicho = FormatoVoz.trozos(llamada.texto).map(\.texto).joined(separator: "\n")
+        transcripcion = dicho.isEmpty ? t : dicho
+        altavoz = video
     }
 
     let esVideo: Bool
