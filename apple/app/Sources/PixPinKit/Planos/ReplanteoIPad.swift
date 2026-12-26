@@ -689,7 +689,8 @@ struct ReplanteoIPad: View {
             abajo
                 .modifier(SeQuedaMidiendo(quietud: quietud, midiendo: m.midiendo))
         }
-        .overlay { BotonDeLimpio(quietud: quietud, puede: m.perfil == nil && m.modoVista != .perfil, opciones: rapidas) }
+        .overlay { BotonDeLimpio(quietud: quietud, puede: m.perfil == nil && m.modoVista != .perfil, opciones: rapidas,
+                                 cerrarVisor: cerrar) }
         .pantallaCompleta(quietud.moviendo)
         .onChange(of: EdgeInsets(top: arribaMedido + reloj, leading: 0, bottom: ficha + geo.safeAreaInsets.bottom, trailing: 0),
                   initial: true) { _, h in

@@ -235,7 +235,16 @@ public final class Navegacion: ObservableObject {
     /// abre centrado en el y lo marca.
     @Published public var saltoAMensaje: (chat: String, mensaje: String)?
     /// El visor a pantalla completa (o nada).
-    @Published public var visor: Visor?
+    @Published public var visor: Visor? {
+        didSet { ponerAlDiaLosAbiertos(antes: oldValue) }
+    }
+    /// **Los documentos abiertos**, el que se ve y los que se dejaron
+    /// (`VisoresAbiertos.swift`); el ultimo, el mas reciente.
+    @Published public private(set) var abiertos: [VisorAbierto] = []
+    /// Se esta escondiendo el de antes, no cerrando.
+    private var dejando = false
+    /// Mas a la vez no caben en la memoria de un iPhone con planos grandes.
+    static let topeDeAbiertos = 5
     /// El interruptor Chat · Funciones de la pantalla principal: Funciones
     /// puesta.
     @Published public var enFunciones = false
@@ -258,6 +267,43 @@ public final class Navegacion: ObservableObject {
     public func abrirEnOtraVentana(_ visor: Visor) { VentanasDeVisor.abrir(visor) }
 
     public func cerrarVisor() { visor = nil }
+
+    /// Vuelve a la app **dejandolo abierto** (el que no puede quedarse, se
+    /// cierra).
+    public func esconderVisor() { pasar(a: nil) }
+
+    /// Pasa a otro de los abiertos; el de ahora se queda abierto.
+    public func cambiar(a id: String) {
+        guard id != visor?.id, let otro = abiertos.first(where: { $0.id == id }) else { return }
+        pasar(a: otro.visor)
+    }
+
+    /// Cierra los que no se ven.
+    public func cerrarEscondidos() { abiertos.removeAll { $0.id != visor?.id } }
+
+    private func pasar(a otro: Visor?) {
+        guard let v = visor, v.puedeQuedar, let i = abiertos.firstIndex(where: { $0.id == v.id }) else { return visor = otro }
+        abiertos[i].queda = true
+        NotificationCenter.default.post(name: .pindeskVisorSeEsconde, object: v.id)
+        dejando = true
+        visor = otro
+        dejando = false
+    }
+
+    private func ponerAlDiaLosAbiertos(antes: Visor?) {
+        guard antes?.id != visor?.id else { return }
+        // Cerrarlo lo quita; abrir otro encima, solo si no se habia dejado.
+        if let antes, !dejando, visor == nil || abiertos.first(where: { $0.id == antes.id })?.queda != true {
+            abiertos.removeAll { $0.id == antes.id }
+        }
+        guard let visor else { return }
+        if let i = abiertos.firstIndex(where: { $0.id == visor.id }) {
+            abiertos.append(abiertos.remove(at: i))
+        } else {
+            abiertos.append(VisorAbierto(visor: visor))
+            if abiertos.count > Self.topeDeAbiertos { abiertos.removeFirst() }
+        }
+    }
 
     /// Pone lo pedido (el arranque o una seccion reconducida).
     public func atender(_ pedido: PedidoDeArranque) {

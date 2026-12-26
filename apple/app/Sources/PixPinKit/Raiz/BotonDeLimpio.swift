@@ -2,7 +2,8 @@
 // acercar con dos dedos se van todos los botones y se quedan fuera; en su lugar
 // sale uno pequeno donde llega el pulgar. Tocarlo trae todo y otra vez lo
 // quita; tirar de el hacia dentro saca las funciones rapidas de ese visor (las
-// paginas de un PDF, la regla de un plano...). Se sube y se baja arrastrando, y
+// paginas de un PDF, la regla de un plano...); encima, una ✕ para cerrar sin
+// sacar los botones. Moviendose no se ve ninguno. Se sube y se baja arrastrando, y
 // se pasa a la otra mano manteniendolo pulsado: se recuerda para todos.
 //
 // Quien esconde lo demas es `QuietudDelVisor`: para los visores, estar limpio es
@@ -31,7 +32,10 @@ struct BotonDeLimpio: View {
     /// Si se esta viendo: editando o anotando hacen falta los mandos.
     var puede = true
     var opciones: [OpcionRapida] = []
+    /// Como se cierra ese visor; sin el, el de la app.
+    var cerrarVisor: (() -> Void)?
 
+    @EnvironmentObject private var nav: Navegacion
     @AppStorage("pindesk.limpio.izquierda") private var izquierda = false
     /// A que altura se dejo (de 0 a 1); menos de cero, la de siempre.
     @AppStorage("pindesk.limpio.altura") private var guardada = -1.0
@@ -43,19 +47,28 @@ struct BotonDeLimpio: View {
     nonisolated static let lado: CGFloat = 46
 
     /// El centro del boton: donde se dejo o, si no, al alcance del pulgar y por
-    /// debajo del riel. Siempre dentro.
+    /// debajo del riel. Siempre dentro, con la ✕ encima.
     nonisolated static func altura(alto: CGFloat, guardada: Double) -> CGFloat {
         let suya = guardada >= 0 ? alto * CGFloat(guardada) : max(alto * 0.78, alto / 2 + 135)
-        return min(max(suya, 80), max(alto - lado / 2 - 14, 80))
+        return min(max(suya, 150), max(alto - lado / 2 - 14, 150))
     }
 
     var body: some View {
         GeometryReader { g in
             if quietud.conBoton, puede {
-                pieza(g.size.height)
+                VStack(alignment: izquierda ? .leading : .trailing, spacing: 8) {
+                    if quietud.limpio, !abierto { salir }
+                    pieza(g.size.height)
+                }
                     .padding(.horizontal, 10)
+                    // Por abajo, para que el boton no se mueva al salir la ✕.
+                    .frame(height: 200, alignment: .bottom)
                     .frame(maxWidth: .infinity, alignment: izquierda ? .leading : .trailing)
-                    .offset(y: Self.altura(alto: g.size.height, guardada: guardada) + subido - Self.lado / 2)
+                    .offset(y: Self.altura(alto: g.size.height, guardada: guardada) + subido + Self.lado / 2 - 200)
+                    // Moviendose, solo el documento.
+                    .opacity(quietud.seMueve ? 0 : 1)
+                    .allowsHitTesting(!quietud.seMueve)
+                    .animation(.easeOut(duration: quietud.seMueve ? 0.12 : 0.25), value: quietud.seMueve)
                     .transition(.scale(scale: 0.6).combined(with: .opacity))
             }
         }
@@ -72,8 +85,30 @@ struct BotonDeLimpio: View {
         }
         .frame(height: abierto ? 54 : Self.lado)
         .cristal(Capsule(), interactivo: true)
-        .opacity(quietud.seMueve ? 0.25 : quietud.limpio && !abierto ? 0.75 : 1)
-        .animation(.easeOut(duration: 0.18), value: quietud.seMueve)
+        .opacity(quietud.limpio && !abierto ? 0.8 : 1)
+    }
+
+    /// Cerrar y, con otros documentos abiertos, pasar a ellos.
+    private var salir: some View {
+        VStack(spacing: 8) {
+            if BotonDejarAbierto<EmptyView>.hace(falta: nav), nav.abiertos.count > 1 {
+                BotonDejarAbierto(nav: nav) { _ in redondo("square.on.square") }
+            }
+            Button { if let cerrarVisor { cerrarVisor() } else { nav.cerrarVisor() } } label: { redondo("xmark") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Cerrar")
+        }
+        .opacity(0.8)
+        .transition(.opacity)
+    }
+
+    private func redondo(_ s: String) -> some View {
+        Image(systemName: s)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(Color.primary)
+            .frame(width: Self.lado, height: Self.lado)
+            .contentShape(Circle())
+            .cristal(Circle(), interactivo: true)
     }
 
     private func boton(_ alto: CGFloat) -> some View {

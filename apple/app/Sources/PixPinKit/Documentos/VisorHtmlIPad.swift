@@ -927,6 +927,7 @@ private struct CuerpoHtmlIPad: View {
             c.cargar(url)
         }
         .onDisappear { c.guardarYa() }
+        .onReceive(NotificationCenter.default.publisher(for: .pindeskVisorSeEsconde)) { _ in c.guardarYa() }
         .overlay { ConLaTintaQuieta(modelo: c.modelo, marcos: c.marcos) { quieta in
             BotonDeLimpio(quietud: quietud, puede: quieta, opciones: [
                 OpcionRapida(icono: "magnifyingglass", nombre: "Buscar") { c.buscar() },

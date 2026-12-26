@@ -2374,6 +2374,7 @@ private struct CuerpoReflujoIPad: View {
         .pantallaCompleta(!aLaVista)
         .onAppear { c.abrir() }
         .onDisappear { c.cerrar() }
+        .onReceive(NotificationCenter.default.publisher(for: .pindeskVisorSeEsconde)) { _ in c.avance.activo = false }
         .onChange(of: noche.tono) { _, _ in c.aplicarTono() }
         .onChange(of: marcos.lista.count) { _, _ in c.pagina.setNeedsDisplay() }
         .alert("Cambiar el nombre", isPresented: $modelo.renombrando) {

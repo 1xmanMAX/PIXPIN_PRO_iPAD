@@ -69,8 +69,10 @@ struct BotonDeEnviar: View {
 
     var body: some View {
         Image(systemName: "paperplane.fill")
-            .font(.system(size: letra, weight: .medium))
-            .foregroundStyle(Paleta.chat.enviar)
+            .font(.system(size: letra * 0.85, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: lado * 0.8, height: lado * 0.8)
+            .background(Paleta.v2.acento, in: Circle())
             .frame(width: lado, height: lado)
             .contentShape(Circle())
             .background { SondaDeVista { arco.boton = $0 } }

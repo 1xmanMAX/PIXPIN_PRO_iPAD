@@ -128,6 +128,9 @@ public struct EditorLienzoIPad: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
             if case let .listo(modelo) = carga.estado { modelo.guardarAhora(terminarTexto: false) }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .pindeskVisorSeEsconde)) { _ in
+            if case let .listo(modelo) = carga.estado { modelo.guardarAhora(terminarTexto: true) }
+        }
         .onDisappear { carga.cerrar() }
         .onAppear { if case let .listo(modelo) = carga.estado { modelo.editor.alFrente() } }
     }
@@ -343,6 +346,8 @@ struct LienzoEditableIPad: UIViewRepresentable {
 /// estilo a la izquierda.
 struct EditorLienzoVistaIPad: View {
     @ObservedObject var modelo: ModeloEditorLienzo
+    /// El boton de pantalla completa (anotando un pin no: tiene sus mandos).
+    var conLimpio = true
     /// La foto elegida con el boton de imagen (el selector de Fotos).
     @State private var fotoElegida: PhotosPickerItem?
     /// Lo que ocupa arriba la barra comun del visor.
@@ -424,7 +429,11 @@ struct EditorLienzoVistaIPad: View {
             }
         }
         // Mirando, el boton de verlo entero y limpio.
-        .overlay { BotonDeLimpio(quietud: modelo.quietud, puede: !modelo.editando && modelo.poniendoMarca == nil, opciones: rapidas) }
+        .overlay {
+            if conLimpio {
+                BotonDeLimpio(quietud: modelo.quietud, puede: !modelo.editando && modelo.poniendoMarca == nil, opciones: rapidas)
+            }
+        }
         .overlayPreferenceValue(AnclasGruposLienzo.self) { anclas in
             MenuGrupoLienzo(modelo: modelo, anclas: anclas)
         }

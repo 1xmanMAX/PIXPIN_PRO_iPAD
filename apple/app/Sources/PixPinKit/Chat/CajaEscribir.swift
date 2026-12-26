@@ -76,16 +76,11 @@ enum MedidasIsla {
     static let margenX: CGFloat = 7
     static let arriba: CGFloat = 6
     static let abajo: CGFloat = 9
-    static let rellenoX: CGFloat = 6
-    static let rellenoY: CGFloat = 4
-    static let radio: CGFloat = 22
-    /// Lo alto del campo con una linea, y el lado del clip.
-    static let fila: CGFloat = 44
-    /// El lado del boton de la voz (o enviar).
-    static let boton: CGFloat = fila + 4
+    /// Lo alto con una linea, y el lado del clip y del boton de la voz (o
+    /// enviar).
+    static let boton: CGFloat = 46
     static let textoX: CGFloat = 14
     static let textoArriba: CGFloat = 11
-    static let textoAbajo: CGFloat = 11
     /// La letra de lo que se escribe.
     static let letra: CGFloat = 16
     /// Lo mas que crece la caja antes de desplazarse, en lineas.
@@ -132,7 +127,10 @@ struct IslaDeEscribir: View {
     }
 
     private var isla: some View {
-        HStack(alignment: .bottom, spacing: MedidasIsla.rellenoX * f) {
+        // Una sola pieza: adjuntar a la izquierda, lo escrito, y a la derecha
+        // el microfono o enviar.
+        HStack(alignment: .bottom, spacing: 0) {
+            if !grabandoAqui { clip }
             campo
             if hayTexto, !grabandoAqui {
                 BotonDeEnviar(texto: borrador, lado: MedidasIsla.boton * f, letra: 20 * f, enviar: enviar, enviarCon: enviarCon)
@@ -140,16 +138,16 @@ struct IslaDeEscribir: View {
                 botonDeVoz
             }
         }
-        .padding(.horizontal, MedidasIsla.rellenoX * f)
-        .padding(.vertical, MedidasIsla.rellenoY * f)
+        .padding(.horizontal, 3 * f)
+        .padding(.vertical, 1 * f)
         // De cristal, como las pastillas de arriba.
-        .cristal(RoundedRectangle(cornerRadius: (MedidasIsla.radio + MedidasIsla.rellenoY) * f, style: .continuous))
+        .cristal(RoundedRectangle(cornerRadius: (MedidasIsla.boton / 2 + 1) * f, style: .continuous))
         .padding(.horizontal, MedidasIsla.margenX * f)
         .padding(.top, MedidasIsla.arriba * f)
         .padding(.bottom, MedidasIsla.abajo * f)
     }
 
-    /// La pastilla: lo escrito (o el cronometro, grabando) y el clip.
+    /// Lo escrito (o el cronometro, grabando).
     private var campo: some View {
         HStack(alignment: .bottom, spacing: 0) {
             if grabandoAqui, case let .grabando(_, desde) = grabadora.estado {
@@ -166,7 +164,7 @@ struct IslaDeEscribir: View {
                     }
                 }
                 .padding(.leading, MedidasIsla.textoX * f)
-                .frame(maxWidth: .infinity, minHeight: MedidasIsla.fila * f, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: MedidasIsla.boton * f, alignment: .leading)
             } else {
                 CampoDeEscribir(texto: $borrador, tamano: MedidasIsla.letra * f,
                                 lineas: MedidasIsla.lineas, foco: foco,
@@ -179,16 +177,11 @@ struct IslaDeEscribir: View {
                                 .allowsHitTesting(false)
                         }
                     }
-                    .padding(.leading, MedidasIsla.textoX * f)
-                    .padding(.trailing, hayTexto ? MedidasIsla.textoX * f : 0)
-                    .padding(.top, MedidasIsla.textoArriba * f)
-                    .padding(.bottom, MedidasIsla.textoAbajo * f)
-                    .frame(minHeight: MedidasIsla.fila * f)
-                if !hayTexto { clip }
+                    .padding(.horizontal, 2 * f)
+                    .padding(.vertical, (MedidasIsla.textoArriba + 2) * f)
+                    .frame(minHeight: MedidasIsla.boton * f)
             }
         }
-        .background(Paleta.chat.campo.opacity(0.55),
-                    in: RoundedRectangle(cornerRadius: min(MedidasIsla.radio * f, MedidasIsla.fila * f / 2)))
     }
 
     private var clip: some View {
@@ -196,7 +189,7 @@ struct IslaDeEscribir: View {
             Image(systemName: "paperclip")
                 .font(.system(size: 19 * f, weight: .medium))
                 .foregroundStyle(Paleta.chat.campoApagado)
-                .frame(width: MedidasIsla.fila * f, height: MedidasIsla.fila * f)
+                .frame(width: MedidasIsla.boton * f, height: MedidasIsla.boton * f)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

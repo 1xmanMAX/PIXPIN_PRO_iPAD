@@ -143,7 +143,7 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
     /// nombre, los botones propios del visor y «⋯».
     private var entera: some View {
         HStack(spacing: 8) {
-            botonCerrar
+            alSalir
             nombre
             Spacer(minLength: 8)
             if hayBotones {
@@ -165,7 +165,7 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
     /// y, en una pastilla, el formato, el nombre, los botones y «⋯».
     private var pastilla: some View {
         HStack(spacing: 8) {
-            botonCerrar
+            alSalir
             HStack(spacing: 0) {
                 if let f = archivo ?? formato {
                     IconoDeFormato(archivo: f, lado: 28).padding(.trailing, 8)
@@ -227,6 +227,39 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
         .frame(height: 44)
         .cristal()
         .accessibilityElement(children: .combine)
+    }
+
+    /// Cerrar y, si se puede, volver a la app dejandolo abierto: en una pieza.
+    @ViewBuilder private var alSalir: some View {
+        if alCerrar == nil, BotonDejarAbierto<EmptyView>.hace(falta: nav) {
+            HStack(spacing: 0) {
+                Button { nav.cerrarVisor() } label: { iconoDeSalir("xmark") }
+                    .buttonStyle(.plain)
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityLabel("Cerrar")
+                BotonDejarAbierto(nav: nav) { n in
+                    iconoDeSalir("square.on.square").overlay(alignment: .topTrailing) {
+                        if n > 1 {
+                            Text("\(n)").font(.system(size: 10, weight: .bold).monospacedDigit()).foregroundStyle(.white)
+                                .frame(minWidth: 15, minHeight: 15).background(Paleta.v2.acento, in: Circle())
+                                .offset(x: -3, y: 6)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 2)
+            .cristal()
+        } else {
+            botonCerrar
+        }
+    }
+
+    private func iconoDeSalir(_ s: String) -> some View {
+        Image(systemName: s)
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(Color.primary)
+            .frame(width: 38, height: 44)
+            .contentShape(Rectangle())
     }
 
     private var botonCerrar: some View {

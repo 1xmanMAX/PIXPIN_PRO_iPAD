@@ -91,7 +91,7 @@ struct VistaAnotarConLienzo: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            EditorLienzoVistaIPad(modelo: modelo)
+            EditorLienzoVistaIPad(modelo: modelo, conLimpio: false)
             HStack(spacing: 12) {
                 Button("Cancelar", action: cancelar)
                     .keyboardShortcut(.cancelAction)

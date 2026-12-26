@@ -34,7 +34,19 @@ public struct RaizIPad: View {
                     dosColumnas(almacen)
                 }
             }
+            // Con un visor delante, lo de debajo no atiende (sus atajos de
+            // teclado son los mismos).
+            .disabled(nav.visor != nil)
+            .accessibilityHidden(nav.visor != nil)
+            .overlay { BotonDeAbiertos() }
+            .overlay {
+                CapaDeVisores(abiertos: nav.abiertos, aLaVista: nav.visor?.id, almacen: almacen, entorno: entorno, nav: nav)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(nav.visor != nil)
+            }
             .overlay { CapaPines(almacen: almacen) }
+            .statusBarHidden(nav.visor != nil)
+            .persistentSystemOverlays(nav.visor != nil ? .hidden : .automatic)
             .background {
                 // ⌃⌥B: la bandeja temporal (Windows 0.25.21, Mac 7a8fe903).
                 Button("") { BandejaTemporal.alternar() }
@@ -44,12 +56,6 @@ public struct RaizIPad: View {
             }
             .sheet(isPresented: $bandeja.abierta) {
                 VistaBandejaTemporal(bandeja: bandeja)
-            }
-            .fullScreenCover(item: $nav.visor) { visor in
-                VistaDelVisor(visor: visor, almacen: almacen)
-                    .overlay { CapaPines(almacen: almacen) }
-                    .environmentObject(entorno)
-                    .environmentObject(nav)
             }
         }
         .environmentObject(entorno)
@@ -159,22 +165,28 @@ public struct VistaDelVisor: View {
     /// **El tono del visor entero** (el reloj, el riel, los menus): de noche,
     /// oscuro en todos; el lienzo lleva el de su papel y un video, siempre
     /// oscuro.
-    private var tono: ColorScheme? {
+    static func tono(_ visor: Visor, noche: Bool) -> ColorScheme? {
         switch visor {
         case .lienzo: nil
         case .medio: .dark
-        default: noche.activo ? .dark : nil
+        default: noche ? .dark : nil
         }
     }
 
-    public init(visor: Visor, almacen: Almacen) {
+    /// En la capa de la app lo pone ella (`ContenedorDeVisores`).
+    private let conTono: Bool
+
+    public init(visor: Visor, almacen: Almacen, conTono: Bool = true) {
         self.visor = visor
+        self.conTono = conTono
         self.almacen = almacen
         _enLinea = StateObject(wrappedValue: EnLineaDelVisor.de(visor, nucleo: almacen.nucleo))
     }
 
     public var body: some View {
-        contenido.conLaNube(enLinea).preferredColorScheme(tono).statusBarHidden()
+        contenido.conLaNube(enLinea)
+            .preferredColorScheme(conTono ? Self.tono(visor, noche: noche.activo) : nil)
+            .statusBarHidden()
     }
 
     @ViewBuilder private var contenido: some View {
