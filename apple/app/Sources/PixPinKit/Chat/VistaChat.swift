@@ -103,6 +103,7 @@ public struct VistaChat: View {
     private var ficha: FichaChat? { almacen.chats.first { $0.id == chat } }
 
     private var cargados: [MensajeChat] { almacen.mensajes[chat] ?? [] }
+    @ObservedObject private var pendientes = PendientesDelChat.compartido
 
     /// El ultimo fijado de lo cargado («Mensaje fijado», arriba).
     private var fijado: MensajeChat? { hechas.fijado(cargados) }
@@ -526,6 +527,15 @@ public struct VistaChat: View {
                     withAnimation(.easeOut(duration: 0.2)) { lector.scrollTo(ultimo, anchor: .bottom) }
                 }
             }
+            // La caja crece (algo espera para enviarse) o el ultimo gana su hora:
+            // quien estaba al final sigue viendolo entero.
+            .onChange(of: alturaDelFinal) { _, _ in
+                guard !lejosDelFinal, !enSalto, !buscador.abierto, let ultimo = cargados.last?.id else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    ancla.soltar()
+                    withAnimation(.easeOut(duration: 0.2)) { lector.scrollTo(ultimo, anchor: .bottom) }
+                }
+            }
             .onChange(of: saltos) { _, _ in
                 guard let id = irA else { return }
                 // Una vuelta despues: que la pila perezosa ya tenga la fila.
@@ -558,6 +568,11 @@ public struct VistaChat: View {
         .environment(\.agujaDelChat, buscador.filtrando ? buscador.texto : "")
         // Sin el relleno de los lados (12 y 12).
         .onGeometryChange(for: CGFloat.self) { max(0, $0.size.width - 24) } action: { anchoChat = $0 }
+    }
+
+    /// Cambia cuando lo hace el alto de lo del final sin que llegue nada nuevo.
+    private var alturaDelFinal: String {
+        "\(pendientes.porChat[chat]?.count ?? 0)|\(cargados.last?.recuerdaEn ?? 0)"
     }
 
     /// Lo de abajo: la barra de lo elegido, o de la
