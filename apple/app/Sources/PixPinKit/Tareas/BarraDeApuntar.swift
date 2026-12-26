@@ -53,7 +53,7 @@ enum ComoAvisa: UInt8, CaseIterable, Identifiable {
     var explica: String {
         switch self {
         case .notificacion: "Un aviso en la pantalla."
-        case .llamada: "Suena como una llamada y, al contestar, te lee la tarea."
+        case .llamada: "Suena como una llamada y, al contestar, te lo lee."
         case .voz: "Suena como una llamada y, al contestar, oyes tu grabación."
         }
     }
@@ -93,6 +93,8 @@ struct HojaDeAviso: View {
     /// Si la tarea lleva una grabacion que pueda sonar.
     let conVoz: Bool
     let formaInicial: ComoAvisa?
+    /// En el chat no hay grabacion que valga: solo avisar o llamar.
+    var sinVoz = false
     let hecho: (AvisoElegido) -> Void
 
     @State private var cuando = Date()
@@ -150,8 +152,8 @@ struct HojaDeAviso: View {
                 .labelsHidden()
                 .frame(height: 168)
                 .clipped()
-            HStack(spacing: 8) { ForEach(ComoAvisa.allCases) { boton($0) } }
-            Text(conVoz || forma != .notificacion ? forma.explica
+            HStack(spacing: 8) { ForEach(ComoAvisa.allCases.filter { !sinVoz || $0 != .voz }) { boton($0) } }
+            Text(conVoz || sinVoz || forma != .notificacion ? forma.explica
                 : "Para que suene tu voz, graba antes la tarea con el micrófono.")
                 .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, minHeight: 34, alignment: .top)

@@ -273,6 +273,14 @@ public struct VistaChat: View {
             verInfo = true
         } else if d.string(forKey: "PixPinModo") == "fotos" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                // Un recordatorio y una llamada, para verlos en el chat.
+                if let mas = d.string(forKey: "PixPinAvisos"), mas == "YES" {
+                    borrador = "Revisar el encofrado"
+                    enviar(con: AvisoElegido(cuando: Date().addingTimeInterval(3600), forma: .notificacion))
+                    borrador = "Llamar al ingeniero Ramos"
+                    enviar(con: AvisoElegido(cuando: Date().addingTimeInterval(7200), forma: .llamada))
+                    return
+                }
                 if let m = cargados.last(where: { $0.clase == "IMAGEN" }) { ir(a: m.id) }
                 // Y un par elegidos, para ver la barra.
                 if d.bool(forKey: "PixPinElegidos") {
@@ -554,7 +562,7 @@ public struct VistaChat: View {
 
     private var isla: some View {
         IslaDeEscribir(borrador: $borrador, chat: chat, almacen: almacen, foco: focoCaja,
-                       enviar: enviar, escaparVacio: escaparVacio,
+                       enviar: { enviar() }, enviarCon: { enviar(con: $0) }, escaparVacio: escaparVacio,
                        pegarAdjuntos: { [menu] campo in
                            // Con texto escrito, una foto va dentro de lo
                            // escrito: sale una sola nota (`Chat/NotaRica.swift`).
@@ -949,7 +957,8 @@ public struct VistaChat: View {
         return false
     }
 
-    private func enviar() {
+    /// `aviso`: con su hora, de recordatorio o de llamada.
+    private func enviar(con aviso: AvisoElegido? = nil) {
         let texto = borrador
         guard !texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         enSalto = false
@@ -958,10 +967,11 @@ public struct VistaChat: View {
         // Contestando a un mensaje (Responder): la nota lleva `respondeA`.
         let respondeA = menu.respondiendo
         menu.respondiendo = nil
-        let (almacen, chat) = (self.almacen, self.chat)
+        let (almacen, chat, menu) = (self.almacen, self.chat, self.menu)
         Task {
             // Si era para el asistente (su chat, o `@asistente`), contesta.
             if let m = await almacen.escribir(nota: texto, en: chat, respondeA: respondeA) {
+                if let aviso { menu.recordar(m, aviso) }
                 GanchosAlmacen.alEnviar?([m], chat, almacen)
             }
         }

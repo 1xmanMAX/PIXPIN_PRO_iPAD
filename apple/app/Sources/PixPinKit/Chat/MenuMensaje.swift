@@ -319,16 +319,14 @@ final class ChatAbierto: ObservableObject {
     }
 
     func recordar(_ m: MensajeChat, en cuando: Date) {
-        let ms = Int64((cuando.timeIntervalSince1970 * 1000).rounded())
-        let r = m.resumen.trimmingCharacters(in: .whitespacesAndNewlines)
-        let texto = r.isEmpty ? (m.nombre.isEmpty ? "Recordatorio" : m.nombre) : r
-        let almacen = self.almacen
-        let chat = self.chat
+        recordar(m, AvisoElegido(cuando: cuando, forma: QuienLlama.esLlamada(m) ? .llamada : .notificacion))
+    }
+
+    func recordar(_ m: MensajeChat, _ aviso: AvisoElegido) {
+        let (almacen, chat) = (self.almacen, self.chat)
         Task {
-            guard await almacen.cambiar(mensaje: m.id, en: chat, .recordar(cuando: ms)) != nil else { return }
-            QuienLlama.alPonerLaHora(m, nucleo: almacen.nucleo)
-            ChatAbierto.programarAviso(chat: chat, id: m.id, texto: texto, cuando: cuando)
-            avisar("Te aviso a las \(AtajosDeHora.legible(cuando, ahora: Date()))")
+            guard await AvisosDelChat.poner(aviso, a: m, chat: chat, almacen: almacen) else { return }
+            avisar(aviso.frase())
         }
     }
 
@@ -339,6 +337,8 @@ final class ChatAbierto: ObservableObject {
             guard await almacen.cambiar(mensaje: m.id, en: chat, .recordar(cuando: nil)) != nil else { return }
             UNUserNotificationCenter.current().removePendingNotificationRequests(
                 withIdentifiers: [AvisosRecordatorio.identificador(chat: chat, id: m.id)])
+            AvisosDelChat.olvidar(m.id)
+            Recordatorios.compartido.releer()
             avisar(Lengua.t("chat-recordatorio-quitado"))
         }
     }
@@ -758,9 +758,13 @@ extension MenuDeMensaje {
             }
             // La hoja propia de dia y hora (Windows fee52fc5).
             Button {
-                let titulo = Lengua.t(m.clase == "VOZ" ? "fecha-titulo-llamada" : "fecha-titulo-recordar")
                 let c = self.c, m = self.m
-                HojaDeFecha.pedir(titulo: titulo) { c.recordar(m, en: $0) }
+                if QuienLlama.esLlamada(m) {
+                    HojaDeFecha.pedir(titulo: Lengua.t("fecha-titulo-llamada")) { c.recordar(m, en: $0) }
+                } else {
+                    // Con la forma: avisar o llamar.
+                    AvisosDelChat.pedir(m.resumen.isEmpty ? m.nombre : m.resumen) { c.recordar(m, $0) }
+                }
             } label: { Label(Lengua.t("fecha-elegir"), systemImage: "calendar") }
             Button { c.escritura = .hora(m) } label: { Label(Lengua.t("chat-recordar-hora"), systemImage: "pencil") }
         } label: {
@@ -913,8 +917,8 @@ struct CitaDeMensaje: View {
     }
 }
 
-/// Las marcas de la burbuja junto a la hora: fijado, recordatorio y su
-/// etiqueta.
+/// Las marcas de la burbuja junto a la hora: fijado y su etiqueta (la hora de
+/// avisar va en grande, `AvisosDelChat`).
 struct MarcasDeMensaje: View {
     let mensaje: MensajeChat
 
@@ -922,11 +926,6 @@ struct MarcasDeMensaje: View {
         HStack(spacing: 4) {
             if mensaje.fijado {
                 Image(systemName: "flag.fill").accessibilityLabel("Fijado arriba")
-            }
-            if let ms = mensaje.recuerdaEn {
-                let cuando = Date(timeIntervalSince1970: TimeInterval(ms) / 1000)
-                Label(AtajosDeHora.legible(cuando, ahora: Date()), systemImage: "alarm")
-                    .labelStyle(.titleAndIcon)
             }
             if let e = mensaje.emoji, !e.isEmpty {
                 Text(e)

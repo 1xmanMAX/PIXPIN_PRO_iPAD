@@ -14170,10 +14170,21 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func guardarAjustesDeAvisos(nuevos: AjustesDeAvisos) throws 
     
     /**
+     * Si un mensaje con hora **llama** en vez de avisar (solo de este equipo,
+     * como el nivel de las tareas).
+     */
+    func mensajeLlama(mensaje: String)  -> Bool
+    
+    /**
      * **Como avisa** la tarea `indice` de la lista `lista` (1, 2 o 3): la
      * elegida o la de serie.
      */
     func nivelDeTarea(chat: String, lista: String, indice: UInt32) throws  -> UInt8
+    
+    /**
+     * Que el mensaje llame a su hora, o solo avise.
+     */
+    func ponerMensajeLlama(mensaje: String, si: Bool) throws 
     
     /**
      * **Que la tarea avise con `nivel`** (1, 2, 3 o 4, «con mi voz»). `false` si la tarea ya
@@ -17911,6 +17922,20 @@ open func guardarAjustesDeAvisos(nuevos: AjustesDeAvisos)throws   {try rustCallW
 }
     
     /**
+     * Si un mensaje con hora **llama** en vez de avisar (solo de este equipo,
+     * como el nivel de las tareas).
+     */
+open func mensajeLlama(mensaje: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_mensaje_llama(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(mensaje),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **Como avisa** la tarea `indice` de la lista `lista` (1, 2 o 3): la
      * elegida o la de serie.
      */
@@ -17924,6 +17949,19 @@ open func nivelDeTarea(chat: String, lista: String, indice: UInt32)throws  -> UI
         FfiConverterUInt32.lower(indice),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Que el mensaje llame a su hora, o solo avise.
+     */
+open func ponerMensajeLlama(mensaje: String, si: Bool)throws   {try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_poner_mensaje_llama(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(mensaje),
+        FfiConverterBool.lower(si),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -64994,7 +65032,8 @@ public struct RecordatorioMac: Equatable, Hashable {
     /**
      * **Como avisa** una tarea (Windows ad70080e, `pindesk_frase::avisos`):
      * 1 la tarjeta, 2 la llamada, 3 escalonado (tarjetas antes y la llamada
-     * a la hora). 0 lo que no es una tarea.
+     * a la hora). 0 lo que no es una tarea; en un
+     * mensaje, 2 si se eligio que llame.
      */
     public var nivel: UInt8
     /**
@@ -65024,7 +65063,8 @@ public struct RecordatorioMac: Equatable, Hashable {
         /**
          * **Como avisa** una tarea (Windows ad70080e, `pindesk_frase::avisos`):
          * 1 la tarjeta, 2 la llamada, 3 escalonado (tarjetas antes y la llamada
-         * a la hora). 0 lo que no es una tarea.
+         * a la hora). 0 lo que no es una tarea; en un
+         * mensaje, 2 si se eligio que llame.
          */nivel: UInt8 = UInt8(0), 
         /**
          * Un aviso previo del nivel 3 (`tarea-aviso:…`): su fuerza, de 1 a 4.
@@ -102584,7 +102624,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_guardar_ajustes_de_avisos() != 55332) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_mensaje_llama() != 31924) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_nivel_de_tarea() != 44486) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_poner_mensaje_llama() != 31935) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_poner_nivel_de_tarea() != 52725) {

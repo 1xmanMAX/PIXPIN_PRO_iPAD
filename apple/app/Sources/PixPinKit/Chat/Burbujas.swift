@@ -56,7 +56,29 @@ struct BurbujaChat: View {
         }
     }
 
+    /// Su recordatorio o su llamada, puesto o ya pasado.
+    private var aviso: HoraDelMensaje? { AvisosDelChat.de(mensaje, nucleo: almacen.nucleo) }
+
+    /// Una nota sencilla: con hora, es toda ella un widget de su color.
+    private var esNotaSencilla: Bool {
+        mensaje.clase == "NOTA" && !delAsistente && !mensaje.esDelAsistente && !BurbujaHojaNota.esHoja(mensaje)
+            && NotasRicas.compartidas.pura(mensaje.texto) == nil && TarjetasDeEnlace.primerEnlace(mensaje.texto) == nil
+    }
+
     var body: some View {
+        if esNotaSencilla, !respondeAAlgo, let aviso {
+            TarjetaDeAviso(mensaje: mensaje, aviso: aviso, chat: chat, almacen: almacen) { pie(.white.opacity(0.85)) }
+                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 20 * escala, style: .continuous))
+        } else {
+            normal
+        }
+    }
+
+    @ViewBuilder private var tiraDeAviso: some View {
+        if let aviso { TiraDeAviso(mensaje: mensaje, aviso: aviso, chat: chat, almacen: almacen) }
+    }
+
+    private var normal: some View {
         Group {
             if conFoto {
                 AlAnchoDeLaFoto(minimo: 200 * escala) {
@@ -64,8 +86,9 @@ struct BurbujaChat: View {
                     contenido.layoutValue(key: EsLaFoto.self, value: true)
                     VStack(alignment: .leading, spacing: 4 * escala) {
                         LeyendaDeFoto(mensaje: mensaje)
+                        tiraDeAviso
                         PieDelMovil(mensaje: mensaje, chat: chat)
-                        pie
+                        pie(delAsistente ? Paleta.proyectos.apagado : Paleta.chat.horaMia)
                     }
                     .padding(.horizontal, 10 * escala)
                     .padding(.vertical, 6 * escala)
@@ -75,8 +98,9 @@ struct BurbujaChat: View {
                 VStack(alignment: .leading, spacing: 4 * escala) {
                     if respondeAAlgo { cita }
                     contenido
+                    tiraDeAviso
                     PieDelMovil(mensaje: mensaje, chat: chat)
-                    pie
+                    pie(delAsistente ? Paleta.proyectos.apagado : Paleta.chat.horaMia)
                 }
                 .padding(.horizontal, 10 * escala)
                 .padding(.vertical, 7 * escala)
@@ -149,7 +173,7 @@ struct BurbujaChat: View {
 
     /// El codigo, la hora y las marcas (abajo a la derecha, como
     /// Windows).
-    private var pie: some View {
+    private func pie(_ color: Color) -> some View {
         HStack(spacing: 6 * escala) {
             // Editado en otra app: «Editado · 10:32» (Mac 6da35fb).
             if let ed = mensaje.editado { ChapaEditado(editado: ed) }
@@ -166,7 +190,7 @@ struct BurbujaChat: View {
                  format: .dateTime.hour().minute())
                 .font(.system(size: 11 * escala))
         }
-        .foregroundStyle(delAsistente ? Paleta.proyectos.apagado : Paleta.chat.horaMia)
+        .foregroundStyle(color)
     }
 
     static func icono(_ clase: String) -> String {
@@ -441,14 +465,14 @@ struct BurbujaTareas: View {
     /// esa tarea, y sincroniza); lo demas de la burbuja abre la lista.
     var body: some View {
         let tareas = tareasDelChat(texto: mensaje.texto)
-        VStack(alignment: .leading, spacing: 5 * escala) {
-            HStack(spacing: 10 * escala) {
+        VStack(alignment: .leading, spacing: 6 * escala) {
+            HStack(spacing: 12 * escala) {
                 Image(systemName: "checklist")
-                    .font(.system(size: 18 * escala))
+                    .font(.system(size: 21 * escala, weight: .medium))
                     .foregroundStyle(.white)
-                    .frame(width: 32 * escala, height: 32 * escala)
+                    .frame(width: 40 * escala, height: 40 * escala)
                     .background(Color(hex: 0x1E7A4A), in: RoundedRectangle(cornerRadius: 8))
-                Text(Self.nombre(mensaje)).font(.system(size: 14 * escala, weight: .bold))
+                Text(Self.nombre(mensaje)).font(.system(size: 18 * escala, weight: .bold))
             }
             if tareas.isEmpty {
                 Text("Lista de tareas · vacía").font(.system(size: 12 * escala)).opacity(0.7)
@@ -458,7 +482,7 @@ struct BurbujaTareas: View {
             }
             if tareas.count > Self.enLaBurbuja {
                 Text(Lengua.t("chat-tareas-y-mas", ["n": tareas.count - Self.enLaBurbuja]))
-                    .font(.system(size: 12 * escala)).opacity(0.7)
+                    .font(.system(size: 14 * escala)).opacity(0.7)
             }
             if let aviso {
                 Text(aviso).font(.system(size: 12 * escala)).foregroundStyle(.orange)
@@ -473,18 +497,18 @@ struct BurbujaTareas: View {
 
     private func fila(_ t: TareaDelChat) -> some View {
         let hecha = puestas[t.indice] ?? t.hecha
-        return HStack(alignment: .firstTextBaseline, spacing: 8 * escala) {
+        return HStack(alignment: .firstTextBaseline, spacing: 11 * escala) {
             Image(systemName: hecha ? "checkmark.square.fill" : "square")
-                .font(.system(size: 16 * escala))
+                .font(.system(size: 21 * escala))
                 .foregroundStyle(hecha ? Paleta.chat.enviar : Color.secondary)
             Text(t.legible)
-                .font(.system(size: 14 * escala))
+                .font(.system(size: 17 * escala))
                 .strikethrough(hecha)
                 .opacity(hecha ? 0.6 : 1)
-                .lineLimit(2)
+                .lineLimit(3)
         }
         // Un dedo entero, para no fallar la casilla.
-        .frame(minHeight: 30 * escala, alignment: .leading)
+        .frame(minHeight: 38 * escala, alignment: .leading)
         .contentShape(Rectangle())
         .onTapGesture { alternar(t, a: !hecha) }
         .accessibilityElement(children: .combine)

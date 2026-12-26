@@ -296,6 +296,12 @@ capturas)
             -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
         sleep 9
         xcrun simctl io "$udid" screenshot "$DIST/capturas/visor-${de}chat-ficha.png" >/dev/null 2>&1 || true
+        # Un recordatorio y una llamada en el chat.
+        xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+        xcrun simctl launch "$udid" $ID -PixPinSeccion chat -PixPinModo fotos -PixPinAvisos YES \
+            -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+        sleep 9
+        xcrun simctl io "$udid" screenshot "$DIST/capturas/visor-${de}chat-avisos.png" >/dev/null 2>&1 || true
         # Lo mismo con mensajes elegidos: la barra de arriba es otra.
         xcrun simctl terminate "$udid" $ID 2>/dev/null || true
         xcrun simctl launch "$udid" $ID -PixPinSeccion chat -PixPinModo fotos -PixPinElegidos YES \

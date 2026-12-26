@@ -25,6 +25,33 @@ final class NavegacionTests: XCTestCase {
         XCTAssertEqual(c, CGPoint(x: 90, y: 50))
     }
 
+    /// El arco de enviar: el anillo dice la forma y el angulo la hora.
+    func testElArcoDeLaHora() {
+        let c = CGPoint(x: 340, y: 500)
+        typealias A = ArcoDeAviso
+        XCTAssertEqual(A.donde(CGPoint(x: 330, y: 495), centro: c, paradas: 6), .quieto)
+        XCTAssertEqual(A.donde(CGPoint(x: 340 - A.dentro, y: 500), centro: c, paradas: 6), .en(.notificacion, 0))
+        XCTAssertEqual(A.donde(CGPoint(x: 340, y: 500 - A.fuera), centro: c, paradas: 6), .en(.llamada, 5))
+        for i in 0 ..< 6 {
+            XCTAssertEqual(A.donde(A.sitio(i, de: 6, radio: A.fuera, centro: c), centro: c, paradas: 6), .en(.llamada, i))
+        }
+        XCTAssertEqual(A.donde(CGPoint(x: 340, y: 640), centro: c, paradas: 6), .nada, "por debajo se cancela")
+        XCTAssertEqual(A.paradas(ahora: Date()).filter { $0.cuando == nil }.count, 1, "solo el calendario pregunta")
+    }
+
+    func testLoQueFaltaDeUnAviso() {
+        let ahora = Date(timeIntervalSince1970: 1_800_000_000)
+        func f(_ min: Double, _ llamada: Bool = false) -> String {
+            HoraDelMensaje(cuando: ahora.addingTimeInterval(min * 60), llamada: llamada).falta(ahora: ahora)
+        }
+        XCTAssertEqual(f(15), "en 15 min")
+        XCTAssertEqual(f(60), "en 1 h")
+        XCTAssertEqual(f(125), "en 2 h 5 min")
+        XCTAssertEqual(f(3 * 24 * 60), "en 3 días")
+        XCTAssertEqual(f(-1, true), "ya llamó")
+        XCTAssertEqual(f(-1), "ya avisó")
+    }
+
     func testElegirDeslizandoDosDedos() {
         let o = ["a", "b", "c", "d"]
         typealias E = ElegirConDosDedos

@@ -38,6 +38,15 @@ pub(crate) fn niveles(raiz: &Path) -> Niveles {
         .unwrap_or_default()
 }
 
+/// Lo que va en el sitio de la tarea cuando el nivel es del mensaje entero.
+const EL_MENSAJE: &str = "@mensaje";
+
+/// Si la nota `mensaje` con hora llama en vez de avisar (elegido a mano; sin
+/// elegir, avisa).
+pub(crate) fn llama(niveles: &Niveles, mensaje: &str) -> bool {
+    avisos::nivel(niveles, mensaje, EL_MENSAJE, Nivel::Tarjeta) == Nivel::Llamada
+}
+
 /// Lo de `[avisos]` en Ajustes › Tareas.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct AjustesDeAvisos {
@@ -140,6 +149,21 @@ impl Nucleo {
         Ok(avisos::recado(Nivel::Voz, ruta, String::new()).0.map(|r| r.display().to_string()))
     }
 
+    /// Si un mensaje con hora **llama** en vez de avisar (solo de este equipo,
+    /// como el nivel de las tareas).
+    pub fn mensaje_llama(&self, mensaje: String) -> bool {
+        llama(&niveles(self.ruta()), &mensaje)
+    }
+
+    /// Que el mensaje llame a su hora, o solo avise.
+    pub fn poner_mensaje_llama(&self, mensaje: String, si: bool) -> Result<(), ErrorNucleo> {
+        let _g = CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+        let n = if si { Nivel::Llamada } else { Nivel::Tarjeta };
+        let v = avisos::con_nivel(&niveles(self.ruta()), &mensaje, EL_MENSAJE, n);
+        std::fs::write(ruta(self.ruta()), avisos::escribir_niveles(&v))?;
+        Ok(())
+    }
+
     /// **Que la tarea avise con `nivel`** (1, 2, 3 o 4, «con mi voz»). `false` si la tarea ya
     /// no esta o el nivel no vale.
     pub fn poner_nivel_de_tarea(&self, chat: String, lista: String, indice: u32, nivel: u8) -> Result<bool, ErrorNucleo> {
@@ -176,6 +200,27 @@ mod pruebas {
 
     struct Ids {
         id: String,
+    }
+
+    #[test]
+    fn una_nota_con_hora_llama_si_se_elige() {
+        let r = std::env::temp_dir().join(format!("pixpin-llama-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&r);
+        std::fs::create_dir_all(&r).unwrap();
+        let n = Nucleo::abrir(r.display().to_string(), "Mac".into()).unwrap();
+        let chat = n.crear_chat("Obra".into()).unwrap().id;
+        let m = n.escribir_nota(chat.clone(), "llamar a Ana".into(), None).unwrap();
+        n.volver_a_recordar(chat, m.id.clone(), crate::ahora_ms() + 3_600_000).unwrap();
+        // Sin elegir nada, solo avisa.
+        assert!(!n.mensaje_llama(m.id.clone()));
+        assert_eq!(n.recordatorios(0).unwrap()[0].nivel, 0);
+        n.poner_mensaje_llama(m.id.clone(), true).unwrap();
+        assert!(n.mensaje_llama(m.id.clone()));
+        assert_eq!(n.recordatorios(0).unwrap()[0].nivel, 2);
+        n.poner_mensaje_llama(m.id.clone(), false).unwrap();
+        assert!(!n.mensaje_llama(m.id));
+        assert_eq!(n.recordatorios(0).unwrap()[0].nivel, 0);
+        let _ = std::fs::remove_dir_all(&r);
     }
 
     #[test]

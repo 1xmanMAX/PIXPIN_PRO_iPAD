@@ -106,6 +106,8 @@ struct IslaDeEscribir: View {
     /// Sube para pedir el foco (al abrir el chat, tras enviar...).
     var foco: Int
     let enviar: () -> Void
+    /// Mantener enviar: con su hora (`Chat/ArcoDeAviso.swift`).
+    let enviarCon: (AvisoElegido) -> Void
     /// Esc con la caja vacia: `true` si alguien lo uso.
     let escaparVacio: () -> Bool
     /// ⌘V con algo que no es texto: `true` si se adjunto.
@@ -132,7 +134,11 @@ struct IslaDeEscribir: View {
     private var isla: some View {
         HStack(alignment: .bottom, spacing: MedidasIsla.rellenoX * f) {
             campo
-            botonDeVoz
+            if hayTexto, !grabandoAqui {
+                BotonDeEnviar(texto: borrador, lado: MedidasIsla.boton * f, letra: 20 * f, enviar: enviar, enviarCon: enviarCon)
+            } else {
+                botonDeVoz
+            }
         }
         .padding(.horizontal, MedidasIsla.rellenoX * f)
         .padding(.vertical, MedidasIsla.rellenoY * f)
@@ -206,17 +212,16 @@ struct IslaDeEscribir: View {
         }
     }
 
-    /// El microfono, enviar o parar: el mismo sitio con tres caras.
+    /// El microfono o parar; con algo escrito, en su sitio va enviar.
     private var botonDeVoz: some View {
         Button(action: pulsarVoz) {
             Group {
-                if grabadora.estado == .guardando || grabadora.estado == .transcribiendo, !hayTexto {
+                if grabadora.estado == .guardando || grabadora.estado == .transcribiendo {
                     ProgressView()
                 } else {
-                    Image(systemName: grabandoAqui ? "stop.fill" : (hayTexto ? "paperplane.fill" : "mic"))
+                    Image(systemName: grabandoAqui ? "stop.fill" : "mic")
                         .font(.system(size: 20 * f, weight: .medium))
-                        .foregroundStyle(grabandoAqui ? Paleta.chat.grabando
-                                         : (hayTexto ? Paleta.chat.enviar : Paleta.chat.campoApagado))
+                        .foregroundStyle(grabandoAqui ? Paleta.chat.grabando : Paleta.chat.campoApagado)
                 }
             }
             .frame(width: MedidasIsla.boton * f, height: MedidasIsla.boton * f)
@@ -232,17 +237,12 @@ struct IslaDeEscribir: View {
                       systemImage: dictar.dictado.escuchando ? "stop.circle" : "text.bubble")
             }
         }
-        .disabled(!hayTexto && vozOcupadaEnOtro)
-        .accessibilityLabel(grabandoAqui ? "Parar y mandar la nota de voz"
-                            : (hayTexto ? "Enviar" : "Grabar una nota de voz"))
+        .disabled(vozOcupadaEnOtro)
+        .accessibilityLabel(grabandoAqui ? "Parar y mandar la nota de voz" : "Grabar una nota de voz")
     }
 
     private func pulsarVoz() {
-        if hayTexto, !grabandoAqui {
-            enviar()
-        } else {
-            grabadora.alternar(en: chat, almacen: almacen)
-        }
+        grabadora.alternar(en: chat, almacen: almacen)
     }
 
     /// Grabando en otro chat, o guardando: el microfono espera.
