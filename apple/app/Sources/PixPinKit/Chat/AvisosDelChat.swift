@@ -35,9 +35,9 @@ struct HoraDelMensaje: Equatable {
     /// Lo que falta: «en 15 min», «en 2 h 5 min», «en 3 días»; ya pasado, que
     /// llamo o que aviso.
     func falta(ahora: Date = Date()) -> String {
-        let s = cuando.timeIntervalSince(ahora)
-        guard s > 0 else { return llamada ? "ya llamó" : "ya avisó" }
-        let min = Int((s / 60).rounded(.up))
+        guard cuando > ahora else { return llamada ? "ya llamó" : "ya avisó" }
+        // Lo que dicen los relojes: de las 2:16 a las 3:16, una hora.
+        let min = max(1, Int(floor(cuando.timeIntervalSince1970 / 60) - floor(ahora.timeIntervalSince1970 / 60)))
         if min < 60 { return "en \(min) min" }
         if min < 24 * 60 { return min % 60 == 0 ? "en \(min / 60) h" : "en \(min / 60) h \(min % 60) min" }
         let dias = min / (24 * 60)

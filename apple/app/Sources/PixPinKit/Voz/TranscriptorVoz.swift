@@ -59,6 +59,9 @@ public enum TranscriptorVoz {
         case .denied, .restricted: return false
         default: break
         }
+        // Las capturas de la CI, sin dialogo que las tape.
+        guard UserDefaults.standard.string(forKey: "PixPinSeccion") == nil, UserDefaults.standard.string(forKey: "PixPinAbrir") == nil
+        else { return false }
         return await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
             SFSpeechRecognizer.requestAuthorization { estado in
                 c.resume(returning: estado == .authorized)

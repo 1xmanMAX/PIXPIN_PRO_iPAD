@@ -348,7 +348,10 @@ final class ChatAbierto: ObservableObject {
     static func programarAviso(chat: String, id: String, texto: String, cuando: Date) {
         guard cuando > Date() else { return }
         let centro = UNUserNotificationCenter.current()
-        centro.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        // Las capturas de la CI, sin dialogo que las tape.
+        if UserDefaults.standard.string(forKey: "PixPinSeccion") == nil, UserDefaults.standard.string(forKey: "PixPinAbrir") == nil {
+            centro.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        }
         let contenido = UNMutableNotificationContent()
         contenido.title = "Recordatorio"
         contenido.body = texto

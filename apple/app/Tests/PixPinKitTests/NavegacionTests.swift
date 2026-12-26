@@ -19,6 +19,7 @@ final class NavegacionTests: XCTestCase {
         XCTAssertEqual(alta.height, 432, accuracy: 0.01)
         XCTAssertEqual(alta.width, 129.6, accuracy: 0.01)
         XCTAssertEqual(EncajeDeFoto.tamano(CGSize(width: 50, height: 40), en: h), CGSize(width: 50, height: 40))
+        XCTAssertEqual(EncajeDeFoto.tamano(CGSize(width: 50, height: 40), en: h, minimo: 200), CGSize(width: 200, height: 160))
         // Al ampliar, lo que se cogio sigue bajo los dedos.
         let c = ZoomSobreElChat.centro(CGRect(x: 0, y: 0, width: 100, height: 100), desde: CGPoint(x: 20, y: 50),
                                        ahora: CGPoint(x: 30, y: 50), escala: 2)
@@ -46,6 +47,9 @@ final class NavegacionTests: XCTestCase {
         }
         XCTAssertEqual(f(15), "en 15 min")
         XCTAssertEqual(f(60), "en 1 h")
+        let a = Date(timeIntervalSince1970: 1_799_999_990)
+        XCTAssertEqual(HoraDelMensaje(cuando: a.addingTimeInterval(3600), llamada: false)
+            .falta(ahora: Date(timeIntervalSince1970: 1_799_999_940)), "en 1 h", "con segundos sueltos, igual")
         XCTAssertEqual(f(125), "en 2 h 5 min")
         XCTAssertEqual(f(3 * 24 * 60), "en 3 días")
         XCTAssertEqual(f(-1, true), "ya llamó")
