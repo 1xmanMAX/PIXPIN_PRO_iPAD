@@ -41,36 +41,38 @@ enum EntradaDeFicheros {
         return pb.hasImages || (pb.hasURLs && (pb.urls ?? []).contains(where: \.isFileURL))
     }
 
-    /// ⌘V con una foto (o ficheros) en el portapapeles: van al chat. Con
+    /// ⌘V con una foto (o ficheros) en el portapapeles: esperan en la caja. Con
     /// texto, `false` (lo pega la caja de escribir, como siempre).
     static func pegar(en chat: String, almacen: Almacen) -> Bool {
         guard hayAdjuntosParaPegar() else { return false }
-        guard Compra.deja(.cosa) else { return true }
         let pb = UIPasteboard.general
+        func esperar(_ datos: Data, _ nombre: String) {
+            PendientesDelChat.compartido.poner(datos: datos, como: nombre, Stickers.esRecorte(datos) ? .sticker : .archivo, en: chat)
+        }
+        let pegado = "pegado-\(Int64(Date().timeIntervalSince1970 * 1000))"
         if let ficheros = pb.urls?.filter(\.isFileURL), !ficheros.isEmpty {
-            Task { await almacen.adjuntar(urls: ficheros, en: chat) }
+            for u in ficheros { if let d = try? Data(contentsOf: u) { esperar(d, u.lastPathComponent) } }
             return true
         }
         // Una imagen: los bytes tal cual (PNG, JPEG...) si los hay.
         for (tipo, ext) in [(UTType.png, "png"), (UTType.jpeg, "jpg"), (UTType.heic, "heic"), (UTType.gif, "gif")] {
             if let datos = pb.data(forPasteboardType: tipo.identifier) {
-                Task { await almacen.adjuntar(datos: datos, formato: ext, en: chat) }
+                esperar(datos, "\(pegado).\(ext)")
                 return true
             }
         }
         if let imagen = pb.image, let png = imagen.pngData() {
-            Task { await almacen.adjuntar(datos: png, formato: "png", en: chat) }
+            esperar(png, "\(pegado).png")
             return true
         }
         return false
     }
 
-    /// Mete en el chat lo soltado (o pegado con el boton del sistema). Leer
+    /// Deja esperando en la caja lo soltado (o pegado con el boton del sistema). Leer
     /// los proveedores es asincrono y adjuntar va fuera del hilo principal.
     /// Devuelve cuantos entraron.
     @discardableResult
     static func soltar(_ proveedores: [NSItemProvider], en chat: String, almacen: Almacen) async -> Int {
-        guard Compra.deja(.cosa) else { return 0 }
         let carpeta = FileManager.default.temporaryDirectory
             .appendingPathComponent("pixpin-soltado-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
@@ -79,8 +81,12 @@ enum EntradaDeFicheros {
         for p in proveedores {
             if let u = await copia(de: p, en: carpeta) { urls.append(u) }
         }
-        guard !urls.isEmpty else { return 0 }
-        return await almacen.adjuntar(urls: urls, en: chat).count
+        var puestos = 0
+        for u in urls {
+            let recorte = await Task.detached(priority: .userInitiated) { Stickers.esRecorte(u) }.value
+            if PendientesDelChat.compartido.poner(u, recorte ? .sticker : .archivo, en: chat) { puestos += 1 }
+        }
+        return puestos
     }
 
     /// El tipo con el que se pide el fichero: el primero que no sea texto

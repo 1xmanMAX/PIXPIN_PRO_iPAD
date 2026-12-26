@@ -41,7 +41,7 @@ enum ArribaUIKit {
     /// `.formSheet` es una hoja en medio; `.fullScreen`, la pantalla entera.
     @discardableResult
     static func presentar<V: View>(estilo: UIModalPresentationStyle = .formSheet,
-                                   tamano: CGSize? = nil,
+                                   tamano: CGSize? = nil, ajustada: Bool = false,
                                    @ViewBuilder _ contenido: (@escaping () -> Void) -> V) -> UIViewController? {
         guard let arriba = controladorDeArriba() else { return nil }
         let caja = CajaCerrar()
@@ -49,6 +49,16 @@ enum ArribaUIKit {
         caja.controlador = host
         host.modalPresentationStyle = estilo
         if let tamano { host.preferredContentSize = tamano }
+        if ajustada {
+            // Una tarjeta abajo, del alto justo de lo que lleva.
+            host.preferredContentSize = host.sizeThatFits(in: CGSize(width: 440, height: 900))
+            host.sheetPresentationController?.detents = [.custom { [weak host, weak arriba] c in
+                let ancho = min(arriba?.view.bounds.width ?? 390, 440)
+                let alto = host?.sizeThatFits(in: CGSize(width: ancho, height: 2000)).height ?? 480
+                return min(alto, c.maximumDetentValue)
+            }]
+            host.sheetPresentationController?.prefersGrabberVisible = true
+        }
         if estilo == .fullScreen {
             // El del modo (negro de noche, blanco de dia): lo que no pinte
             // la vista hasta los bordes no sale en negro con el iPhone en claro.

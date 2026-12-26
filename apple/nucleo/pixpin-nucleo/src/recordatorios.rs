@@ -80,7 +80,7 @@ pub struct RecordatorioMac {
     /// **Como avisa** una tarea (Windows ad70080e, `pindesk_frase::avisos`):
     /// 1 la tarjeta, 2 la llamada, 3 escalonado (tarjetas antes y la llamada
     /// a la hora). 0 lo que no es una tarea; en un
-    /// mensaje, 2 si se eligio que llame.
+    /// mensaje, lo elegido: 1 avisa, 2 llama, 0 sin elegir.
     #[uniffi(default = 0)]
     pub nivel: u8,
     /// Un aviso previo del nivel 3 (`tarea-aviso:…`): su fuerza, de 1 a 4.
@@ -176,8 +176,7 @@ fn del_cuaderno(
             continue;
         }
         if let Some((id, cuando, texto)) = de_un_mensaje(&m) {
-            // 2 si se eligio que llame.
-            let nivel = 2 * u8::from(crate::avisos_de_tareas::llama(&cx.niveles, &id));
+            let nivel = crate::avisos_de_tareas::como_avisa(&cx.niveles, &id);
             v.push(RecordatorioMac {
                 chat: ficha.id.clone(),
                 nombre_chat: ficha.nombre.clone(),

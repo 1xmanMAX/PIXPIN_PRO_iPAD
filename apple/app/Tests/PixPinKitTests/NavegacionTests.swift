@@ -56,6 +56,58 @@ final class NavegacionTests: XCTestCase {
         XCTAssertEqual(f(-1), "ya avisó")
     }
 
+    /// Los mensajes de video dicen su forma en el nombre, y salen cuadrados.
+    func testElVideoCortoYSuForma() {
+        let n = VideoCorto.nombre(.corazon, Date(timeIntervalSince1970: 0))
+        XCTAssertTrue(n.hasPrefix("videomensaje-corazon-") && n.hasSuffix(".mp4"))
+        XCTAssertEqual(FormaDeVideo.de(n), .corazon)
+        XCTAssertEqual(FormaDeVideo.de("videomensaje-otra-1.mp4"), .circulo)
+        // Tumbado (la camara de pie) llena el cuadrado, centrado.
+        let giro = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 720, ty: 0)
+        let r = CGRect(x: 0, y: 0, width: 1280, height: 720).applying(VideoCorto.encuadre(CGSize(width: 1280, height: 720), giro, lado: 480))
+        XCTAssertEqual(r.width, 480, accuracy: 0.01)
+        XCTAssertEqual(r.midX, 240, accuracy: 0.01)
+        XCTAssertEqual(r.midY, 240, accuracy: 0.01)
+    }
+
+    /// Un recorte con su fondo transparente es un sticker; una captura, no.
+    func testUnRecorteEsUnSticker() throws {
+        func png(_ opaca: Bool) -> Data {
+            let f = UIGraphicsImageRendererFormat()
+            f.scale = 1
+            f.opaque = opaca
+            return UIGraphicsImageRenderer(size: CGSize(width: 400, height: 300), format: f).pngData { c in
+                UIColor.red.setFill()
+                c.fill(opaca ? CGRect(x: 0, y: 0, width: 400, height: 300) : CGRect(x: 100, y: 60, width: 120, height: 200))
+            }
+        }
+        XCTAssertFalse(Stickers.esRecorte(png(true)))
+        let recorte = png(false)
+        XCTAssertTrue(Stickers.esRecorte(recorte))
+        let hecho = try XCTUnwrap(Stickers.imagen(recorte).flatMap(Stickers.png))
+        let i = try XCTUnwrap(Stickers.imagen(hecho))
+        XCTAssertEqual(Double(i.width), 120, accuracy: 6, "sin los bordes vacios")
+        XCTAssertEqual(Double(i.height), 200, accuracy: 6)
+        XCTAssertEqual(Stickers.nombre(hecho), Stickers.nombre(hecho))
+    }
+
+    /// Lo grabado o arrastrado espera en la caja hasta enviarlo o quitarlo.
+    @MainActor
+    func testLoQueEsperaEnLaCaja() throws {
+        let p = PendientesDelChat.compartido, chat = "prueba-\(UUID().uuidString)"
+        XCTAssertTrue(p.poner(datos: Data([1, 2]), como: "a.pdf", .archivo, en: chat))
+        XCTAssertTrue(p.poner(datos: Data([3]), como: "voz.m4a", .voz, en: chat))
+        XCTAssertEqual(p.porChat[chat]?.map(\.nombre), ["a.pdf", "voz.m4a"])
+        let a = try XCTUnwrap(p.porChat[chat]?.first)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: a.url.path))
+        p.quitar(a, de: chat)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: a.url.path))
+        let van = p.tomar(chat)
+        XCTAssertEqual(van.count, 1)
+        XCTAssertNil(p.porChat[chat])
+        van.forEach(p.borrar)
+    }
+
     func testElegirDeslizandoDosDedos() {
         let o = ["a", "b", "c", "d"]
         typealias E = ElegirConDosDedos

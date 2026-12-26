@@ -14158,6 +14158,12 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func ajustesDeAvisos()  -> AjustesDeAvisos
     
     /**
+     * **Como avisa** un mensaje con hora (solo de este equipo, como el nivel de
+     * las tareas): 1 avisa, 2 llama, 0 si no se eligio.
+     */
+    func comoAvisaMensaje(mensaje: String)  -> UInt8
+    
+    /**
      * **La grabacion de la tarea** (Windows e766ffbd, nivel 4 «con mi
      * voz»): la ruta de su primer adjunto de audio si esta en este equipo;
      * sin ella, la llamada lee el texto (`avisos::recado`).
@@ -14168,12 +14174,6 @@ public protocol NucleoProtocol: AnyObject, Sendable {
      * Guarda `[avisos]` sin tocar lo demas del TOML.
      */
     func guardarAjustesDeAvisos(nuevos: AjustesDeAvisos) throws 
-    
-    /**
-     * Si un mensaje con hora **llama** en vez de avisar (solo de este equipo,
-     * como el nivel de las tareas).
-     */
-    func mensajeLlama(mensaje: String)  -> Bool
     
     /**
      * **Como avisa** la tarea `indice` de la lista `lista` (1, 2 o 3): la
@@ -16578,6 +16578,12 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func huellaDeLoQueSeReparte()  -> String
     
     /**
+     * **Los stickers de todos los chats**, sin repetir y los usados hace menos
+     * primero; solo los que ya estan en este aparato. Bloqueante.
+     */
+    func stickers() throws  -> [StickerGuardado]
+    
+    /**
      * **Apunta una tarea en el Inbox** de «Mensajes guardados» con la
      * fecha de hoy (los dos se crean si aun no estan), como la caja de la
      * ventana de Tareas de Windows. Devuelve la lista como quedo.
@@ -17893,6 +17899,20 @@ open func ajustesDeAvisos() -> AjustesDeAvisos  {
 }
     
     /**
+     * **Como avisa** un mensaje con hora (solo de este equipo, como el nivel de
+     * las tareas): 1 avisa, 2 llama, 0 si no se eligio.
+     */
+open func comoAvisaMensaje(mensaje: String) -> UInt8  {
+    return try!  FfiConverterUInt8.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_como_avisa_mensaje(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(mensaje),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **La grabacion de la tarea** (Windows e766ffbd, nivel 4 «con mi
      * voz»): la ruta de su primer adjunto de audio si esta en este equipo;
      * sin ella, la llamada lee el texto (`avisos::recado`).
@@ -17919,20 +17939,6 @@ open func guardarAjustesDeAvisos(nuevos: AjustesDeAvisos)throws   {try rustCallW
         FfiConverterTypeAjustesDeAvisos_lower(nuevos),uniffiCallStatus
     )
 }
-}
-    
-    /**
-     * Si un mensaje con hora **llama** en vez de avisar (solo de este equipo,
-     * como el nivel de las tareas).
-     */
-open func mensajeLlama(mensaje: String) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_pixpin_nucleo_fn_method_nucleo_mensaje_llama(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(mensaje),uniffiCallStatus
-    )
-})
 }
     
     /**
@@ -23366,6 +23372,19 @@ open func huellaDeLoQueSeReparte() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_nucleo_huella_de_lo_que_se_reparte(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Los stickers de todos los chats**, sin repetir y los usados hace menos
+     * primero; solo los que ya estan en este aparato. Bloqueante.
+     */
+open func stickers()throws  -> [StickerGuardado]  {
+    return try  FfiConverterSequenceTypeStickerGuardado.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_stickers(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -55116,6 +55135,10 @@ public struct LlamadaSecreta: Equatable, Hashable {
     public var nombre: String
     public var chat: String
     public var mensaje: String
+    /**
+     * Lo que se dice en ella, si ya se paso a texto (con sus `[m:ss]`).
+     */
+    public var texto: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -55126,11 +55149,15 @@ public struct LlamadaSecreta: Equatable, Hashable {
         /**
          * Quien llama: el nombre apuntado o el de la nota sin extension (vacio
          * si no tiene; quien pinta pone «Llamada»).
-         */nombre: String, chat: String, mensaje: String) {
+         */nombre: String, chat: String, mensaje: String, 
+        /**
+         * Lo que se dice en ella, si ya se paso a texto (con sus `[m:ss]`).
+         */texto: String = "") {
         self.audio = audio
         self.nombre = nombre
         self.chat = chat
         self.mensaje = mensaje
+        self.texto = texto
     }
 
     
@@ -55152,7 +55179,8 @@ public struct FfiConverterTypeLlamadaSecreta: FfiConverterRustBuffer {
                 audio: FfiConverterString.read(from: &buf), 
                 nombre: FfiConverterString.read(from: &buf), 
                 chat: FfiConverterString.read(from: &buf), 
-                mensaje: FfiConverterString.read(from: &buf)
+                mensaje: FfiConverterString.read(from: &buf), 
+                texto: FfiConverterString.read(from: &buf)
         )
     }
 
@@ -55161,6 +55189,7 @@ public struct FfiConverterTypeLlamadaSecreta: FfiConverterRustBuffer {
         FfiConverterString.write(value.nombre, into: &buf)
         FfiConverterString.write(value.chat, into: &buf)
         FfiConverterString.write(value.mensaje, into: &buf)
+        FfiConverterString.write(value.texto, into: &buf)
     }
 }
 
@@ -65033,7 +65062,7 @@ public struct RecordatorioMac: Equatable, Hashable {
      * **Como avisa** una tarea (Windows ad70080e, `pindesk_frase::avisos`):
      * 1 la tarjeta, 2 la llamada, 3 escalonado (tarjetas antes y la llamada
      * a la hora). 0 lo que no es una tarea; en un
-     * mensaje, 2 si se eligio que llame.
+     * mensaje, lo elegido: 1 avisa, 2 llama, 0 sin elegir.
      */
     public var nivel: UInt8
     /**
@@ -65064,7 +65093,7 @@ public struct RecordatorioMac: Equatable, Hashable {
          * **Como avisa** una tarea (Windows ad70080e, `pindesk_frase::avisos`):
          * 1 la tarjeta, 2 la llamada, 3 escalonado (tarjetas antes y la llamada
          * a la hora). 0 lo que no es una tarea; en un
-         * mensaje, 2 si se eligio que llame.
+         * mensaje, lo elegido: 1 avisa, 2 llama, 0 sin elegir.
          */nivel: UInt8 = UInt8(0), 
         /**
          * Un aviso previo del nivel 3 (`tarea-aviso:…`): su fuerza, de 1 a 4.
@@ -68980,6 +69009,85 @@ public func FfiConverterTypeSoloTextoDelPdf_lift(_ buf: RustBuffer) throws -> So
 #endif
 public func FfiConverterTypeSoloTextoDelPdf_lower(_ value: SoloTextoDelPdf) -> RustBuffer {
     return FfiConverterTypeSoloTextoDelPdf.lower(value)
+}
+
+
+/**
+ * Un sticker de la coleccion.
+ */
+public struct StickerGuardado: Equatable, Hashable {
+    /**
+     * `sticker-<huella>.png`: el mismo dibujo, el mismo nombre.
+     */
+    public var nombre: String
+    /**
+     * La ruta absoluta de su fichero en este aparato.
+     */
+    public var ruta: String
+    /**
+     * La ultima vez que se uso.
+     */
+    public var cuando: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * `sticker-<huella>.png`: el mismo dibujo, el mismo nombre.
+         */nombre: String, 
+        /**
+         * La ruta absoluta de su fichero en este aparato.
+         */ruta: String, 
+        /**
+         * La ultima vez que se uso.
+         */cuando: Int64) {
+        self.nombre = nombre
+        self.ruta = ruta
+        self.cuando = cuando
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StickerGuardado: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStickerGuardado: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StickerGuardado {
+        return
+            try StickerGuardado(
+                nombre: FfiConverterString.read(from: &buf), 
+                ruta: FfiConverterString.read(from: &buf), 
+                cuando: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StickerGuardado, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.ruta, into: &buf)
+        FfiConverterInt64.write(value.cuando, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStickerGuardado_lift(_ buf: RustBuffer) throws -> StickerGuardado {
+    return try FfiConverterTypeStickerGuardado.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStickerGuardado_lower(_ value: StickerGuardado) -> RustBuffer {
+    return FfiConverterTypeStickerGuardado.lower(value)
 }
 
 
@@ -94181,6 +94289,31 @@ fileprivate struct FfiConverterSequenceTypeSitioDelAbanico: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeStickerGuardado: FfiConverterRustBuffer {
+    typealias SwiftType = [StickerGuardado]
+
+    public static func write(_ value: [StickerGuardado], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeStickerGuardado.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [StickerGuardado] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [StickerGuardado]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeStickerGuardado.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeSubgrupoListaMac: FfiConverterRustBuffer {
     typealias SwiftType = [SubgrupoListaMac]
 
@@ -102618,13 +102751,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_ajustes_de_avisos() != 23173) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_como_avisa_mensaje() != 28486) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_grabacion_de_tarea() != 33509) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_guardar_ajustes_de_avisos() != 55332) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_pixpin_nucleo_checksum_method_nucleo_mensaje_llama() != 31924) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_nivel_de_tarea() != 44486) {
@@ -103678,6 +103811,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_huella_de_lo_que_se_reparte() != 38367) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_stickers() != 52966) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_apuntar_tarea() != 9907) {

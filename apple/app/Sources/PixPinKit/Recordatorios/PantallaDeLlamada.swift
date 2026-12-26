@@ -19,8 +19,20 @@ struct VistaLlamada: View {
         ZStack {
             FondoDeLlamada(semilla: m.nombre).ignoresSafeArea()
             VStack(spacing: 0) {
-                quien.padding(.top, 34)
-                Spacer(minLength: 16)
+                quien.padding(.top, conAlgoEnMedio ? 14 : 34)
+                Spacer(minLength: 10)
+                if m.fase == .contestada {
+                    if let v = m.video {
+                        CapaDeVideo(reproductor: v)
+                            .frame(width: m.conTexto ? 150 : 250, height: m.conTexto ? 150 : 250)
+                            .clipShape(m.forma.forma)
+                            .overlay { m.forma.forma.stroke(.white.opacity(0.5), lineWidth: 3) }
+                            .onTapGesture { m.repetir() }
+                            .accessibilityLabel("Mensaje de vídeo")
+                    }
+                    if m.conTexto { escrito }
+                    Spacer(minLength: 10)
+                }
                 if let ia = m.ia { EstadoDeLaIa(c: ia, texto: .white).padding(.bottom, 26) }
                 if let dicho = m.dicho {
                     Text(dicho).font(.title3.weight(.medium)).multilineTextAlignment(.center).padding(.bottom, 90)
@@ -42,6 +54,33 @@ struct VistaLlamada: View {
         .accessibilityElement(children: .contain)
     }
 
+    private var conAlgoEnMedio: Bool { m.fase == .contestada && (m.video != nil || m.conTexto) }
+
+    /// Lo que dice, por escrito.
+    private var escrito: some View {
+        ScrollView {
+            Group {
+                if m.transcribiendo {
+                    HStack(spacing: 10) {
+                        ProgressView().tint(.white)
+                        Text("Pasando a texto…")
+                    }
+                } else {
+                    Text(m.transcripcion)
+                }
+            }
+            .font(.system(size: 18))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: 220)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(.top, 10)
+        .transition(.opacity)
+    }
+
     // MARK: Quien llama
 
     private var quien: some View {
@@ -59,8 +98,8 @@ struct VistaLlamada: View {
             .font(.system(size: 19, weight: .medium))
             .opacity(0.75)
             Text(m.nombre)
-                .font(.system(size: 40, weight: .semibold))
-                .lineLimit(3)
+                .font(.system(size: conAlgoEnMedio ? 26 : 40, weight: .semibold))
+                .lineLimit(conAlgoEnMedio ? 2 : 3)
                 .minimumScaleFactor(0.55)
                 .multilineTextAlignment(.center)
             if !m.detalle.isEmpty {
@@ -113,26 +152,34 @@ struct VistaLlamada: View {
     // MARK: En curso
 
     private var enCurso: some View {
-        Grid(horizontalSpacing: 0, verticalSpacing: 26) {
+        Grid(horizontalSpacing: 0, verticalSpacing: 18) {
             GridRow {
                 redondo("speaker.wave.3.fill", "Altavoz", encendido: m.altavoz) { m.cambiarAltavoz() }
-                redondo("arrow.counterclockwise", "Repetir") { m.repetir() }
+                // Al acabar el recado se enciende: la llamada sigue ahi.
+                redondo("arrow.counterclockwise", "Repetir", encendido: m.acabado) { m.repetir() }
                     .disabled(m.ia != nil).opacity(m.ia == nil ? 1 : 0.4)
-                masTarde { Redondo(icono: "alarm.fill", rotulo: "Más tarde") }.frame(maxWidth: .infinity)
+                redondo("captions.bubble.fill", "Texto", encendido: m.conTexto) { withAnimation(.smooth(duration: 0.25)) { m.verTexto() } }
             }
             GridRow {
+                masTarde { Redondo(icono: "alarm.fill", rotulo: "Más tarde") }.frame(maxWidth: .infinity)
                 if m.tarea != nil {
                     redondo("checkmark", "Hecha") { m.hecha() }
+                } else if Disponible.puede(Disponible.asistente) {
+                    redondo("sparkles", "Hablar", encendido: m.ia != nil) { m.hablarConLaIa() }
                 } else {
                     hueco
                 }
-                redondo("phone.down.fill", "Colgar", fondo: .red) { m.colgar() }
-                    .keyboardShortcut(.cancelAction)
                 if m.esDelHorario {
                     hueco
                 } else {
                     redondo("bubble.left.fill", "Ver") { m.ver() }
                 }
+            }
+            GridRow {
+                hueco
+                redondo("phone.down.fill", "Colgar", fondo: .red) { m.colgar() }
+                    .keyboardShortcut(.cancelAction)
+                hueco
             }
         }
         .padding(.bottom, 14)
@@ -155,13 +202,16 @@ private struct Redondo: View {
     let rotulo: String
     var encendido = false
     var fondo: Color?
+    /// Tres filas: en un iPhone bajo, mas pequenos.
+    @ScaledMetric private var base: CGFloat = 68
+    private var lado: CGFloat { (ArribaUIKit.ventana()?.bounds.height ?? 800) < 750 ? 58 : min(base, 76) }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             Image(systemName: icono)
-                .font(.system(size: 29, weight: .medium))
+                .font(.system(size: 26, weight: .medium))
                 .foregroundStyle(encendido ? Color.black : Color.white)
-                .frame(width: 76, height: 76)
+                .frame(width: lado, height: lado)
                 .background(encendido ? Color.white : fondo ?? Color.white.opacity(0.18), in: Circle())
             Text(rotulo).font(.system(size: 14)).lineLimit(1)
         }

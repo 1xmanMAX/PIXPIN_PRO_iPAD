@@ -35,9 +35,9 @@ import UIKit
 enum Llamada {
     /// Cuanto suena antes de darla por perdida (`SEGUNDOS_SONANDO`).
     static let segundosSonando: TimeInterval = 45
-    /// Lo que tarda en colgar sola tras acabar la nota: da tiempo a oirla
-    /// otra vez o a marcarla hecha.
-    static let colgarTras: TimeInterval = 8
+    /// Acabado el recado **no cuelga**: se puede repetir, leerlo o marcarlo
+    /// (el usuario, 26-dic-2026). Solo si se queda olvidada.
+    static let colgarTras: TimeInterval = 300
     /// Los minutos de «Volver a llamar en» (`VOLVER_EN` del movil).
     static let volverEn = [5, 15, 30, 60, 120]
     /// El volumen «al oido» y el del altavoz.
@@ -173,6 +173,14 @@ final class ModeloLlamada: ObservableObject {
     var tarea: TareaRecordada?
     private var timbre: AVAudioPlayer?
     private var voz: AVAudioPlayer?
+    /// Un mensaje de video corto: se ve en su forma.
+    @Published private(set) var video: AVPlayer?
+    /// El recado ya se oyo entero: toca repetirlo o colgar.
+    @Published private(set) var acabado = false
+    /// Lo que se dice, escrito, y si se esta viendo.
+    @Published private(set) var transcripcion = ""
+    @Published private(set) var transcribiendo = false
+    @Published var conTexto = false
     private var acaboEn: Date?
     private var reloj: Timer?
     private var colgada = false
@@ -190,6 +198,42 @@ final class ModeloLlamada: ObservableObject {
         self.detalle = detalle
         let t = texto?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         textoALeer = t.isEmpty ? nil : t
+        transcripcion = FormatoVoz.trozos(llamada.texto).map(\.texto).joined(separator: "\n")
+        if transcripcion.isEmpty { transcripcion = t }
+        esVideo = llamada.audio.lowercased().hasSuffix(".mp4")
+        if esVideo { altavoz = true }
+    }
+
+    let esVideo: Bool
+    var forma: FormaDeVideo { .de((llamada.audio as NSString).lastPathComponent) }
+
+    /// Suena el recado (la nota, el video o la voz que lee).
+    private var suenaElRecado: Bool {
+        voz?.isPlaying == true || (video.map { $0.timeControlStatus != .paused } ?? false) || habla.isSpeaking
+    }
+
+    /// Lo que se dice, por escrito; si aun no se paso a texto, ahora.
+    func verTexto() {
+        conTexto.toggle()
+        guard conTexto, transcripcion.isEmpty, !transcribiendo, !llamada.audio.isEmpty else { return }
+        transcribiendo = true
+        let url = URL(fileURLWithPath: llamada.audio), video = esVideo
+        Task {
+            let t = video ? await VideoCorto.loDicho(en: url)
+                : ((try? await TranscriptorVoz.transcribir(url).map(\.texto).joined(separator: " ")) ?? "")
+            transcribiendo = false
+            transcripcion = t.isEmpty ? "No se entiende lo que dice." : t
+        }
+    }
+
+    /// Hablar con la IA de lo que se acaba de oir (antes empezaba sola y no
+    /// dejaba repetir).
+    func hablarConLaIa() {
+        guard fase == .contestada, ia == nil, dicho == nil else { return }
+        callarVoces()
+        let c = ConversacionIa(nucleo: nucleo, nombre: llamada.nombre)
+        ia = c
+        c.empezar(recado: transcripcion.isEmpty ? llamada.nombre : transcripcion, laPidio: false)
     }
 
     /// Si es un aviso del horario (y no la nota de un chat).
@@ -248,8 +292,9 @@ final class ModeloLlamada: ObservableObject {
     func contestar() {
         guard fase == .sonando, dicho == nil else { return }
         callarTimbre()
-        let p = llamada.audio.isEmpty ? nil : try? AVAudioPlayer(contentsOf: URL(fileURLWithPath: llamada.audio))
-        guard p != nil || textoALeer != nil else {
+        let url = URL(fileURLWithPath: llamada.audio)
+        let p = llamada.audio.isEmpty || esVideo ? nil : try? AVAudioPlayer(contentsOf: url)
+        guard p != nil || esVideo || textoALeer != nil else {
             colgar()
             return
         }
@@ -258,6 +303,10 @@ final class ModeloLlamada: ObservableObject {
             p.volume = volumen
             p.play()
             voz = p
+        } else if esVideo {
+            let v = AVPlayer(url: url)
+            v.play()
+            video = v
         } else {
             leer()
         }
@@ -296,9 +345,13 @@ final class ModeloLlamada: ObservableObject {
         habla.stopSpeaking(at: .immediate)
         leido = false
         acaboEn = nil
+        acabado = false
         if let voz {
             voz.currentTime = 0
             voz.play()
+        } else if let video {
+            video.seek(to: .zero)
+            video.play()
         } else {
             leer()
         }
@@ -329,6 +382,7 @@ final class ModeloLlamada: ObservableObject {
     private func callarVoces() {
         callarTimbre()
         voz?.stop()
+        video?.pause()
         habla.stopSpeaking(at: .immediate)
     }
 
@@ -340,6 +394,7 @@ final class ModeloLlamada: ObservableObject {
         callarVoces()
         ia?.colgar()
         voz = nil
+        video = nil
         sesion(activa: false)
         cerrar?()
     }
@@ -384,17 +439,12 @@ final class ModeloLlamada: ObservableObject {
         // Con lo ultimo ya dicho («Hecha», «Te vuelve a llamar…») cuelga quien lo dijo.
         guard dicho == nil else { return }
         let ahora = Date()
-        if fase == .contestada, acaboEn == nil, voz?.isPlaying != true {
+        if fase == .contestada, ia == nil, acaboEn == nil, !suenaElRecado {
             // Tras la nota, la voz lee lo apuntado; acaba cuando calla.
             if textoALeer != nil, !leido { leer() }
             if !habla.isSpeaking {
                 acaboEn = ahora
-                // Acabado el recado, habla la IA (con el asistente a mano).
-                if ia == nil, Disponible.puede(Disponible.asistente) {
-                    let c = ConversacionIa(nucleo: nucleo, nombre: llamada.nombre)
-                    ia = c
-                    c.empezar(recado: textoALeer ?? llamada.nombre, laPidio: false)
-                }
+                acabado = true
             }
         }
         // Con la IA, se cuelga cuando ella acaba (o si no la hay).

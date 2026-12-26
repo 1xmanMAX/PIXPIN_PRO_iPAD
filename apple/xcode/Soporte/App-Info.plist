@@ -172,7 +172,7 @@
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>PinDesk pasa tu voz a texto en este mismo aparato, sin enviarla a internet.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>PinDesk hace fotos, escanea documentos y lee códigos QR para tus proyectos.</string>
+	<string>PinDesk hace fotos, graba mensajes de vídeo, escanea documentos y lee códigos QR para tus proyectos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>PinDesk mete fotos de tu fototeca en tus proyectos.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>

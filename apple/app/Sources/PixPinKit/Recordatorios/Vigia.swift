@@ -332,7 +332,8 @@ public final class Recordatorios {
             }
             let deChats = leidos.map { l -> RecordatorioPuesto in
                 var r = RecordatorioPuesto(l, desfaseHoy: desfase)
-                if llamadas.contains(l.chat + "\u{0}" + l.id) { r.llamada = true }
+                // Una de voz llama, salvo que se eligiera que solo avise.
+                if l.nivel != 1, llamadas.contains(l.chat + "\u{0}" + l.id) { r.llamada = true }
                 return r
             }
             self.aplicar(deChats + delHorario + self.pospuestos)
@@ -467,7 +468,7 @@ public final class Recordatorios {
         // **Una nota de voz con hora es una llamada secreta**: suena como
         // una llamada. Lo que vencio hace rato con la app cerrada sale como
         // el aviso de siempre.
-        if r.tarea == nil, let nucleo, Llamada.aunSuena(r.cuando, ahora: Date()) {
+        if r.tarea == nil, r.nivel != 1, let nucleo, Llamada.aunSuena(r.cuando, ahora: Date()) {
             Task {
                 let l = await Task.detached(priority: .userInitiated) {
                     try? nucleo.llamadaSecreta(chat: r.chat, mensaje: r.id)
