@@ -110,7 +110,7 @@ public final class Almacen: ObservableObject {
     private var turnos: [String: Int] = [:]
     /// Cuantas veces ha cambiado aqui cada chat: lo leido antes de un cambio ya
     /// no vale (pisaba, por ejemplo, la hora recien puesta).
-    private(set) var cambios: [String: Int] = [:]
+    private var cambios: [String: Int] = [:]
     /// Chats pidiendo ya lo de despues (para no pedirlo dos veces).
     private var cargandoPosteriores: Set<String> = []
     private var cargandoAnteriores: Set<String> = []

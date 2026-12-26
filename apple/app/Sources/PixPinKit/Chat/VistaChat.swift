@@ -108,8 +108,6 @@ public struct VistaChat: View {
     /// El ultimo fijado de lo cargado («Mensaje fijado», arriba).
     private var fijado: MensajeChat? { hechas.fijado(cargados) }
 
-    /// Otra, y la lista se pinta de nuevo entera (`repintarSiHaceFalta`).
-    @State private var pintada = 0
     /// Lo que sale de la lista entera, contado una vez por lista.
     @State private var hechas = FilasHechas()
     /// Sujeta lo que se lee cuando entra lo de antes.
@@ -253,22 +251,11 @@ public struct VistaChat: View {
         }
         // Lo elegido que ya no esta cargado (borrado, otra pagina) se olvida.
         .task(id: chat) { await mirarAsignaturas() }
-        .task(id: chat) { await repintarSiHaceFalta() }
         .onChange(of: almacen.mensajes[chat]?.count) { _, _ in
             menu.eleccion.quedarse(con: Set(idsCargados))
             etiquetarLoNuevo()
         }
         .onAppear(perform: alAparecer)
-    }
-
-    /// Lo que se escribe mientras la pantalla del chat aun entra se quedaba a
-    /// veces a medio pintar (una llamada recien puesta, como una nota): SwiftUI
-    /// no vuelve a pintar esas filas. Solo entonces, la lista se hace otra vez.
-    private func repintarSiHaceFalta() async {
-        let antes = almacen.cambios[chat]
-        try? await Task.sleep(for: .seconds(2))
-        guard !Task.isCancelled, almacen.cambios[chat] != antes, !lejosDelFinal, !enSalto, !buscador.abierto else { return }
-        pintada += 1
     }
 
     private func alAparecer() {
@@ -488,22 +475,26 @@ public struct VistaChat: View {
                     let lista = filas
                     ForEach(hechas.sitios(lista)) { sitio in
                         let i = sitio.indice, m = lista[i]
-                        if !buscador.enLista, SeparadorDeDia.cambia(lista[safe: i - 1], m) {
-                            SeparadorDeDia(cuando: m.cuando)
+                        // El dia y su primer mensaje, en una pieza: sueltos, la
+                        // lista perezosa los descolocaba al cambiar de alto (una
+                        // llamada recien puesta se quedaba pintada como nota).
+                        VStack(alignment: .leading, spacing: 6 * f) {
+                            if !buscador.enLista, SeparadorDeDia.cambia(lista[safe: i - 1], m) {
+                                SeparadorDeDia(cuando: m.cuando)
+                            }
+                            fila(m)
+                                // Deslizar a la izquierda para responder, como
+                                // Telegram (Windows 9b09dccf, Mac 6366624).
+                                .modifier(DeslizarParaResponder(id: m.id, filas: dosDedos.filas) { menu.responder(m) })
                         }
-                        fila(m)
-                            // Deslizar a la izquierda para responder, como
-                            // Telegram (Windows 9b09dccf, Mac 6366624).
-                            .modifier(DeslizarParaResponder(id: m.id, filas: dosDedos.filas) { menu.responder(m) })
-                            .id(m.id)
-                            .onAppear { asoma(i, de: lista) }
+                        .id(m.id)
+                        .onAppear { asoma(i, de: lista) }
                     }
                     if !buscador.enLista, almacen.quedanPosteriores(chat: chat) {
                         ProgressView().frame(maxWidth: .infinity)
                             .task(id: lista.count) { await almacen.cargarPosteriores(chat: chat) }
                     }
                 }
-                .id(pintada)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
                 .background { SujetarElChat(ancla: ancla) }
