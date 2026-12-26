@@ -3,8 +3,9 @@
 // (`ModeloClase`) y los temporizadores (`AvisosMini`). Los botones de la
 // isla llegan por `pausar` y `terminar` (`xcode/Comun/AccionesDesdeFuera.swift`).
 //
-// Lo que suena no va aqui: ya sale en la isla con sus mandos, como
-// cualquier musica (`Voz/MandosSistema.swift`).
+// Lo que suena sale en la isla con sus mandos, como cualquier musica
+// (`Voz/MandosSistema.swift`); aqui, solo la letra si la tiene
+// (`Voz/LetraEnVivo.swift`).
 
 import ActivityKit
 import Foundation
@@ -66,25 +67,43 @@ public enum ActividadesEnVivo {
 
     static let idDelAviso = "aviso"
     /// Con cuanta antelacion sale.
-    nonisolated static let antelacion: TimeInterval = 3600
+    /// Con la app cerrada no se puede poner: tres horas dan margen para que ya
+    /// este puesta de la ultima vez que se abrio.
+    nonisolated static let antelacion: TimeInterval = 3 * 3600
+    /// Cuantos caben en la lista.
+    nonisolated static let enLaLista = 4
 
-    /// El que toca ensenar: el primero sin hacer que llega en una hora.
+    /// El que toca ensenar: el primero sin hacer que llega pronto.
     nonisolated static func proximo(_ avisos: [DatosDeWidgets.Aviso], ahora: Date = Date()) -> DatosDeWidgets.Aviso? {
         avisos.filter { $0.hecho != true && $0.fecha > ahora && $0.fecha <= ahora.addingTimeInterval(antelacion) }
             .min { $0.cuando < $1.cuando }
     }
 
-    /// **La cuenta atras de lo proximo** en la isla y la pantalla de bloqueo.
+    /// Los que vienen en un dia, del mas proximo al mas lejano.
+    nonisolated static func lista(_ avisos: [DatosDeWidgets.Aviso], ahora: Date = Date()) -> [ActividadDePinDesk.Proximo] {
+        avisos.filter { $0.hecho != true && $0.fecha > ahora && $0.fecha <= ahora.addingTimeInterval(86_400) }
+            .sorted { $0.cuando < $1.cuando }.prefix(enLaLista)
+            .map { .init(titulo: String($0.titulo.prefix(80)), cuando: $0.fecha, llamada: $0.llamada == true, marcar: $0.id) }
+    }
+
+    /// **La cuenta atras de lo proximo y la lista de lo que viene**, en la isla y
+    /// la pantalla de bloqueo. Todo va en el estado: asi se cambia de uno a otro
+    /// tambien por detras, que crear otra solo se puede con la app delante.
     static func ponerProximo(_ avisos: [DatosDeWidgets.Aviso]) {
         guard let a = proximo(avisos) else { return quitar(idDelAviso) }
-        poner(ActividadDePinDesk(id: idDelAviso, clase: .aviso, titulo: a.titulo, llamada: a.llamada, marcar: a.id),
-              .init(cuando: a.fecha))
+        poner(ActividadDePinDesk(id: idDelAviso, clase: .aviso, titulo: "Próximos avisos"), .init(cuando: a.fecha, lista: lista(avisos)))
     }
 
     // MARK: Los botones de la isla
 
     /// Pausa la clase, o la sigue.
     public static func pausar() { ModeloClase.enMarcha?.pausa() }
+
+    /// Pausa la musica, o la sigue.
+    public static func alternarLaMusica() {
+        let r = ReproductorVoz.compartido
+        if r.sonando { r.pausar() } else { r.seguir() }
+    }
 
     /// Acaba lo que se este grabando y lo guarda.
     public static func terminar() async {

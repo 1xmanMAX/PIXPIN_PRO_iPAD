@@ -262,11 +262,14 @@ struct VistaBibliotecaAudio: View {
     }
 
     private func pista(_ f: FilaAudio) -> Pista? {
-        f.url.map { Pista(id: f.clave, url: $0, titulo: f.titulo) }
+        guard let u = f.url else { return nil }
+        if f.tieneLetra { LetraEnVivo.compartida.apuntar(u, chat: f.chat, mensaje: f.id) }
+        return Pista(id: f.clave, url: u, titulo: f.titulo)
     }
 
     private func tocar(_ f: FilaAudio) {
         guard let url = f.url else { return avisar("El fichero no está en este \(esteAparato)") }
+        if f.tieneLetra { LetraEnVivo.compartida.apuntar(url, chat: f.chat, mensaje: f.id) }
         reproductor.alternar(f.clave, url: url, titulo: f.titulo)
     }
 

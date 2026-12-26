@@ -202,7 +202,7 @@ struct CampanaRecordatorios: View {
 
     private func fila(_ r: RecordatorioPuesto, vencida: Bool) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            let forma = r.tarea == nil ? ComoAvisa.llamada : ComoAvisa(nivel: r.nivel)
+            let forma = r.tarea != nil ? ComoAvisa(nivel: r.nivel) : r.llamada ? .llamada : .notificacion
             Image(systemName: forma.icono).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
                 .frame(width: 32, height: 32)
                 .background((vencida ? Color.red : forma.color).gradient, in: Circle())

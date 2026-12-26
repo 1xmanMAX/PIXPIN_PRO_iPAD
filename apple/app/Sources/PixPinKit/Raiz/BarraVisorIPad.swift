@@ -807,6 +807,9 @@ public enum AbrirDesdeFuera {
             Task { await RecogedorCompartido.compartido.recoger() }
             return
         }
+        // La isla del iPhone: lo que viene y la letra de lo que suena.
+        if url.host() == "recordatorios" { return ProximosAvisos.abrir() }
+        if url.host() == "letra" { return LetraEnVivo.compartida.abrir() }
         // El QR de «Enviar a un aparato cercano», leido con la Camara.
         if let texto = EnviarConQR.textoDelEnlace(url) {
             EnviarConQR.recibir(texto)

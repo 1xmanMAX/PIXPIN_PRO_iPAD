@@ -108,6 +108,22 @@ final class NavegacionTests: XCTestCase {
         van.forEach(p.borrar)
     }
 
+    /// La letra en la isla: que linea va, cual viene y hasta cuando.
+    func testLaLetraEnLaIsla() {
+        let l = LetraEnVivo.conTiempo("[0:05] Uno\n\n[0:10] Dos\n\n[0:15] Tres")
+        XCTAssertEqual(l.map(\.ms), [5000, 10_000, 15_000])
+        let antes = LetraEnVivo.momento(l, ms: 1000, dura: 20_000)
+        XCTAssertEqual(antes.ahora, "♪")
+        XCTAssertEqual(antes.luego, "Uno")
+        XCTAssertEqual(antes.hasta, 5000)
+        let en = LetraEnVivo.momento(l, ms: 11_000, dura: 20_000)
+        XCTAssertEqual([en.antes, en.ahora, en.luego], ["Uno", "Dos", "Tres"])
+        XCTAssertEqual(en.hasta, 15_000)
+        let fin = LetraEnVivo.momento(l, ms: 16_000, dura: 20_000)
+        XCTAssertEqual(fin.luego, "")
+        XCTAssertEqual(fin.hasta, 20_000)
+    }
+
     func testElegirDeslizandoDosDedos() {
         let o = ["a", "b", "c", "d"]
         typealias E = ElegirConDosDedos
