@@ -164,6 +164,19 @@ guia)
         sleep "$espera"
         xcrun simctl io "$udid" screenshot "$DIST/guia/$nombre.png" >/dev/null 2>&1 || true
     }
+    # En frio, recien instalada: lo que entra mientras se abre el chat.
+    for i in 1 2 3; do
+        for como in NO YES; do
+            xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+            xcrun simctl uninstall "$udid" $ID || true
+            xcrun simctl install "$udid" "$app"
+            foto vacia 10 -PixPinSeccion proyectos
+            foto "frio$i-animar-$como" 10 -PixPinSeccion proyectos -PixPinGuia avisos -PixPinAnimarSiempre "$como"
+        done
+    done
+    datos="$(xcrun simctl get_app_container "$udid" $ID data)"
+    mkdir -p "$datos/Documents"
+    cp "$APPLE/app/Tests/PixPinKitTests/Muestras/"* "$datos/Documents/"
     foto vacia 14 -PixPinSeccion proyectos
     rm -f "$DIST/guia/vacia.png"
     foto envivo 5 -PixPinSeccion envivo
@@ -178,10 +191,6 @@ guia)
         fi
     done
     foto abiertos 16 -PixPinSeccion proyectos -PixPinGuia abiertos
-    for i in 1 2 3 4; do
-        foto "prueba-rapido$i" 9 -PixPinSeccion proyectos -PixPinGuia "rapido$i"
-        foto "prueba-lento$i" 12 -PixPinSeccion proyectos -PixPinGuia "lento$i"
-    done
     # Y de noche.
     xcrun simctl ui "$udid" appearance dark || true
     for que in avisos video-corto pendientes proximos; do
