@@ -82,6 +82,8 @@ struct ProximosAvisos: View {
     }
 
     static func abrir() {
-        ArribaUIKit.presentar(estilo: .formSheet) { _ in ProximosAvisos() }
+        let h = ArribaUIKit.presentar(estilo: .formSheet) { _ in ProximosAvisos() }
+        // A media pantalla, al alcance del dedo.
+        h?.sheetPresentationController?.detents = [.medium(), .large()]
     }
 }

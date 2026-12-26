@@ -143,8 +143,35 @@ extension Almacen {
             if Stickers.recorte(de: i)?.transparente == true { return Stickers.png(de: i) }
             return Stickers.sacar(de: i).flatMap(Stickers.png)
         }.value
-        guard let png else { return CuadrosIPad.avisar("No se distingue a nadie ni nada que recortar en esa foto.") }
+        guard let png else {
+            CuadrosIPad.avisar("No se distingue a nadie ni nada que recortar en esa foto.")
+            return
+        }
         PendientesDelChat.compartido.poner(datos: png, como: Stickers.nombre(png), .sticker, en: chat)
+    }
+}
+
+/// Grabar un video corto y elegir un sticker, sobre el chat (aparte: el cuerpo
+/// del chat ya es mucho para el compilador).
+struct VideoYStickersDelChat: ViewModifier {
+    let chat: String
+    let almacen: Almacen
+    @Binding var grabando: Bool
+    @Binding var eligiendo: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .fullScreenCover(isPresented: $grabando) {
+                GrabarVideoCorto(alListo: { url, ms, forma in
+                    PendientesDelChat.compartido.poner(url, como: VideoCorto.nombre(forma), .video, duracionMs: ms, en: chat)
+                }, cerrar: { grabando = false })
+            }
+            .sheet(isPresented: $eligiendo) {
+                PanelDeStickers(chat: chat, almacen: almacen) { s in
+                    guard Compra.deja(.cosa) else { return }
+                    Task { _ = await almacen.enviarSticker(s, en: chat) }
+                }
+            }
     }
 }
 

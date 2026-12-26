@@ -275,26 +275,34 @@ public struct VistaChat: View {
         if d.string(forKey: "PixPinModo") == "fotos", let s = d.string(forKey: "PixPinFicha"), s == "YES" {
             verInfo = true
         } else if d.string(forKey: "PixPinModo") == "fotos" {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-                // Un recordatorio y una llamada, para verlos en el chat.
-                if let mas = d.string(forKey: "PixPinAvisos"), mas == "YES" {
-                    borrador = "Revisar el encofrado"
-                    enviar(con: AvisoElegido(cuando: Date().addingTimeInterval(3600), forma: .notificacion))
-                    borrador = "Llamar al ingeniero Ramos"
-                    enviar(con: AvisoElegido(cuando: Date().addingTimeInterval(7200), forma: .llamada))
-                    // Y una nota de voz esperando en la caja.
-                    let t = FileManager.default.temporaryDirectory.appendingPathComponent("captura.m4a")
-                    try? Data([0]).write(to: t)
-                    PendientesDelChat.compartido.poner(t, como: "voz.m4a", .voz, duracionMs: 8400,
-                                                       picos: (0 ..< 90).map { Int32(200 + 180 * sin(Double($0) / 3) * cos(Double($0) / 11)) }, en: chat)
-                    return
-                }
-                if let m = cargados.last(where: { $0.clase == "IMAGEN" }) { ir(a: m.id) }
-                // Y un par elegidos, para ver la barra.
-                if d.bool(forKey: "PixPinElegidos") {
-                    menu.eleccion.poner(Set(cargados.suffix(2).map(\.id)), ultimo: cargados.last?.id ?? "")
-                }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { paraLasCapturas(d) }
+        }
+    }
+
+    /// Lo que se ve en las capturas del chat (`-PixPinModo fotos`).
+    private func paraLasCapturas(_ d: UserDefaults) {
+        if d.string(forKey: "PixPinAvisos") == "YES" {
+            // Un recordatorio y una llamada.
+            borrador = "Revisar el encofrado"
+            enviar(con: AvisoElegido(cuando: Date().addingTimeInterval(3600), forma: .notificacion))
+            borrador = "Llamar al ingeniero Ramos"
+            enviar(con: AvisoElegido(cuando: Date().addingTimeInterval(7200), forma: .llamada))
+            // Y una nota de voz esperando en la caja.
+            let t = FileManager.default.temporaryDirectory.appendingPathComponent("captura.m4a")
+            try? Data([0]).write(to: t)
+            var picos: [Int32] = []
+            for i in 0 ..< 90 {
+                let x = Double(i)
+                let y: Double = sin(x / 3) * cos(x / 11)
+                picos.append(Int32(200 + 180 * y))
             }
+            PendientesDelChat.compartido.poner(t, como: "voz.m4a", .voz, duracionMs: 8400, picos: picos, en: chat)
+            return
+        }
+        if let m = cargados.last(where: { $0.clase == "IMAGEN" }) { ir(a: m.id) }
+        // Y un par elegidos, para ver la barra.
+        if d.bool(forKey: "PixPinElegidos") {
+            menu.eleccion.poner(Set(cargados.suffix(2).map(\.id)), ultimo: cargados.last?.id ?? "")
         }
     }
 
@@ -394,17 +402,7 @@ public struct VistaChat: View {
             }, alAcabar: { camara = false })
             .ignoresSafeArea()
         }
-        .fullScreenCover(isPresented: $grabandoVideo) {
-            GrabarVideoCorto(alListo: { [chat] url, ms, forma in
-                PendientesDelChat.compartido.poner(url, como: VideoCorto.nombre(forma), .video, duracionMs: ms, en: chat)
-            }, cerrar: { grabandoVideo = false })
-        }
-        .sheet(isPresented: $eligiendoSticker) {
-            PanelDeStickers(chat: chat, almacen: almacen) { [chat, almacen] s in
-                guard Compra.deja(.cosa) else { return }
-                Task { _ = await almacen.enviarSticker(s, en: chat) }
-            }
-        }
+        .modifier(VideoYStickersDelChat(chat: chat, almacen: almacen, grabando: $grabandoVideo, eligiendo: $eligiendoSticker))
         .fullScreenCover(isPresented: $escaner) {
             EscanerDelChat { url in
                 escaner = false
@@ -1002,7 +1000,7 @@ public struct VistaChat: View {
         menu.respondiendo = nil
         let (almacen, chat, menu) = (self.almacen, self.chat, self.menu)
         Task {
-            func nota(_ aviso: AvisoElegido?) async {
+            @MainActor func nota(_ aviso: AvisoElegido?) async {
                 guard hayTexto, let m = await almacen.escribir(nota: texto, en: chat, respondeA: respondeA) else { return }
                 if let aviso { menu.recordar(m, aviso) }
                 // Si era para el asistente (su chat, o `@asistente`), contesta.
