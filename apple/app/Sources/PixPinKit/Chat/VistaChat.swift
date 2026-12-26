@@ -108,8 +108,8 @@ public struct VistaChat: View {
     /// El ultimo fijado de lo cargado («Mensaje fijado», arriba).
     private var fijado: MensajeChat? { hechas.fijado(cargados) }
 
-    /// Cuando se abrio este chat.
-    @State private var entro = Date()
+    /// Otra, y la lista se pinta de nuevo entera (`repintarSiHaceFalta`).
+    @State private var pintada = 0
     /// Lo que sale de la lista entera, contado una vez por lista.
     @State private var hechas = FilasHechas()
     /// Sujeta lo que se lee cuando entra lo de antes.
@@ -253,11 +253,22 @@ public struct VistaChat: View {
         }
         // Lo elegido que ya no esta cargado (borrado, otra pagina) se olvida.
         .task(id: chat) { await mirarAsignaturas() }
+        .task(id: chat) { await repintarSiHaceFalta() }
         .onChange(of: almacen.mensajes[chat]?.count) { _, _ in
             menu.eleccion.quedarse(con: Set(idsCargados))
             etiquetarLoNuevo()
         }
         .onAppear(perform: alAparecer)
+    }
+
+    /// Lo que se escribe mientras la pantalla del chat aun entra se quedaba a
+    /// veces a medio pintar (una llamada recien puesta, como una nota): SwiftUI
+    /// no vuelve a pintar esas filas. Solo entonces, la lista se hace otra vez.
+    private func repintarSiHaceFalta() async {
+        let antes = almacen.cambios[chat]
+        try? await Task.sleep(for: .seconds(2))
+        guard !Task.isCancelled, almacen.cambios[chat] != antes, !lejosDelFinal, !enSalto, !buscador.abierto else { return }
+        pintada += 1
     }
 
     private func alAparecer() {
@@ -492,6 +503,7 @@ public struct VistaChat: View {
                             .task(id: lista.count) { await almacen.cargarPosteriores(chat: chat) }
                     }
                 }
+                .id(pintada)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
                 .background { SujetarElChat(ancla: ancla) }
@@ -526,7 +538,7 @@ public struct VistaChat: View {
                 // Al abrir ya sale por el final.
                 if let ultimo, antes != nil, !enSalto, !buscador.filtrando, !(trayendo && lejosDelFinal) {
                     ancla.soltar()
-                    withAnimation(animacionDelFinal) { lector.scrollTo(ultimo, anchor: .bottom) }
+                    withAnimation(.easeOut(duration: 0.2)) { lector.scrollTo(ultimo, anchor: .bottom) }
                 }
             }
             // La caja crece (algo espera para enviarse) o el ultimo gana su hora:
@@ -535,7 +547,7 @@ public struct VistaChat: View {
                 guard !lejosDelFinal, !enSalto, !buscador.abierto, let ultimo = cargados.last?.id else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                     ancla.soltar()
-                    withAnimation(animacionDelFinal) { lector.scrollTo(ultimo, anchor: .bottom) }
+                    withAnimation(.easeOut(duration: 0.2)) { lector.scrollTo(ultimo, anchor: .bottom) }
                 }
             }
             .onChange(of: saltos) { _, _ in
@@ -570,14 +582,6 @@ public struct VistaChat: View {
         .environment(\.agujaDelChat, buscador.filtrando ? buscador.texto : "")
         // Sin el relleno de los lados (12 y 12).
         .onGeometryChange(for: CGFloat.self) { max(0, $0.size.width - 24) } action: { anchoChat = $0 }
-    }
-
-    /// Lo que llega mientras la pantalla del chat aun entra va sin animar: se
-    /// quedaba a medio pintar (en el primer arranque, una llamada recien puesta
-    /// se veia como una nota).
-    private var animacionDelFinal: Animation? {
-        if UserDefaults.standard.bool(forKey: "PixPinAnimarSiempre") { return .easeOut(duration: 0.2) }
-        return Date().timeIntervalSince(entro) < 2 ? nil : .easeOut(duration: 0.2)
     }
 
     /// Cambia cuando lo hace el alto de lo del final sin que llegue nada nuevo.
