@@ -231,7 +231,7 @@ struct BurbujaImagen: View {
         // en Windows o aqui): `Chat/FotoAnotadaChat.swift`.
         FotoConLoAnotado(mensaje: mensaje, chat: chat, almacen: almacen, lado: hueco.width, alto: hueco.height, redondeo: 0) {
             if let suya {
-                MiniaturaVista(url: suya, lado: hueco.width, alto: hueco.height, redondeo: 0)
+                MiniaturaVista(url: suya, lado: hueco.width, alto: hueco.height, redondeo: 0, minimo: 200 * escala)
             } else {
                 Label(mensaje.nombre, systemImage: "photo").padding(10 * escala)
             }

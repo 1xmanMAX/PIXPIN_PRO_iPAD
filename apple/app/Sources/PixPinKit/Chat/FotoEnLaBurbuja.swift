@@ -18,10 +18,11 @@ enum EncajeDeFoto {
         return CGSize(width: ancho, height: (ancho * 1.35).rounded())
     }
 
-    /// `natural` dentro de `hueco`, entera. Solo se agranda con `agrandar`.
-    static func tamano(_ natural: CGSize, en hueco: CGSize, agrandar: Bool = false) -> CGSize {
+    /// `natural` dentro de `hueco`, entera. Solo se agranda con `agrandar`, o
+    /// hasta `minimo` de ancho si es muy pequena.
+    static func tamano(_ natural: CGSize, en hueco: CGSize, agrandar: Bool = false, minimo: CGFloat = 0) -> CGSize {
         guard natural.width > 0, natural.height > 0 else { return hueco }
-        let k = min(hueco.width / natural.width, hueco.height / natural.height, agrandar ? .infinity : 1)
+        let k = min(hueco.width / natural.width, hueco.height / natural.height, agrandar ? .infinity : max(1, minimo / natural.width))
         return CGSize(width: natural.width * k, height: natural.height * k)
     }
 }
