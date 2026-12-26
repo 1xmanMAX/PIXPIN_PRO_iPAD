@@ -25,12 +25,16 @@ on:
         type: choice
         default: general
         options: [general, tienda]
+      guia:
+        description: "Solo las capturas de la guia de funciones (sin .ipa ni pruebas)"
+        type: boolean
+        default: false
 
 # Solo se compila la ultima version: una subida nueva corta la que este en
 # marcha en su rama. (El nucleo se guarda en la cache nada mas compilarse.)
 concurrency:
   # La general y la de la tienda no se cortan entre si.
-  group: ipad-${{ github.ref }}-${{ inputs.version || 'general' }}
+  group: ipad-${{ github.ref }}-${{ inputs.version || 'general' }}${{ inputs.guia && '-guia' || '' }}
   cancel-in-progress: true
 
 env:
@@ -48,6 +52,7 @@ env:
 jobs:
   nucleo:
     name: Nucleo de Rust (pruebas)
+    if: ${{ !inputs.guia }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     defaults:
@@ -136,6 +141,7 @@ jobs:
       # Lo primero, lo que se instala en el iPhone: sale antes que las pruebas.
       - name: Compilar para el iPad (sin firmar) y montar el .ipa
         id: ipa
+        if: ${{ !inputs.guia }}
         run: herramientas/app.sh ipa
       - name: Subir el .ipa sin firmar
         if: ${{ !cancelled() && hashFiles('apple/dist/PinDesk*-sin-firmar.ipa') != '' }}
@@ -151,15 +157,25 @@ jobs:
       - name: Compilar para el simulador del iPad
         id: simulador
         # Si no compila para el iPhone, tampoco aqui: se acaba ya y se ve el error.
-        if: ${{ !cancelled() && steps.ipa.outcome == 'success' }}
+        if: ${{ !cancelled() && (steps.ipa.outcome == 'success' || inputs.guia) }}
         run: herramientas/app.sh simulador
       - name: Pruebas en el simulador del iPad
-        if: ${{ !cancelled() && steps.simulador.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.simulador.outcome == 'success' && !inputs.guia }}
         run: herramientas/app.sh pruebas
       - name: Capturas de cada seccion en iPhone y iPad (simulador)
-        if: ${{ !cancelled() && steps.simulador.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.simulador.outcome == 'success' && !inputs.guia }}
         continue-on-error: true
         run: herramientas/app.sh capturas
+      - name: Capturas de la guia de funciones
+        if: ${{ !cancelled() && steps.simulador.outcome == 'success' && inputs.guia }}
+        run: herramientas/app.sh guia
+      - name: Subir las capturas de la guia
+        if: ${{ !cancelled() && hashFiles('apple/dist/guia/*.png') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: PinDesk-guia
+          path: apple/dist/guia
+          retention-days: 30
       - name: Subir las capturas
         if: ${{ !cancelled() && hashFiles('apple/dist/capturas/*.png') != '' }}
         uses: actions/upload-artifact@v4

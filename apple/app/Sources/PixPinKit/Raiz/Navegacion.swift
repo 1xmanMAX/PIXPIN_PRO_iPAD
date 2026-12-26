@@ -220,6 +220,7 @@ public final class Navegacion: ObservableObject {
         }
         // `-PixPinAbrir <fichero>`: lo abre con su visor (`AbrirAlArrancar.swift`).
         AbrirAlArrancar.preparar()
+        ParaLaGuia.preparar()
         return n
     }()
 

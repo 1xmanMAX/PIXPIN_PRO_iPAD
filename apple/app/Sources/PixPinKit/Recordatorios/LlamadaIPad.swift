@@ -477,7 +477,7 @@ final class ModeloLlamada: ObservableObject {
 extension Llamada {
     /// Las que estan sonando ahora, por mensaje (dos a la vez se apilan).
     @MainActor private static var sonando: [String: UIWindow] = [:]
-    @MainActor private static var modelos: [String: ModeloLlamada] = [:]
+    @MainActor static var modelos: [String: ModeloLlamada] = [:]
     /// La ventana que tenia el teclado antes de la llamada.
     @MainActor private static weak var anterior: UIWindow?
 
