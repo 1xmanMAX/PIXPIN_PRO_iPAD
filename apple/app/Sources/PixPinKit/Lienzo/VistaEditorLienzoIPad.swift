@@ -512,7 +512,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, EscribeSinCampo, U
                                                 anchoPx: Float(mundo.width * z), altoPx: Float(mundo.height * z))
                 guard var l = try? leerLienzo(plano) else { return nil }
                 if let deNoche { l.fondo = deNoche }
-                guard Self.esOscuro(l.fondo) else { return l }
+                guard deNoche != nil || Self.esOscuro(l.fondo) else { return l }
                 var cache: [ColorLienzo: ColorLienzo] = [:]
                 return l.sobrePapel(l.fondo, cache: &cache)
             }.value
@@ -568,7 +568,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, EscribeSinCampo, U
             clave = (version, origen.x, origen.y, zoom, w, h)
         }
         versionVista = version
-        // De noche (el modo noche comun), el papel claro se ve oscuro.
+        // Con su ☀/☾ tocado, el papel elegido en vez del suyo.
         let deNoche = modelo.papelDeVista
         // En un cuaderno, la mesa gris alrededor de las hojas (cada hoja
         // pinta su papel).
@@ -581,7 +581,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, EscribeSinCampo, U
         // Papel oscuro: la tinta adaptada para que se lea (el negro de la
         // letra pasa a claro), como `contraste::adaptar` de Windows.
         let p = leido.fondo
-        if Self.esOscuro(p) {
+        if deNoche != nil || Self.esOscuro(p) {
             if p != papelDeLaCache {
                 coloresOscuros = [:]
                 papelDeLaCache = p
@@ -733,7 +733,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, EscribeSinCampo, U
         editor.ponerPapelDeVista(papel: modelo.papelDeVista.map { [Float($0.r), Float($0.g), Float($0.b)] })
     }
 
-    /// El modo noche comun cambio: el papel se pinta otra vez.
+    /// Cambio de dia a noche (o al reves): el papel se pinta otra vez.
     func cambioDeNoche() {
         cuadernoCambio()
         clave = nil
@@ -823,7 +823,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, EscribeSinCampo, U
             }
             return
         }
-        guard let redonda = PintorDeHojas.enRedondo(img, papelDeNoche: modelo.papelOscuro),
+        guard let redonda = PintorDeHojas.enRedondo(img, papelDeNoche: modelo.verOscuro),
               let png = PintorDeHojas.png(redonda) else {
             UINotificationFeedbackGenerator().notificationOccurred(.error)
             return

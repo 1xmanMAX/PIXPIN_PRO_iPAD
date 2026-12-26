@@ -73,11 +73,10 @@ public struct EditorLienzoIPad: View {
                         }
                     }
             }
-            // ☀/☾ cambia el papel de verdad (Windows 36e192f9, el Mac
-            // 80d5f8f5): sustituye al modo noche de «⋯»; en el iPhone va ahi.
+            // El lienzo tiene su ☀/☾, y no sigue al modo noche comun.
             BarraVisorIPad(tipo: "Lienzo", icono: "scribble.variable", titulo: carga.titulo ?? tituloDePartida,
                            formato: formatoDeFoto,
-                           nocheEnMas: modeloSinFondo == nil,
+                           nocheEnMas: false,
                            masOpciones: masCompacto) {
                 if case let .listo(modelo) = carga.estado {
                     if let salto = SaltosDeLienzo.vuelta(a: modelo.referencia) {
@@ -159,12 +158,6 @@ public struct EditorLienzoIPad: View {
     private var quietudDelLienzo: QuietudDelVisor {
         if case let .listo(m) = carga.estado { return m.quietud }
         return sinLienzo
-    }
-
-    /// El modelo ya abierto, si no lleva fondo fijo (el ☀/☾ cambia su papel).
-    private var modeloSinFondo: ModeloEditorLienzo? {
-        if case let .listo(m) = carga.estado, m.fondo == nil { return m }
-        return nil
     }
 
     /// Anotando una foto, su formato (PNG, JPG…) en la barra; en un lienzo,
@@ -623,15 +616,15 @@ struct PastillaDelCuaderno: View {
     }
 }
 
-/// **Claro u oscuro** (Windows 36e192f9, Android 0.286): el papel blanco o
-/// el de noche, con su deshacer. El sol si el papel es de noche; la luna si no.
+/// **De dia o de noche**, solo este lienzo y solo la vista: el sol si se ve de
+/// noche; la luna si no.
 struct BotonPapelLienzo: View {
     @ObservedObject var modelo: ModeloEditorLienzo
     let enMenu: Bool
 
     var body: some View {
-        let texto = modelo.papelOscuro ? "Papel claro" : "Papel oscuro"
-        let icono = modelo.papelOscuro ? "sun.max" : "moon"
+        let texto = modelo.verOscuro ? "Modo día" : "Modo noche"
+        let icono = modelo.verOscuro ? "sun.max" : "moon"
         Button { modelo.alternarDiaNoche() } label: {
             if enMenu { Label(texto, systemImage: icono) } else { Image(systemName: icono) }
         }

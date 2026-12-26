@@ -63,7 +63,7 @@ final class HerramientasDeTinta {
         let ruta = FileManager.default.temporaryDirectory
             .appendingPathComponent("pixpin-herramientas-\(UUID().uuidString).excalidraw").path
         guard let ed = try? EditorLienzo.deFichero(ruta: ruta, crear: true) else { return nil }
-        let m = ModeloEditorLienzo(editor: ed, nucleo: nucleo, titulo: "")
+        let m = ModeloEditorLienzo(editor: ed, nucleo: nucleo, titulo: "", nocheDeLaApp: true)
         m.sitioHerramientas = "lector"
         m.noSirven = noSirven
         m.editorFuera = { [weak self] in self?.elegidoEn }
