@@ -285,6 +285,9 @@ final class SistemaTests: XCTestCase {
         XCTAssertEqual(ActividadesEnVivo.proximo([a("hecho", 60, hecho: true), a("luego", 1200), a("antes", 600), a("paso", -5)],
                                                  ahora: ahora)?.titulo, "antes")
         XCTAssertNil(ActividadesEnVivo.proximo([a("mañana", 86_400)], ahora: ahora))
+        // La lista: los de un dia, en orden y sin lo hecho.
+        XCTAssertEqual(ActividadesEnVivo.lista([a("tarde", 50_000), a("ya", 60, hecho: true), a("pronto", 600), a("lejos", 200_000)],
+                                               ahora: ahora).map(\.titulo), ["pronto", "tarde"])
     }
 
     /// Hecho y no hecho desde el widget, de verdad: la tarea se tacha, su

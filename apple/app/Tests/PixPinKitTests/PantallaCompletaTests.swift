@@ -51,7 +51,43 @@ final class PantallaCompletaTests: XCTestCase {
         XCTAssertEqual(BotonDeLimpio.altura(alto: 850, guardada: -1), 663, accuracy: 0.01)
         XCTAssertLessThanOrEqual(BotonDeLimpio.altura(alto: 390, guardada: -1), 390 - 23)
         XCTAssertEqual(BotonDeLimpio.altura(alto: 800, guardada: 0.5), 400)
-        XCTAssertGreaterThanOrEqual(BotonDeLimpio.altura(alto: 800, guardada: 0), 80)
+        XCTAssertGreaterThanOrEqual(BotonDeLimpio.altura(alto: 800, guardada: 0), 150, "cabe la ✕ encima")
+    }
+
+    /// Dos planos abiertos a la vez, y de uno a otro.
+    @MainActor func testVariosDocumentosAbiertos() {
+        let nav = Navegacion()
+        let a = Visor.plano(url: URL(fileURLWithPath: "/a.dwg"), titulo: "A")
+        let b = Visor.plano(url: URL(fileURLWithPath: "/b.dwg"), titulo: "B")
+        nav.abrir(a)
+        nav.esconderVisor()
+        XCTAssertNil(nav.visor)
+        XCTAssertEqual(nav.abiertos.map(\.id), [a.id], "sigue abierto")
+        nav.abrir(b)
+        XCTAssertEqual(nav.abiertos.map(\.id), [a.id, b.id])
+        nav.cambiar(a: a.id)
+        XCTAssertEqual(nav.visor?.id, a.id)
+        XCTAssertEqual(nav.abiertos.count, 2, "el otro no se cierra al pasar")
+        nav.cerrarVisor()
+        XCTAssertEqual(nav.abiertos.map(\.id), [b.id])
+        // Abrirlo otra vez vuelve al que estaba.
+        nav.abrir(b)
+        XCTAssertEqual(nav.abiertos.count, 1)
+        // Lo que se abre encima sin haberlo dejado lo sustituye, como siempre.
+        nav.cerrarVisor()
+        nav.abrir(a)
+        nav.abrir(b)
+        XCTAssertEqual(nav.abiertos.map(\.id), [b.id])
+        // Un video no se queda sonando escondido.
+        nav.abrir(.medio(url: URL(fileURLWithPath: "/v.mp4"), titulo: "V"))
+        nav.esconderVisor()
+        XCTAssertTrue(nav.abiertos.isEmpty)
+        // Y nunca mas de cinco.
+        for i in 0 ..< 8 {
+            nav.abrir(.plano(url: URL(fileURLWithPath: "/\(i).dwg"), titulo: "\(i)"))
+            nav.esconderVisor()
+        }
+        XCTAssertEqual(nav.abiertos.count, Navegacion.topeDeAbiertos)
     }
 
     @MainActor func testUnToqueLoDejaVerYa() {

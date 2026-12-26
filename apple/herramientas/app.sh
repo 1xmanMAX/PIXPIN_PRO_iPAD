@@ -144,6 +144,54 @@ pruebas)
     correr "$DIST/pruebas.log" test "${comun[@]}" -configuration Debug -destination "id=$udid" \
         ARCHS=arm64 ONLY_ACTIVE_ARCH=YES DEAD_CODE_STRIPPING=NO
     ;;
+guia)
+    # Lo que solo sale con un gesto o con datos, para la guia de las funciones
+    # (`-PixPinGuia`, `Raiz/ParaLaGuia.swift`) -> dist/guia
+    app="$DERIVADOS/Build/Products/Debug-iphonesimulator/PixPin.app"
+    mkdir -p "$DIST/guia"
+    udid="$(simulador iPhone)"
+    xcrun simctl boot "$udid" 2>/dev/null || true
+    xcrun simctl bootstatus "$udid" -b >/dev/null
+    xcrun simctl install "$udid" "$app"
+    xcrun simctl ui "$udid" appearance light || true
+    datos="$(xcrun simctl get_app_container "$udid" $ID data)"
+    mkdir -p "$datos/Documents"
+    cp "$APPLE/app/Tests/PixPinKitTests/Muestras/"* "$datos/Documents/"
+    foto() { # nombre, segundos y los argumentos
+        local nombre="$1" espera="$2"; shift 2
+        xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+        xcrun simctl launch "$udid" $ID "$@" -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+        sleep "$espera"
+        xcrun simctl io "$udid" screenshot "$DIST/guia/$nombre.png" >/dev/null 2>&1 || true
+    }
+    foto vacia 14 -PixPinSeccion proyectos
+    rm -f "$DIST/guia/vacia.png"
+    foto envivo 5 -PixPinSeccion envivo
+    for que in avisos proximos hora hora-llamada arco arco-llamada pendientes video-corto video-corto-2 stickers stickers-panel karaoke llamada-texto llamada-video grabar-video; do
+        foto "$que" 10 -PixPinSeccion proyectos -PixPinGuia "$que"
+        # Otra vez, un poco despues: si cambia, algo se repinta tarde.
+        if [[ "$que" == avisos ]]; then
+            sleep 6
+            xcrun simctl io "$udid" screenshot "$DIST/guia/avisos-despues.png" >/dev/null 2>&1 || true
+            sample "$(pgrep -f 'PixPin.app/PixPin' | head -1)" 2 -file "$DIST/guia-muestra.txt" >/dev/null 2>&1 || true
+            grep -m1 -A70 "com.apple.main-thread" "$DIST/guia-muestra.txt" | cut -c1-190 || true
+        fi
+    done
+    foto abiertos 16 -PixPinSeccion proyectos -PixPinGuia abiertos
+    # Y de noche.
+    xcrun simctl ui "$udid" appearance dark || true
+    for que in avisos video-corto pendientes proximos; do
+        foto "$que-noche" 10 -PixPinSeccion proyectos -PixPinGuia "$que"
+    done
+    xcrun simctl ui "$udid" appearance light || true
+    # La isla de verdad: con avisos puestos y otra app delante.
+    foto isla 12 -PixPinSeccion proyectos -PixPinGuia avisos
+    xcrun simctl launch "$udid" com.apple.Preferences >/dev/null || true
+    sleep 4
+    xcrun simctl io "$udid" screenshot "$DIST/guia/isla.png" >/dev/null 2>&1 || true
+    xcrun simctl shutdown "$udid" || true
+    ls "$DIST/guia"
+    ;;
 capturas)
     # Fotos de cada seccion en un iPhone y en un iPad del simulador, para ver
     # la interfaz sin tener el aparato (la app ya compilada con `simulador`).
@@ -222,7 +270,7 @@ capturas)
         done
         # Un PDF a media lectura (sin barras), anotando, y un levantamiento con sus simbolos.
         python3 "$APPLE/herramientas/levantamiento-de-muestra.py" > "$datos/Documents/levantamiento.csv"
-        for foto in "muestra.pdf leyendo" "muestra.pdf tintas" "muestra.pdf estilo" "muestra.ifc paseo" "muestra.xlsx leyendo-xlsx" "muestra.md elegido" "muestra.pdf hojas" "muestra.pdf limpio" "letras-cad.dxf limpio-dwg" "muestra.pdf compartir" "muestra.docx espacios" "muestra.epub leyendo-epub" "levantamiento.csv puntos" "levantamiento.csv puntos-lista" "letras-cad.dxf letras"; do
+        for foto in "muestra.pdf leyendo" "muestra.pdf tintas" "muestra.pdf estilo" "muestra.ifc paseo" "muestra.xlsx leyendo-xlsx" "muestra.md elegido" "muestra.pdf hojas" "muestra.pdf limpio" "muestra.pdf dejado" "muestra.pdf limpio-cerrado" "letras-cad.dxf limpio-dwg" "muestra.pdf compartir" "muestra.docx espacios" "muestra.epub leyendo-epub" "levantamiento.csv puntos" "levantamiento.csv puntos-lista" "letras-cad.dxf letras"; do
             read -r nombre modo <<< "$foto"
             xcrun simctl terminate "$udid" $ID 2>/dev/null || true
             xcrun simctl launch "$udid" $ID -PixPinAbrir "$nombre" -PixPinModo "$(sed "s/-xlsx$//;s/-dwg$//" <<< "$modo")" \

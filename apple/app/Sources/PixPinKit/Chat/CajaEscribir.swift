@@ -76,16 +76,11 @@ enum MedidasIsla {
     static let margenX: CGFloat = 7
     static let arriba: CGFloat = 6
     static let abajo: CGFloat = 9
-    static let rellenoX: CGFloat = 6
-    static let rellenoY: CGFloat = 4
-    static let radio: CGFloat = 22
-    /// Lo alto del campo con una linea, y el lado del clip.
-    static let fila: CGFloat = 44
-    /// El lado del boton de la voz (o enviar).
-    static let boton: CGFloat = fila + 4
+    /// Lo alto con una linea, y el lado del clip y del boton de la voz (o
+    /// enviar).
+    static let boton: CGFloat = 46
     static let textoX: CGFloat = 14
     static let textoArriba: CGFloat = 11
-    static let textoAbajo: CGFloat = 11
     /// La letra de lo que se escribe.
     static let letra: CGFloat = 16
     /// Lo mas que crece la caja antes de desplazarse, en lineas.
@@ -115,6 +110,7 @@ struct IslaDeEscribir: View {
     let adjuntar: (AccionAdjuntar) -> Void
     @Environment(\.escalaChat) private var f
     @ObservedObject private var grabadora = GrabadoraVoz.compartida
+    @ObservedObject private var pendientes = PendientesDelChat.compartido
     @State private var hoja = false
     /// Compacto (el iPhone): la hoja de adjuntar sale abajo a lo ancho.
     @Environment(\.horizontalSizeClass) private var clase
@@ -123,6 +119,9 @@ struct IslaDeEscribir: View {
 
     private var hayTexto: Bool { !borrador.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var grabandoAqui: Bool { grabadora.grabando(en: chat) }
+    private var esperan: [PendienteDelChat] { pendientes.porChat[chat] ?? [] }
+    /// Hay algo que enviar.
+    private var hayAlgo: Bool { hayTexto || !esperan.isEmpty }
 
     var body: some View {
         VStack(spacing: 4) {
@@ -132,24 +131,48 @@ struct IslaDeEscribir: View {
     }
 
     private var isla: some View {
-        HStack(alignment: .bottom, spacing: MedidasIsla.rellenoX * f) {
-            campo
-            if hayTexto, !grabandoAqui {
-                BotonDeEnviar(texto: borrador, lado: MedidasIsla.boton * f, letra: 20 * f, enviar: enviar, enviarCon: enviarCon)
-            } else {
-                botonDeVoz
+        // Una sola pieza: arriba, lo que espera; debajo, adjuntar, lo escrito y
+        // a la derecha el microfono o enviar.
+        VStack(spacing: 0) {
+            AdjuntosPorEnviar(chat: chat, f: f)
+            HStack(alignment: .bottom, spacing: 0) {
+                if !grabandoAqui { clip }
+                campo
+                if hayAlgo, !grabandoAqui {
+                    BotonDeEnviar(texto: hayTexto ? borrador : esperan.first?.rotulo ?? "", lado: MedidasIsla.boton * f, letra: 20 * f,
+                                  enviar: enviar, enviarCon: enviarCon)
+                } else {
+                    if !grabandoAqui {
+                        chico("face.smiling", "Stickers") { adjuntar(.stickers) }
+                        chico("video.circle", "Grabar un vídeo corto") { adjuntar(.videoCorto) }
+                    }
+                    botonDeVoz
+                }
             }
         }
-        .padding(.horizontal, MedidasIsla.rellenoX * f)
-        .padding(.vertical, MedidasIsla.rellenoY * f)
+        .animation(.easeOut(duration: 0.18), value: esperan)
+        .padding(.horizontal, 3 * f)
+        .padding(.vertical, 1 * f)
         // De cristal, como las pastillas de arriba.
-        .cristal(RoundedRectangle(cornerRadius: (MedidasIsla.radio + MedidasIsla.rellenoY) * f, style: .continuous))
+        .cristal(RoundedRectangle(cornerRadius: (MedidasIsla.boton / 2 + 1) * f, style: .continuous))
         .padding(.horizontal, MedidasIsla.margenX * f)
         .padding(.top, MedidasIsla.arriba * f)
         .padding(.bottom, MedidasIsla.abajo * f)
     }
 
-    /// La pastilla: lo escrito (o el cronometro, grabando) y el clip.
+    private func chico(_ simbolo: String, _ nombre: String, _ hacer: @escaping () -> Void) -> some View {
+        Button(action: hacer) {
+            Image(systemName: simbolo)
+                .font(.system(size: 20 * f, weight: .medium))
+                .foregroundStyle(Paleta.chat.campoApagado)
+                .frame(width: 38 * f, height: MedidasIsla.boton * f)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(nombre)
+    }
+
+    /// Lo escrito (o el cronometro, grabando).
     private var campo: some View {
         HStack(alignment: .bottom, spacing: 0) {
             if grabandoAqui, case let .grabando(_, desde) = grabadora.estado {
@@ -159,18 +182,19 @@ struct IslaDeEscribir: View {
                         Text(FormatoVoz.marca(ms: Int64(contexto.date.timeIntervalSince(desde) * 1000)))
                             .font(.system(size: MedidasIsla.letra * f).monospacedDigit())
                             .foregroundStyle(Paleta.chat.grabando)
-                        Text("Grabando… pulsa ■ para mandarla")
+                        Text("Grabando… pulsa ■ para parar")
                             .font(.system(size: 13 * f))
                             .foregroundStyle(Paleta.chat.campoApagado)
                             .lineLimit(1)
                     }
                 }
                 .padding(.leading, MedidasIsla.textoX * f)
-                .frame(maxWidth: .infinity, minHeight: MedidasIsla.fila * f, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: MedidasIsla.boton * f, alignment: .leading)
             } else {
                 CampoDeEscribir(texto: $borrador, tamano: MedidasIsla.letra * f,
                                 lineas: MedidasIsla.lineas, foco: foco,
-                                enviar: enviar, escaparVacio: escaparVacio, pegarAdjuntos: pegarAdjuntos)
+                                enviar: enviar, escaparVacio: escaparVacio, pegarAdjuntos: pegarAdjuntos,
+                                alSticker: { d in Task { await almacen.hacerSticker(de: d, para: chat) } })
                     .overlay(alignment: .topLeading) {
                         if borrador.isEmpty {
                             Text(Lengua.t("chat-escribe"))
@@ -179,16 +203,11 @@ struct IslaDeEscribir: View {
                                 .allowsHitTesting(false)
                         }
                     }
-                    .padding(.leading, MedidasIsla.textoX * f)
-                    .padding(.trailing, hayTexto ? MedidasIsla.textoX * f : 0)
-                    .padding(.top, MedidasIsla.textoArriba * f)
-                    .padding(.bottom, MedidasIsla.textoAbajo * f)
-                    .frame(minHeight: MedidasIsla.fila * f)
-                if !hayTexto { clip }
+                    .padding(.horizontal, 2 * f)
+                    .padding(.vertical, (MedidasIsla.textoArriba + 2) * f)
+                    .frame(minHeight: MedidasIsla.boton * f)
             }
         }
-        .background(Paleta.chat.campo.opacity(0.55),
-                    in: RoundedRectangle(cornerRadius: min(MedidasIsla.radio * f, MedidasIsla.fila * f / 2)))
     }
 
     private var clip: some View {
@@ -196,7 +215,7 @@ struct IslaDeEscribir: View {
             Image(systemName: "paperclip")
                 .font(.system(size: 19 * f, weight: .medium))
                 .foregroundStyle(Paleta.chat.campoApagado)
-                .frame(width: MedidasIsla.fila * f, height: MedidasIsla.fila * f)
+                .frame(width: MedidasIsla.boton * f, height: MedidasIsla.boton * f)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -238,11 +257,12 @@ struct IslaDeEscribir: View {
             }
         }
         .disabled(vozOcupadaEnOtro)
-        .accessibilityLabel(grabandoAqui ? "Parar y mandar la nota de voz" : "Grabar una nota de voz")
+        .accessibilityLabel(grabandoAqui ? "Parar de grabar" : "Grabar una nota de voz")
     }
 
     private func pulsarVoz() {
-        grabadora.alternar(en: chat, almacen: almacen)
+        // Al parar se queda en la caja: se oye, se envia o se le pone hora.
+        grabadora.alternar(en: chat, almacen: almacen, espera: true)
     }
 
     /// Grabando en otro chat, o guardando: el microfono espera.
@@ -282,13 +302,16 @@ enum AccionAdjuntar: Hashable {
     case levantamiento
     /// Escanear un documento con la camara: un PDF al chat.
     case escanear
+    /// Un mensaje de video corto, y la coleccion de stickers.
+    case videoCorto, stickers
 
     static func == (a: AccionAdjuntar, b: AccionAdjuntar) -> Bool {
         switch (a, b) {
         case (.foto, .foto), (.archivo, .archivo), (.lienzo, .lienzo), (.nota, .nota),
              (.tareas, .tareas), (.tabla, .tabla), (.camara, .camara), (.proyecto, .proyecto),
              (.pagina, .pagina), (.figura, .figura), (.pedirFigura, .pedirFigura), (.carpeta, .carpeta),
-             (.levantamiento, .levantamiento), (.escanear, .escanear): true
+             (.levantamiento, .levantamiento), (.escanear, .escanear), (.videoCorto, .videoCorto),
+             (.stickers, .stickers): true
         case let (.pegar(x), .pegar(y)): x == y
         case let (.mini(x), .mini(y)): x == y
         case let (.voz(x), .voz(y)): x == y
@@ -315,6 +338,8 @@ enum AccionAdjuntar: Hashable {
         case .carpeta: h.combine(14)
         case .levantamiento: h.combine(15)
         case .escanear: h.combine(16)
+        case .videoCorto: h.combine(17)
+        case .stickers: h.combine(18)
         }
     }
 }
@@ -504,11 +529,14 @@ struct CampoDeEscribir: UIViewRepresentable {
     let enviar: () -> Void
     let escaparVacio: () -> Bool
     let pegarAdjuntos: (UITextView) -> Bool
+    /// Un sticker del teclado de emojis (sus datos).
+    var alSticker: ((Data) -> Void)?
 
     func makeCoordinator() -> Coordinador { Coordinador(self) }
 
     func makeUIView(context: Context) -> TextoDeLaIsla {
         let tv = TextoDeLaIsla()
+        tv.supportsAdaptiveImageGlyph = alSticker != nil
         tv.backgroundColor = .clear
         tv.font = .systemFont(ofSize: tamano)
         tv.textColor = .label
@@ -570,7 +598,20 @@ struct CampoDeEscribir: UIViewRepresentable {
         init(_ padre: CampoDeEscribir) { self.padre = padre }
 
         func textViewDidChange(_ tv: UITextView) {
+            sacarStickers(tv)
             padre.texto = tv.text
+        }
+
+        /// Los stickers del teclado entran como letras: fuera del texto y a la
+        /// caja, para enviarlos.
+        private func sacarStickers(_ tv: UITextView) {
+            guard let alSticker = padre.alSticker, tv.textStorage.length > 0 else { return }
+            var hallados: [(NSRange, Data)] = []
+            tv.textStorage.enumerateAttribute(.adaptiveImageGlyph, in: NSRange(location: 0, length: tv.textStorage.length)) { v, r, _ in
+                if let g = v as? NSAdaptiveImageGlyph { hallados.append((r, g.imageContent)) }
+            }
+            for (r, _) in hallados.reversed() { tv.textStorage.deleteCharacters(in: r) }
+            for (_, d) in hallados { alSticker(d) }
         }
 
         func textView(_ tv: UITextView, shouldChangeTextIn range: NSRange, replacementText t: String) -> Bool {

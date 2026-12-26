@@ -762,12 +762,9 @@ extension MenuDeMensaje {
             // La hoja propia de dia y hora (Windows fee52fc5).
             Button {
                 let c = self.c, m = self.m
-                if QuienLlama.esLlamada(m) {
-                    HojaDeFecha.pedir(titulo: Lengua.t("fecha-titulo-llamada")) { c.recordar(m, en: $0) }
-                } else {
-                    // Con la forma: avisar o llamar.
-                    AvisosDelChat.pedir(m.resumen.isEmpty ? m.nombre : m.resumen) { c.recordar(m, $0) }
-                }
+                // Con la forma: avisar o llamar.
+                AvisosDelChat.pedir(m.resumen.isEmpty ? m.nombre : m.resumen,
+                                    forma: QuienLlama.esLlamada(m) ? .llamada : nil) { c.recordar(m, $0) }
             } label: { Label(Lengua.t("fecha-elegir"), systemImage: "calendar") }
             Button { c.escritura = .hora(m) } label: { Label(Lengua.t("chat-recordar-hora"), systemImage: "pencil") }
         } label: {

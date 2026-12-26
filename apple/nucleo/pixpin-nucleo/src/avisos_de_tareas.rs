@@ -41,10 +41,14 @@ pub(crate) fn niveles(raiz: &Path) -> Niveles {
 /// Lo que va en el sitio de la tarea cuando el nivel es del mensaje entero.
 const EL_MENSAJE: &str = "@mensaje";
 
-/// Si la nota `mensaje` con hora llama en vez de avisar (elegido a mano; sin
-/// elegir, avisa).
-pub(crate) fn llama(niveles: &Niveles, mensaje: &str) -> bool {
-    avisos::nivel(niveles, mensaje, EL_MENSAJE, Nivel::Tarjeta) == Nivel::Llamada
+/// Como avisa un mensaje con hora, si se eligio a mano: 1 avisa, 2 llama y 0
+/// sin elegir (una nota avisa; una de voz, llama).
+pub(crate) fn como_avisa(niveles: &Niveles, mensaje: &str) -> u8 {
+    match niveles.get(&avisos::clave(mensaje, EL_MENSAJE)) {
+        Some(Nivel::Llamada) => 2,
+        Some(_) => 1,
+        None => 0,
+    }
 }
 
 /// Lo de `[avisos]` en Ajustes › Tareas.
@@ -149,10 +153,10 @@ impl Nucleo {
         Ok(avisos::recado(Nivel::Voz, ruta, String::new()).0.map(|r| r.display().to_string()))
     }
 
-    /// Si un mensaje con hora **llama** en vez de avisar (solo de este equipo,
-    /// como el nivel de las tareas).
-    pub fn mensaje_llama(&self, mensaje: String) -> bool {
-        llama(&niveles(self.ruta()), &mensaje)
+    /// **Como avisa** un mensaje con hora (solo de este equipo, como el nivel de
+    /// las tareas): 1 avisa, 2 llama, 0 si no se eligio.
+    pub fn como_avisa_mensaje(&self, mensaje: String) -> u8 {
+        como_avisa(&niveles(self.ruta()), &mensaje)
     }
 
     /// Que el mensaje llame a su hora, o solo avise.
@@ -212,14 +216,14 @@ mod pruebas {
         let m = n.escribir_nota(chat.clone(), "llamar a Ana".into(), None).unwrap();
         n.volver_a_recordar(chat, m.id.clone(), crate::ahora_ms() + 3_600_000).unwrap();
         // Sin elegir nada, solo avisa.
-        assert!(!n.mensaje_llama(m.id.clone()));
+        assert_eq!(n.como_avisa_mensaje(m.id.clone()), 0);
         assert_eq!(n.recordatorios(0).unwrap()[0].nivel, 0);
         n.poner_mensaje_llama(m.id.clone(), true).unwrap();
-        assert!(n.mensaje_llama(m.id.clone()));
+        assert_eq!(n.como_avisa_mensaje(m.id.clone()), 2);
         assert_eq!(n.recordatorios(0).unwrap()[0].nivel, 2);
         n.poner_mensaje_llama(m.id.clone(), false).unwrap();
-        assert!(!n.mensaje_llama(m.id));
-        assert_eq!(n.recordatorios(0).unwrap()[0].nivel, 0);
+        assert_eq!(n.como_avisa_mensaje(m.id), 1);
+        assert_eq!(n.recordatorios(0).unwrap()[0].nivel, 1);
         let _ = std::fs::remove_dir_all(&r);
     }
 

@@ -532,7 +532,8 @@ struct VistaHojaIPad: View {
             modelo.cerrar()
             tinta.guardarYa()
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)
+            .merge(with: NotificationCenter.default.publisher(for: .pindeskVisorSeEsconde))) { _ in
             modelo.cerrar()
             tinta.guardarYa()
         }

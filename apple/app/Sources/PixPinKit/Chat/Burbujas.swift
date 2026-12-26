@@ -69,6 +69,10 @@ struct BurbujaChat: View {
         if esNotaSencilla, !respondeAAlgo, let aviso {
             TarjetaDeAviso(mensaje: mensaje, aviso: aviso, chat: chat, almacen: almacen) { pie(.white.opacity(0.85)) }
                 .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 20 * escala, style: .continuous))
+        } else if Stickers.es(mensaje) {
+            BurbujaSticker(mensaje: mensaje, aviso: aviso, chat: chat, almacen: almacen) { pie(Paleta.chat.horaMia) }
+        } else if VideoCorto.es(mensaje) {
+            BurbujaVideoCorto(mensaje: mensaje, aviso: aviso, chat: chat, almacen: almacen) { pie(Paleta.chat.horaMia) }
         } else {
             normal
         }

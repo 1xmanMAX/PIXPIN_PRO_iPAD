@@ -127,9 +127,10 @@ final class RecordatoriosHorarioTests: XCTestCase {
         XCTAssertTrue(Llamada.tocaColgar(.sonando, desde: t0, ahora: t0.addingTimeInterval(45), acaboEn: nil))
         XCTAssertFalse(Llamada.tocaColgar(.contestada, desde: t0, ahora: t0.addingTimeInterval(500), acaboEn: nil),
                        "mientras suena la nota no cuelga")
-        XCTAssertTrue(Llamada.tocaColgar(.contestada, desde: t0, ahora: t0.addingTimeInterval(11), acaboEn: t0.addingTimeInterval(2)))
-        XCTAssertFalse(Llamada.tocaColgar(.contestada, desde: t0, ahora: t0.addingTimeInterval(11), acaboEn: t0.addingTimeInterval(10)),
-                       "da tiempo a repetir o a marcarla hecha")
+        XCTAssertTrue(Llamada.tocaColgar(.contestada, desde: t0, ahora: t0.addingTimeInterval(302), acaboEn: t0.addingTimeInterval(2)),
+                      "solo si se queda olvidada")
+        XCTAssertFalse(Llamada.tocaColgar(.contestada, desde: t0, ahora: t0.addingTimeInterval(62), acaboEn: t0.addingTimeInterval(2)),
+                       "acabado el recado sigue: se puede repetir")
         XCTAssertEqual(Llamada.titulo("  "), "Llamada")
         XCTAssertTrue(Llamada.aunSuena(t0, ahora: t0.addingTimeInterval(60)))
         XCTAssertFalse(Llamada.aunSuena(t0, ahora: t0.addingTimeInterval(11 * 60)), "eso ya es una llamada perdida")

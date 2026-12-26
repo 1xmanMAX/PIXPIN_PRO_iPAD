@@ -16,7 +16,7 @@
 use std::path::{Path, PathBuf};
 
 use pindesk_proyecto::almacen;
-use pindesk_proyecto::cuaderno::{Clase, Cuaderno, Mensaje};
+use pindesk_proyecto::cuaderno::{self, Clase, Cuaderno, Mensaje};
 
 use crate::chats::validar_chat;
 use crate::{ErrorNucleo, Nucleo};
@@ -35,6 +35,19 @@ pub struct LlamadaSecreta {
     pub nombre: String,
     pub chat: String,
     pub mensaje: String,
+    /// Lo que se dice en ella, si ya se paso a texto (con sus `[m:ss]`).
+    #[uniffi(default = "")]
+    pub texto: String,
+}
+
+/// Como empieza el nombre de un **mensaje de video corto** (el redondo, como en
+/// Telegram): `videomensaje-<forma>-<fecha>.mp4`. Para los demas aparatos es
+/// un video mas.
+pub const VIDEO_CORTO: &str = "videomensaje-";
+
+/// Si `m` es un mensaje de video corto.
+pub fn es_video_corto(m: &Mensaje) -> bool {
+    m.nombre.starts_with(VIDEO_CORTO) && cuaderno::es_video(m)
 }
 
 fn clave_quien(mensaje: &str) -> String {
@@ -88,7 +101,13 @@ pub fn nombre_de_la_llamada(nombre: &str) -> String {
 /// Quien llama en `m`: el que se le puso al programarla y, si no, el nombre
 /// de la nota sin extension.
 pub fn quien_llama_en(raiz: &Path, m: &Mensaje) -> String {
-    quien_llama(raiz, &m.id).unwrap_or_else(|| nombre_de_la_llamada(&m.nombre))
+    quien_llama(raiz, &m.id).unwrap_or_else(|| {
+        if es_video_corto(m) {
+            "Mensaje de vídeo".into()
+        } else {
+            nombre_de_la_llamada(&m.nombre)
+        }
+    })
 }
 
 /// **Si un recordatorio vencido es una llamada secreta**: el mensaje `id`
@@ -102,7 +121,8 @@ pub fn de_un_cuaderno(
     audio: impl Fn(&str) -> Option<PathBuf>,
 ) -> Option<LlamadaSecreta> {
     let m = c.mensajes.iter().find(|m| m.id == id)?;
-    if m.clase != Some(Clase::Voz) {
+    let video = es_video_corto(m);
+    if m.clase != Some(Clase::Voz) && !video {
         return None;
     }
     let ruta = audio(m.ruta.as_deref()?)?;
@@ -114,6 +134,13 @@ pub fn de_un_cuaderno(
         nombre: quien_llama_en(raiz, m),
         chat: chat.to_string(),
         mensaje: m.id.clone(),
+        texto: if video {
+            m.texto.clone()
+        } else {
+            crate::chats::MensajeChat::from(m.clone())
+                .transcripcion
+                .unwrap_or_default()
+        },
     })
 }
 
@@ -134,9 +161,13 @@ impl Nucleo {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e.into()),
         };
-        Ok(de_un_cuaderno(&c, self.ruta(), &chat, &mensaje, |r| {
-            self.resolver(&chat, r)
-        }))
+        let l = de_un_cuaderno(&c, self.ruta(), &chat, &mensaje, |r| self.resolver(&chat, r));
+        // Un video corto solo llama si se eligio.
+        let video = c.mensajes.iter().any(|m| m.id == mensaje && es_video_corto(m));
+        if video && self.como_avisa_mensaje(mensaje) != 2 {
+            return Ok(None);
+        }
+        Ok(l)
     }
 
     /// El nombre apuntado de quien llama en la nota `mensaje`, o `None` si

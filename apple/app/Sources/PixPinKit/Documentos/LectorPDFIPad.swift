@@ -2051,7 +2051,10 @@ private struct CuerpoLectorIPad: View {
             if UserDefaults.standard.string(forKey: "PixPinModo") == "espacios" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3) { c.ponerEspacio(izquierda: false, 0.5, fin: false) }
             }
-            if UserDefaults.standard.string(forKey: "PixPinModo") == "limpio" {
+            if UserDefaults.standard.string(forKey: "PixPinModo") == "dejado" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { Navegacion.compartida.esconderVisor() }
+            }
+            if UserDefaults.standard.string(forKey: "PixPinModo") .map({ $0.hasPrefix("limpio") }) == true {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { c.quietud.limpiar() }
             }
             if UserDefaults.standard.string(forKey: "PixPinModo") == "hojas" {
@@ -2061,6 +2064,8 @@ private struct CuerpoLectorIPad: View {
             }
         }
         .onDisappear { c.cerrar() }
+        // Escondido no se desplaza solo.
+        .onReceive(NotificationCenter.default.publisher(for: .pindeskVisorSeEsconde)) { _ in c.avance.activo = false }
         .onChange(of: noche.tono) { _, _ in c.aplicarNoche() }
         .alert("Ir a la página", isPresented: $modelo.pidiendoPagina) {
             TextField("Página (1–\(max(modelo.paginas, 1)))", text: $modelo.paginaPedida)

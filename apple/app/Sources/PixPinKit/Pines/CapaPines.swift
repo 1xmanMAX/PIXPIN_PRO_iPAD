@@ -2,11 +2,8 @@
 // no deja dibujar encima de otras apps, asi que lo que en Windows flota
 // encima de todo flota aqui dentro de PixPin.
 //
-// La raiz la pone dos veces: encima de las secciones y encima del visor a
-// pantalla completa (que tapa lo de debajo). Las dos pintan el mismo estado
-// (`GestorPinesIPad.compartido`), y para no pintar dos veces el mismo pin la
-// de debajo se esconde mientras hay un visor abierto; la del visor se sabe
-// presentada (`isPresented`).
+// La raiz la pone una vez, encima de las secciones y de los visores
+// (`Raiz/VisoresAbiertos.swift`).
 //
 // **No roba toques fuera de los pines**: la capa no tiene fondo, solo los
 // pines, sus barras, las burbujas del borde y el panel reciben toques; lo
@@ -26,13 +23,10 @@ import SwiftUI
 public struct CapaPines: View {
     let almacen: Almacen
     @ObservedObject private var gestor = GestorPinesIPad.compartido
-    @ObservedObject private var nav = Navegacion.compartida
     @ObservedObject private var avisos = AvisosMini.compartido
     @ObservedObject private var pila = PilaCapturasIPad.compartida
     @ObservedObject private var capturador = CapturadorIPad.compartido
     @ObservedObject private var grabador = GrabadorIPad.compartido
-    /// Dentro del visor (una presentacion a pantalla completa).
-    @Environment(\.isPresented) private var presentada
 
     @MainActor
     public init(almacen: Almacen) {
@@ -40,13 +34,10 @@ public struct CapaPines: View {
         CapaPines.apuntarArranque()
     }
 
-    /// Si esta capa es la que pinta ahora.
-    private var activa: Bool { presentada || nav.visor == nil }
-
     public var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
-                if activa {
+                Group {
                     ForEach(gestor.pines.filter { !$0.oculto && !$0.minimizado }) { pin in
                         VistaPinIPad(pin: pin, gestor: gestor)
                             .transition(.scale(scale: 0.85).combined(with: .opacity))
@@ -94,10 +85,10 @@ public struct CapaPines: View {
             .animation(.snappy, value: pila.visible)
             .onAppear {
                 gestor.arrancar(almacen: almacen)
-                if activa { gestor.area = geo.size }
+                gestor.area = geo.size
             }
             .onChange(of: geo.size) { _, nuevo in
-                if activa { gestor.area = nuevo }
+                gestor.area = nuevo
             }
         }
     }

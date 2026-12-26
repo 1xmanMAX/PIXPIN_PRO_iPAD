@@ -178,10 +178,13 @@ struct TarjetaCancion: View {
         .contentShape(Rectangle())
         .onTapGesture { alternar() }
         .task(id: url) {
-            if let url { tarjeta = await MusicaChat.tarjeta(url) }
+            guard let url else { return }
+            LetraEnVivo.compartida.apuntar(url, chat: chat, mensaje: mensaje.id)
+            tarjeta = await MusicaChat.tarjeta(url)
         }
         .fullScreenCover(isPresented: $karaoke) {
-            VistaKaraoke(mensaje: mensaje, url: url, tarjeta: tarjeta) { karaoke = false }
+            VistaKaraoke(id: mensaje.id, letraEscrita: mensaje.transcripcion ?? "", tituloDeReserva: BibliotecaAudio.titulo(de: mensaje),
+                         url: url, tarjeta: tarjeta) { karaoke = false }
         }
     }
 
@@ -225,7 +228,10 @@ struct TarjetaCancion: View {
 // MARK: - El karaoke
 
 struct VistaKaraoke: View {
-    let mensaje: MensajeChat
+    let id: String
+    let letraEscrita: String
+    /// Sin etiquetas en el fichero.
+    let tituloDeReserva: String
     let url: URL?
     let tarjeta: TarjetaMusica
     let cerrar: () -> Void
@@ -234,8 +240,8 @@ struct VistaKaraoke: View {
     /// Hasta cuando manda la mano: mover la letra para 6 s el seguirla.
     @State private var aMano: Date = .distantPast
 
-    private var trozos: [(ms: Int64?, texto: String)] { FormatoVoz.trozos(mensaje.transcripcion ?? "") }
-    private var esLaActual: Bool { reproductor.actual == mensaje.id }
+    private var trozos: [(ms: Int64?, texto: String)] { FormatoVoz.trozos(letraEscrita) }
+    private var esLaActual: Bool { reproductor.actual == id }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -248,7 +254,7 @@ struct VistaKaraoke: View {
 
     private var cabecera: some View {
         HStack(spacing: 14) {
-            PortadaMusica(tarjeta: tarjeta, semilla: mensaje.id, lado: 64, radio: 12)
+            PortadaMusica(tarjeta: tarjeta, semilla: id, lado: 64, radio: 12)
             VStack(alignment: .leading, spacing: 2) {
                 if let t = tarjeta.titulo { Text(t).font(.system(size: 17, weight: .semibold)).lineLimit(1) }
                 let abajo = [tarjeta.artista, tarjeta.album].compactMap { $0 }.joined(separator: " · ")
@@ -348,7 +354,7 @@ struct VistaKaraoke: View {
 
     private func alternar() {
         guard let url else { return }
-        reproductor.alternar(mensaje.id, url: url, titulo: tarjeta.titulo ?? BibliotecaAudio.titulo(de: mensaje))
+        reproductor.alternar(id, url: url, titulo: tarjeta.titulo ?? tituloDeReserva)
     }
 
     /// Tocar una linea lleva la cancion ahi (y la arranca).
@@ -356,7 +362,7 @@ struct VistaKaraoke: View {
         guard let ms, let url else { return }
         aMano = .distantPast
         if !esLaActual {
-            reproductor.alternar(mensaje.id, url: url, titulo: tarjeta.titulo ?? "")
+            reproductor.alternar(id, url: url, titulo: tarjeta.titulo ?? tituloDeReserva)
         } else if !reproductor.sonando {
             reproductor.seguir()
         }

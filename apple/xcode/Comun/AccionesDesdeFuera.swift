@@ -27,6 +27,21 @@ struct PausarLaGrabacion: LiveActivityIntent {
     }
 }
 
+struct AlternarLaMusica: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Pausar o seguir la música"
+    static let isDiscoverable = false
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        #if PINDESK_APP
+        ActividadesEnVivo.alternarLaMusica()
+        #endif
+        return .result()
+    }
+}
+
 struct TerminarLaGrabacion: LiveActivityIntent {
     static let title: LocalizedStringResource = "Terminar la grabación"
     static let isDiscoverable = false

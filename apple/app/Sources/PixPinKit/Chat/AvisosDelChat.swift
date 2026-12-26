@@ -63,11 +63,12 @@ enum AvisosDelChat {
         return HoraDelMensaje(cuando: fechaDe(ms: p[0]), llamada: p[1] == 1)
     }
 
-    /// Una nota de voz con hora siempre llama; lo demas, si se eligio.
+    /// Lo elegido; sin elegir (puesta en otro aparato), una nota de voz llama y
+    /// lo demas avisa.
     static func llama(_ m: MensajeChat, nucleo: Nucleo) -> Bool {
-        if QuienLlama.esLlamada(m) { return true }
         if let ya = llaman[m.id] { return ya }
-        let si = nucleo.mensajeLlama(mensaje: m.id)
+        let elegido = nucleo.comoAvisaMensaje(mensaje: m.id)
+        let si = elegido == 2 || (elegido == 0 && QuienLlama.esLlamada(m))
         llaman[m.id] = si
         return si
     }
@@ -99,14 +100,14 @@ enum AvisosDelChat {
     /// **Se lo pone** a `m`. La forma antes que la hora: el vigia lee las dos.
     static func poner(_ e: AvisoElegido, a m: MensajeChat, chat: String, almacen: Almacen) async -> Bool {
         let nucleo = almacen.nucleo
-        let (id, llamada) = (m.id, e.forma != .notificacion || QuienLlama.esLlamada(m))
+        let (id, llamada) = (m.id, e.forma != .notificacion)
         await Task.detached(priority: .userInitiated) {
             try? nucleo.ponerMensajeLlama(mensaje: id, si: llamada)
         }.value
         llaman[id] = llamada
         let ms = Int64((e.cuando.timeIntervalSince1970 * 1000).rounded())
         guard let nuevo = await almacen.cambiar(mensaje: id, en: chat, .recordar(cuando: ms)) else { return false }
-        QuienLlama.alPonerLaHora(nuevo, nucleo: nucleo)
+        if llamada { QuienLlama.alPonerLaHora(nuevo, nucleo: nucleo) }
         apuntar(nuevo, HoraDelMensaje(cuando: e.cuando, llamada: llamada))
         if llamada {
             UNUserNotificationCenter.current().removePendingNotificationRequests(
@@ -124,7 +125,7 @@ enum AvisosDelChat {
     /// La hoja de la hora y la forma, por encima de lo que haya.
     static func pedir(_ titulo: String, inicial: Date? = nil, forma: ComoAvisa? = nil,
                       hecho: @escaping (AvisoElegido) -> Void) {
-        ArribaUIKit.presentar(estilo: .formSheet) { _ in
+        ArribaUIKit.presentar(estilo: .formSheet, ajustada: true) { _ in
             HojaDeAviso(tarea: titulo, inicial: inicial, conVoz: false, formaInicial: forma, sinVoz: true, hecho: hecho)
         }
     }

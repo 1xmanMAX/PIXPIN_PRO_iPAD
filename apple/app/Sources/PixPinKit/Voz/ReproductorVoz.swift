@@ -208,6 +208,7 @@ public final class ReproductorVoz: NSObject, ObservableObject {
         sonando = false
         cola = []
         MandosDelSistema.compartidos.soltar(self)
+        LetraEnVivo.compartida.alDia(self)
     }
 
     /// Adelanta o atrasa `ms` (negativo para atras), sin salirse.
@@ -311,6 +312,7 @@ public final class ReproductorVoz: NSObject, ObservableObject {
 
     /// «Está sonando» del Mac, al dia.
     private func alDia() {
+        LetraEnVivo.compartida.alDia(self)
         guard actual != nil else { return }
         MandosDelSistema.compartidos.poner(LoQueSuena(titulo: titulo, duracion: Double(duracionMs) / 1000,
                                                       posicion: Double(posicionMs) / 1000,

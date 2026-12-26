@@ -39,6 +39,8 @@ struct PixPinApp: App {
     @ViewBuilder private var raiz: some View {
         if UserDefaults.standard.string(forKey: "PixPinSeccion") == "widgets" {
             GaleriaDeWidgets()
+        } else if UserDefaults.standard.string(forKey: "PixPinSeccion") == "envivo" {
+            GaleriaEnVivo()
         } else {
             RaizIPad(entorno: entorno).conVentanasDeVisor()
         }

@@ -41,6 +41,8 @@ public final class GrabadoraVoz: ObservableObject {
     /// pasarla a texto. El microfono flotante ofrece con ella la llamada.
     public var alGuardar: (@MainActor (MensajeChat?) -> Void)?
 
+    /// Al parar, la nota espera en la caja de su chat en vez de enviarse.
+    private var espera = false
     private var microfono: MicrofonoNativo?
     private weak var almacenDeEsta: Almacen?
     private var vigia: NSObjectProtocol?
@@ -60,10 +62,10 @@ public final class GrabadoraVoz: ObservableObject {
     }
 
     /// Empieza o para, segun como este.
-    public func alternar(en chat: String, almacen: Almacen) {
+    public func alternar(en chat: String, almacen: Almacen, espera: Bool = false) {
         switch estado {
         case .quieta:
-            Task { await empezar(en: chat, almacen: almacen) }
+            Task { await empezar(en: chat, almacen: almacen, espera: espera) }
         case .grabando:
             Task { await parar(almacen: almacen) }
         case .guardando, .transcribiendo:
@@ -73,8 +75,9 @@ public final class GrabadoraVoz: ObservableObject {
 
     /// Pide el microfono (la primera vez sale el aviso del sistema) y
     /// empieza a grabar.
-    public func empezar(en chat: String, almacen: Almacen) async {
+    public func empezar(en chat: String, almacen: Almacen, espera: Bool = false) async {
         guard estado == .quieta else { return }
+        self.espera = espera
         guard await GrabadoraVoz.permisoMicrofono() else {
             almacen.ponerError("PinDesk no tiene permiso para el micrófono (Ajustes > Privacidad y seguridad > Micrófono).")
             return
@@ -156,6 +159,11 @@ public final class GrabadoraVoz: ObservableObject {
             // Un resbalon en el boton, no una nota (`Voz.MINIMO_MS`).
             avisar?(nil)
             return
+        }
+        if espera, avisar == nil {
+            let hora = Date().formatted(.verbatim("\(year: .defaultDigits)\(month: .twoDigits)\(day: .twoDigits)_\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased))\(minute: .twoDigits)\(second: .twoDigits)", timeZone: .current, calendar: .current))
+            if PendientesDelChat.compartido.poner(nota.url, como: "voz_\(hora).\(FormatoVoz.extensionFichero)", .voz,
+                                                  duracionMs: nota.duracionMs, picos: nota.picos, en: chat) { return }
         }
         let mensaje = await almacen.adjuntarVoz(nota, en: chat)
         avisar?(mensaje)

@@ -359,8 +359,8 @@ public struct VistaProyectos: View {
         let id: String?
         switch pedido {
         case .primero:
-            // Las capturas de las fotos (`-PixPinModo fotos`): el de las muestras.
-            let deMuestras = UserDefaults.standard.string(forKey: "PixPinModo") == "fotos"
+            // Las capturas del chat (`fotos`, `buscar`): el de las muestras.
+            let deMuestras = ["fotos", "buscar"].contains(UserDefaults.standard.string(forKey: "PixPinModo") ?? "")
                 ? almacen.chats.first { $0.nombre == AbrirAlArrancar.nombreDelChat } : nil
             id = (deMuestras ?? almacen.chats.first { !$0.archivado })?.id
         case .asistente: id = almacen.chats.first(where: \.esAsistente)?.id

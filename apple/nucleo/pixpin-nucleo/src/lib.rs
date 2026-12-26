@@ -190,6 +190,7 @@ pub mod agente_mac;
 pub mod carpetas_flow;
 pub mod funciones_disponibles;
 pub mod llamada;
+pub mod stickers;
 pub mod llavero;
 pub mod mini_tiempos;
 pub mod miniapps;

@@ -99,6 +99,7 @@ struct HojaDeAviso: View {
 
     @State private var cuando = Date()
     @State private var forma = ComoAvisa.notificacion
+    @State private var alto: CGFloat = 470
     /// La ultima elegida: suele ser la misma.
     @AppStorage("PixPinFormaDeAviso") private var ultima = 1
     @Environment(\.dismiss) private var cerrar
@@ -150,13 +151,14 @@ struct HojaDeAviso: View {
             DatePicker("Cuándo", selection: $cuando, in: Date()..., displayedComponents: [.date, .hourAndMinute])
                 .datePickerStyle(.wheel)
                 .labelsHidden()
-                .frame(height: 168)
+                .frame(height: 150)
                 .clipped()
             HStack(spacing: 8) { ForEach(ComoAvisa.allCases.filter { !sinVoz || $0 != .voz }) { boton($0) } }
             Text(conVoz || sinVoz || forma != .notificacion ? forma.explica
                 : "Para que suene tu voz, graba antes la tarea con el micrófono.")
                 .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, minHeight: 34, alignment: .top)
+                .frame(maxWidth: .infinity)
+                .fixedSize(horizontal: false, vertical: true)
             Button {
                 ultima = Int(forma.rawValue)
                 hecho(elegido)
@@ -171,9 +173,14 @@ struct HojaDeAviso: View {
             .controlSize(.large)
             .tint(forma.color)
         }
-        .padding(18)
+        .padding(.horizontal, 18)
+        .padding(.top, 20)
+        .padding(.bottom, 8)
         .frame(maxWidth: 460)
-        .presentationDetents([.height(530), .large])
+        .fixedSize(horizontal: false, vertical: true)
+        // Del alto justo: queda abajo, al alcance del dedo.
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { alto = $0 }
+        .presentationDetents([.height(alto)])
         .presentationDragIndicator(.visible)
         .sensoryFeedback(.selection, trigger: forma)
         .onAppear {
