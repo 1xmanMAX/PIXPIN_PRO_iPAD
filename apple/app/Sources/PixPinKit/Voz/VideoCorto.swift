@@ -360,10 +360,11 @@ struct BurbujaVideoCorto<Pie: View>: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(conTexto ? "Ocultar lo que dice" : "Leer lo que dice")
                 }
-                pie()
+                pie().fixedSize()
             }
             .padding(.horizontal, 10 * escala).padding(.vertical, 4 * escala)
             .background(Paleta.chat.burbujaMia, in: Capsule())
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .frame(width: lado)
         .foregroundStyle(Paleta.chat.textoMio)

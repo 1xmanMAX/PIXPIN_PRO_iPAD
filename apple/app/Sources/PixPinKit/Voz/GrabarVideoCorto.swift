@@ -19,6 +19,11 @@ final class CamaraDeVideoCorto: NSObject, ObservableObject {
     private var cerrada = false
 
     func preparar() async {
+        // La guia: sin camara en el simulador, y sin que se pida permiso.
+        if UserDefaults.standard.string(forKey: "PixPinGuia") != nil {
+            estado = .lista
+            return
+        }
         guard await AVCaptureDevice.requestAccess(for: .video), await GrabadoraVoz.permisoMicrofono() else {
             estado = .fallo("PinDesk necesita la cámara y el micrófono (Ajustes > Privacidad y seguridad).")
             return

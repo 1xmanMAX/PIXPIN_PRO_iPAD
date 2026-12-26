@@ -195,8 +195,10 @@ struct BurbujaSticker<Pie: View>: View {
             }
             if let aviso { TiraDeAviso(mensaje: mensaje, aviso: aviso, chat: chat, almacen: almacen) }
             pie()
+                .fixedSize()
                 .padding(.horizontal, 9 * escala).padding(.vertical, 3 * escala)
                 .background(Paleta.chat.burbujaMia, in: Capsule())
+                .frame(maxWidth: .infinity, alignment: .trailing)
                 .foregroundStyle(Paleta.chat.textoMio)
         }
         .frame(maxWidth: max(lado, aviso == nil ? 0 : 230 * escala), alignment: .leading)

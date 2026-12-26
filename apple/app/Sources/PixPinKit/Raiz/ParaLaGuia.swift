@@ -57,6 +57,16 @@ enum ParaLaGuia {
         return v
     }
 
+    /// Un chat para cada captura (y otro de noche), con nombre de obra.
+    private static func nombre(_ que: String) -> String {
+        let todos = ["avisos", "proximos", "hora", "hora-llamada", "arco", "arco-llamada", "pendientes", "video-corto", "video-corto-2",
+                     "grabar-video", "stickers", "stickers-panel", "karaoke", "llamada-texto", "llamada-video", "abiertos"]
+        let obras = ["Casa Rosales", "Casa Ramos", "Edificio Sol", "Colegio Norte", "Puente Sur", "Almacén 3", "Casa Vega", "Residencial Lima",
+                     "Oficina Centro", "Casa Prado", "Taller Este", "Parque Río", "Casa Luna", "Torre Mar", "Vía 12", "Planta Baja"]
+        let i = todos.firstIndex(of: que) ?? 0
+        return UITraitCollection.current.userInterfaceStyle == .dark ? obras[(i + 5) % obras.count] + " II" : obras[i]
+    }
+
     private static func enviarLoPendiente(_ chat: String, _ almacen: Almacen) async {
         for p in PendientesDelChat.compartido.tomar(chat) { _ = await almacen.enviar(p, en: chat) }
     }
@@ -74,7 +84,7 @@ enum ParaLaGuia {
     }
 
     private static func poner(_ que: String, almacen: Almacen) async {
-        guard let chat = await chatNuevo("Casa Rosales · \(que)", almacen) else { return }
+        guard let chat = await chatNuevo(nombre(que), almacen) else { return }
         let pendientes = PendientesDelChat.compartido
         switch que {
         case "avisos":

@@ -108,6 +108,9 @@ public final class Almacen: ObservableObject {
     /// Cada vez que se carga un chat desde cero (abrirlo o saltar a un
     /// mensaje) sube su turno: lo que llegue de una carga anterior se tira.
     private var turnos: [String: Int] = [:]
+    /// Cuantas veces ha cambiado aqui cada chat: lo leido antes de un cambio ya
+    /// no vale (pisaba, por ejemplo, la hora recien puesta).
+    private var cambios: [String: Int] = [:]
     /// Chats pidiendo ya lo de despues (para no pedirlo dos veces).
     private var cargandoPosteriores: Set<String> = []
     private var cargandoAnteriores: Set<String> = []
@@ -169,6 +172,7 @@ public final class Almacen: ObservableObject {
         }
         alFrente = chat
         let turno = nuevoTurno(chat)
+        let cambio = cambios[chat]
         // Releer (tras sincronizar, al volver) no quita lo de antes que ya
         // estaba cargado: quien leia arriba sigue donde estaba.
         let hasta = quedanPosteriores(chat: chat) ? nil : desde[chat]
@@ -179,6 +183,7 @@ public final class Almacen: ObservableObject {
                 return try Almacen.tramo(nucleo, chat, desde: hasta, hasta: ultima.total)
             }.value
             guard turno == turnos[chat] else { return }
+            guard cambio == cambios[chat] else { return await abrir(chat: chat) }
             if mensajes[chat] != pagina.mensajes { mensajes[chat] = pagina.mensajes }
             totales[chat] = pagina.total
             desde[chat] = pagina.desde
@@ -492,6 +497,7 @@ public final class Almacen: ObservableObject {
 
     /// Un mensaje que cambio (el texto de una nota de voz) en lo cargado.
     func sustituir(_ m: MensajeChat, en chat: String) {
+        cambios[chat, default: 0] += 1
         guard let i = mensajes[chat]?.firstIndex(where: { $0.id == m.id }) else { return }
         mensajes[chat]?[i] = m
         NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
@@ -512,6 +518,7 @@ public final class Almacen: ObservableObject {
         }.value
         switch hecho {
         case let .success(n):
+            cambios[chat, default: 0] += 1
             let quitados = Set(ids)
             // Las rutas resueltas de los que se fueron ya no llevan a nada.
             for m in mensajes[chat] ?? [] where quitados.contains(m.id) {
@@ -546,6 +553,7 @@ public final class Almacen: ObservableObject {
 
     func anadir(_ nuevos: [MensajeChat], en chat: String) {
         guard !nuevos.isEmpty else { return }
+        cambios[chat, default: 0] += 1
         if quedanPosteriores(chat: chat) {
             // Se ve una pagina del medio (un salto): lo nuevo va al final
             // del chat, asi que se vuelve a la ultima pagina.

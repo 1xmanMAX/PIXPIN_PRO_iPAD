@@ -54,6 +54,12 @@ struct ProximosAvisos: View {
                 todos = Recordatorios.compartido.proximos()
             }
             leido = true
+            // Y lo que cambie mientras se mira (uno puesto en otro aparato).
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                let ahora = Recordatorios.compartido.proximos()
+                if ahora != todos { todos = ahora }
+            }
         }
     }
 

@@ -167,20 +167,26 @@ guia)
     foto vacia 14 -PixPinSeccion proyectos
     rm -f "$DIST/guia/vacia.png"
     foto envivo 5 -PixPinSeccion envivo
-    for que in avisos proximos hora hora-llamada arco arco-llamada pendientes video-corto video-corto-2 grabar-video stickers stickers-panel karaoke llamada-texto llamada-video; do
+    for que in avisos proximos hora hora-llamada arco arco-llamada pendientes video-corto video-corto-2 stickers stickers-panel karaoke llamada-texto llamada-video grabar-video; do
         foto "$que" 10 -PixPinSeccion proyectos -PixPinGuia "$que"
+        # Otra vez, un poco despues: si cambia, algo se repinta tarde.
+        if [[ "$que" == avisos ]]; then
+            sleep 6
+            xcrun simctl io "$udid" screenshot "$DIST/guia/avisos-despues.png" >/dev/null 2>&1 || true
+        fi
     done
     foto abiertos 16 -PixPinSeccion proyectos -PixPinGuia abiertos
-    # La isla de verdad: con avisos puestos y otra app delante.
-    foto isla 12 -PixPinSeccion proyectos -PixPinGuia avisos
-    xcrun simctl launch "$udid" com.apple.Preferences >/dev/null || true
-    sleep 4
-    xcrun simctl io "$udid" screenshot "$DIST/guia/isla.png" >/dev/null 2>&1 || true
     # Y de noche.
     xcrun simctl ui "$udid" appearance dark || true
     for que in avisos video-corto pendientes proximos; do
         foto "$que-noche" 10 -PixPinSeccion proyectos -PixPinGuia "$que"
     done
+    xcrun simctl ui "$udid" appearance light || true
+    # La isla de verdad: con avisos puestos y otra app delante.
+    foto isla 12 -PixPinSeccion proyectos -PixPinGuia avisos
+    xcrun simctl launch "$udid" com.apple.Preferences >/dev/null || true
+    sleep 4
+    xcrun simctl io "$udid" screenshot "$DIST/guia/isla.png" >/dev/null 2>&1 || true
     xcrun simctl shutdown "$udid" || true
     ls "$DIST/guia"
     ;;
