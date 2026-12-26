@@ -332,7 +332,7 @@ private struct FondoDeLlamada: View {
 
 extension Llamada {
     /// Para la guia: la llamada que suena, con lo que dice a la vista.
-    static func ensenarElTexto() { modelos.values.forEach { $0.conTexto = true } }
+    @MainActor static func ensenarElTexto() { modelos.values.forEach { $0.conTexto = true } }
 
     /// Las capturas de la CI (`-PixPinModo llamada` y `en-llamada`).
     @MainActor
