@@ -927,6 +927,16 @@ private struct CuerpoHtmlIPad: View {
             c.cargar(url)
         }
         .onDisappear { c.guardarYa() }
+        .overlay { ConLaTintaQuieta(modelo: c.modelo, marcos: c.marcos) { quieta in
+            BotonDeLimpio(quietud: quietud, puede: quieta, opciones: [
+                OpcionRapida(icono: "magnifyingglass", nombre: "Buscar") { c.buscar() },
+                OpcionRapida(icono: "arrow.up.to.line", nombre: "Arriba") {
+                    let s = c.web.scrollView
+                    s.setContentOffset(CGPoint(x: s.contentOffset.x, y: -s.adjustedContentInset.top), animated: true)
+                },
+                .noche,
+            ])
+        } }
         .pantallaCompleta(quietud.moviendo)
     }
 

@@ -423,6 +423,8 @@ struct EditorLienzoVistaIPad: View {
                     .modifier(SeVaCon(quietud: modelo.quietud))
             }
         }
+        // Mirando, el boton de verlo entero y limpio.
+        .overlay { BotonDeLimpio(quietud: modelo.quietud, puede: !modelo.editando && modelo.poniendoMarca == nil, opciones: rapidas) }
         .overlayPreferenceValue(AnclasGruposLienzo.self) { anclas in
             MenuGrupoLienzo(modelo: modelo, anclas: anclas)
         }
@@ -452,6 +454,23 @@ enum AltoBarraVisor {
     /// Lo que crece en el iPhone (para sumarlo a los margenes de siempre).
     static func extra(_ clase: UserInterfaceSizeClass?) -> CGFloat {
         bajo(clase) - entera
+    }
+}
+
+extension EditorLienzoVistaIPad {
+    /// Lo del boton de pantalla completa, al tirar de el.
+    private var rapidas: [OpcionRapida] {
+        var v = [
+            OpcionRapida(icono: "pencil.tip", nombre: "Dibujar") { modelo.alternarEdicion() },
+            OpcionRapida(icono: "viewfinder", nombre: "Entero") { modelo.vista?.encajar() },
+            OpcionRapida(icono: "square.and.arrow.up", nombre: "Compartir") { modelo.compartir() },
+        ]
+        if modelo.fondo == nil {
+            v.append(OpcionRapida(icono: modelo.verOscuro ? "sun.max" : "moon", nombre: modelo.verOscuro ? "Día" : "Noche") {
+                modelo.alternarDiaNoche()
+            })
+        }
+        return v
     }
 }
 

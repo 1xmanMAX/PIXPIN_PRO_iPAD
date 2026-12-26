@@ -1260,7 +1260,9 @@ public struct Visor3DIPad: View {
             MandosDelPaseoSiActivo(paseo: visor.paseo)
             if visor.datos != nil, !visor.paseando {
                 riel
-                if visor.modeloAnotar == nil { abajoDelVisor.seVaAlMoverse(visor.moviendo) }
+                if visor.modeloAnotar == nil {
+                    abajoDelVisor.modifier(SeQuedaMidiendo(quietud: visor.quietud, midiendo: visor.midiendo))
+                }
             }
             if visor.verPanel && visor.datos != nil && clase != .compact && !visor.paseando {
                 PanelFlotantePlano(alto: 520) { panel }
@@ -1273,6 +1275,7 @@ public struct Visor3DIPad: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .overlay { botonDeLimpio }
         .pantallaCompleta(!barrasVisibles)
         .onAppear {
             visor.panelAlElegir = clase != .compact
@@ -1287,6 +1290,24 @@ public struct Visor3DIPad: View {
             // Las capturas (`-PixPinModo paseo`).
             if !vacio, UserDefaults.standard.string(forKey: "PixPinModo") == "paseo" { visor.paseo.entrar() }
         }
+    }
+
+    @ViewBuilder private var botonDeLimpio: some View {
+        if visor.datos != nil {
+            BotonDeLimpio(quietud: visor.quietud, puede: visor.modeloAnotar == nil && !visor.paseando
+                && !visor.marcos3d.activo && !visor.eligiendoMarcador, opciones: rapidas)
+        }
+    }
+
+    /// Lo del boton de pantalla completa, al tirar de el.
+    private var rapidas: [OpcionRapida] {
+        [
+            OpcionRapida(icono: "ruler", nombre: "Medir", puesta: visor.midiendo) { visor.midiendo.toggle() },
+            OpcionRapida(icono: "square.split.bottomrightquarter", nombre: "Corte", puesta: visor.conCorte) { visor.tijeras() },
+            OpcionRapida(icono: "viewfinder", nombre: "Entero") { visor.encuadrar() },
+            OpcionRapida(icono: "map", nombre: "Planta") { visor.planta() },
+            .noche,
+        ]
     }
 
     @ViewBuilder private var botones: some View {

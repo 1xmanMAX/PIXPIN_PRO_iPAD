@@ -404,7 +404,7 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         desplazar.addGestureRecognizer(gesto)
         toqueBarras.alTocar = { [weak self] in
             self?.quietud.tocado()
-            if self?.modelo.aLaVista == false { self?.modelo.aLaVista = true }
+            if let self, !self.quietud.limpio, !self.modelo.aLaVista { self.modelo.aLaVista = true }
         }
         quietud.alCambiar = { [weak self] moviendo in self?.modelo.aLaVista = !moviendo }
         quietud.vigilar(desplazar, sola: { [weak self] in
@@ -2370,6 +2370,7 @@ private struct CuerpoReflujoIPad: View {
             .animation(.easeOut(duration: 0.15), value: marcar.visible)
             .seVaAlMoverse(!aLaVista)
         }
+        .overlay { botonDeLimpio }
         .pantallaCompleta(!aLaVista)
         .onAppear { c.abrir() }
         .onDisappear { c.cerrar() }
@@ -2399,6 +2400,22 @@ private struct CuerpoReflujoIPad: View {
             Spacer()
         }
         .frame(maxHeight: .infinity, alignment: .center)
+    }
+
+    @ViewBuilder private var botonDeLimpio: some View {
+        BotonDeLimpio(quietud: c.quietud, puede: !modelo.anotando && !modelo.poniendoMarca && !marcos.activo
+            && !marcar.visible && !modelo.buscando, opciones: rapidas)
+    }
+
+    /// Lo del boton de pantalla completa, al tirar de el.
+    private var rapidas: [OpcionRapida] {
+        var v = [OpcionRapida(icono: "square.grid.2x2", nombre: "Páginas") { c.verHojas() }]
+        if !modelo.indice.isEmpty {
+            v.append(OpcionRapida(icono: "list.bullet.indent", nombre: "Índice") { modelo.viendoIndice = true })
+        }
+        v.append(OpcionRapida(icono: "magnifyingglass", nombre: "Buscar") { alternarBuscar() })
+        v.append(.noche)
+        return v
     }
 
     private func alternarBuscar() {

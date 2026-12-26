@@ -687,13 +687,29 @@ struct ReplanteoIPad: View {
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { arribaMedido = $0 }
             .seVaAlMoverse(quietud.moviendo)
             abajo
-                .seVaAlMoverse(quietud.moviendo)
+                .modifier(SeQuedaMidiendo(quietud: quietud, midiendo: m.midiendo))
         }
+        .overlay { BotonDeLimpio(quietud: quietud, puede: m.perfil == nil && m.modoVista != .perfil, opciones: rapidas) }
         .pantallaCompleta(quietud.moviendo)
         .onChange(of: EdgeInsets(top: arribaMedido + reloj, leading: 0, bottom: ficha + geo.safeAreaInsets.bottom, trailing: 0),
                   initial: true) { _, h in
             m.ponerHueco(h)
         }
+    }
+
+    /// Lo del boton de pantalla completa, al tirar de el.
+    private var rapidas: [OpcionRapida] {
+        let tres = m.modoVista == .tres
+        return [
+            OpcionRapida(icono: "ruler", nombre: "Medir", puesta: m.midiendo) { m.midiendo.toggle() },
+            OpcionRapida(icono: tres ? "map" : "cube", nombre: tres ? "Planta" : "3D") { m.modoVista = tres ? .plano : .tres },
+            OpcionRapida(icono: "globe.americas", nombre: "Satélite", puesta: m.satelite) { m.alternarSatelite() },
+            OpcionRapida(icono: "magnifyingglass", nombre: "Buscar") {
+                quietud.mostrar()
+                buscando = true
+            },
+            .noche,
+        ]
     }
 
     /// Lo que ocupa abajo el perfil, si se ve. (La tarjeta del elegido no
@@ -1159,6 +1175,7 @@ struct PlanoReplanteoIPad: View {
             .moverYAcercar { d, _ in
                 m.moverElPlano(d)
             } acercar: { f, q in
+                m.quietud.acercado()
                 m.acercarElPlano(f, en: q, t)
             }
             .onTapGesture(coordinateSpace: .local) { q in m.tocar(en: q, t) }

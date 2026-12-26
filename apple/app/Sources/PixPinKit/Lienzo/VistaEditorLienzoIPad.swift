@@ -1074,6 +1074,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, EscribeSinCampo, U
     private func acercar(_ factor: CGFloat, en foco: CGPoint) {
         let nuevo = max(VistaEditorLienzoIPad.zoomMinimo, min(VistaEditorLienzoIPad.zoomMaximo, zoom * factor))
         guard nuevo != zoom, nuevo.isFinite else { return }
+        if pellizco.state == .changed { modelo.quietud.acercado() }
         modelo.quietud.movido()
         modelo.marcasDelLienzo?.parar()
         let mundo = alMundo(foco)
