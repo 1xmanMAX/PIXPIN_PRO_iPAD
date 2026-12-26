@@ -34,7 +34,7 @@ struct VistaListaIPad: View {
         .listStyle(.plain)
         .listSectionSpacing(0)
         .scrollContentBackground(.hidden)
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.immediately)
         .frame(maxHeight: .infinity)
     }
 

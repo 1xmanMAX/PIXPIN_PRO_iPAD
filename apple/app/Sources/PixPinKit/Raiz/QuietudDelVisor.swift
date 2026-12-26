@@ -17,7 +17,16 @@ final class QuietudDelVisor: ObservableObject {
     /// Lo que se deja ver al tocar la pantalla con la hoja subiendo sola.
     nonisolated static let alTocar: TimeInterval = 4
 
+    /// Si lo de encima no se ve: se esta moviendo, o se dejo limpio.
     @Published private(set) var moviendo = false
+    /// Se mueve ahora mismo.
+    @Published private(set) var seMueve = false
+    /// **Limpio**: al acercar se va todo y no vuelve hasta que se pide
+    /// (`BotonDeLimpio`).
+    @Published private(set) var limpio = false
+    /// Si ya salio su boton (desde el primer acercamiento).
+    @Published private(set) var conBoton = false
+    private var sePuedeLimpiar = false
     /// Al empezar a moverse (`true`) y al quedarse quieto (`false`).
     var alCambiar: ((Bool) -> Void)?
 
@@ -39,6 +48,7 @@ final class QuietudDelVisor: ObservableObject {
     /// Un gesto que mueve o acerca lo que se ve.
     func mueve(_ g: UIGestureRecognizer) {
         gesto = g.state == .began || g.state == .changed ? g : nil
+        if g is UIPinchGestureRecognizer, g.state == .changed, g.numberOfTouches >= 2 { acercado() }
         movido()
     }
 
@@ -73,7 +83,41 @@ final class QuietudDelVisor: ObservableObject {
         quieto()
     }
 
+    /// Acercando con los dedos: fuera todo, si se esta viendo.
+    func acercado() {
+        guard sePuedeLimpiar, !limpio else { return }
+        limpiar()
+    }
+
+    /// Fuera todo menos el boton.
+    func limpiar() {
+        conBoton = true
+        limpio = true
+        refrescar()
+    }
+
+    /// Otra vez con lo de encima.
+    func mostrar() {
+        guard limpio else { return }
+        limpio = false
+        refrescar()
+    }
+
+    func alternarLimpio() { if limpio { mostrar() } else { limpiar() } }
+
+    /// Lo dice el visor: editando hacen falta los mandos.
+    func permitir(_ si: Bool) {
+        sePuedeLimpiar = si
+        if !si { mostrar() }
+    }
+
     private func poner(_ v: Bool) {
+        if seMueve != v { seMueve = v }
+        refrescar()
+    }
+
+    private func refrescar() {
+        let v = seMueve || limpio
         guard moviendo != v else { return }
         moviendo = v
         alCambiar?(v)
@@ -115,6 +159,7 @@ final class QuietudDelVisor: ObservableObject {
     }
 
     private func mirar(_ s: UIScrollView, sola: Bool) {
+        if s.isZooming { acercado() }
         if Self.loMueveElDedo(s) { return movido() }
         // Al echar a andar se deja ver un momento con que se para.
         if sola, !solaAntes { hasta = CACurrentMediaTime() + Self.alTocar / 2 }

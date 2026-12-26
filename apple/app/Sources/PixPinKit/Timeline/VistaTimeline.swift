@@ -319,7 +319,7 @@ struct LineaDeMomentos: View {
                 }
                 .padding(16)
             }
-            .scrollDismissesKeyboard(.interactively)
+            .scrollDismissesKeyboard(.immediately)
             .onChange(of: modelo.momentos.last?.id) { _, ultimo in
                 guard modelo.eleccion == .hoy, let ultimo else { return }
                 withAnimation { lector.scrollTo(ultimo, anchor: .bottom) }

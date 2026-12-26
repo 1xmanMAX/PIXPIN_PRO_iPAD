@@ -90,8 +90,6 @@ final class ModeloLectorIPad: ObservableObject {
     /// Eligiendo el emoticono de un marcador nuevo.
     @Published var poniendoMarca = false
     @Published var miniaturas = false
-    /// Pantalla completa: sin barra ni riel (un toque arriba los devuelve).
-    @Published var completa = false
     /// El dedo tambien pinta (y se desplaza con dos dedos).
     /// En el iPhone (sin Pencil) se anota con el dedo de entrada.
     @Published var conDedo = DedoSinLapiz.pintaDeEntrada
@@ -334,7 +332,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         vistaPDF.addGestureRecognizer(gesto)
         toqueBarras.alTocar = { [weak self] in
             self?.quietud.tocado()
-            if self?.modelo.aLaVista == false { self?.modelo.aLaVista = true }
+            if let self, !self.quietud.limpio, !self.modelo.aLaVista { self.modelo.aLaVista = true }
         }
         quietud.alCambiar = { [weak self] moviendo in self?.modelo.aLaVista = !moviendo }
         montarTinta()
@@ -1917,7 +1915,7 @@ private struct CuerpoLectorIPad: View {
             Color(uiColor: noche.activo ? TonoDelVisor.oscuro : TonoDelVisor.papel)
                 .ignoresSafeArea()
             // De borde a borde: la pastilla y el reloj van encima.
-            VistaPDFIPad(controlador: c, pastilla: modelo.completa ? 0 : arriba + barraDeTinta)
+            VistaPDFIPad(controlador: c, pastilla: arriba + barraDeTinta)
                 .modifier(NocheDeLasHojas(activa: noche.activo))
                 .ignoresSafeArea(edges: .vertical)
                 // Solo el texto, como un libro: encima de las hojas.
@@ -1947,34 +1945,19 @@ private struct CuerpoLectorIPad: View {
                 } message: {
                     Text("La extensión no cambia.")
                 }
-            if modelo.completa {
-                HStack {
-                    Spacer()
-                    Button { modelo.completa = false } label: {
-                        Image(systemName: "arrow.down.right.and.arrow.up.left")
-                            .padding(10)
-                            .cristal(Circle())
-                    }
-                    .help("Salir de pantalla completa")
-                    .padding(.trailing, 14)
-                    .padding(.top, 8)
-                }
-                .seVaAlMoverse(!aLaVista)
-            } else {
-                Group {
-                    barra
-                    RielLectorIPad(c: c, modelo: modelo, marcos: marcos)
-                        .rielCentrado(margen: arriba + 8)
-                }
-                .seVaAlMoverse(!aLaVista)
+            Group {
+                barra
+                RielLectorIPad(c: c, modelo: modelo, marcos: marcos)
+                    .rielCentrado(margen: arriba + 8)
             }
-            if modelo.anotando, !modelo.completa {
+            .seVaAlMoverse(!aLaVista)
+            if modelo.anotando {
                 BarrasDeTinta(tinta: c.tinta, arriba: arriba, conDedo: modelo.conDedo,
                               alternarDedo: { c.alternarDedo() })
                     .seVaAlMoverse(!aLaVista)
             }
             // Un tirador en cada canto: el espacio para anotar.
-            if !modelo.completa, !modelo.soloTexto, !modelo.maquetando, !avance.activo, !modelo.poniendoMarca,
+            if !modelo.soloTexto, !modelo.maquetando, !avance.activo, !modelo.poniendoMarca,
                !marcos.activo, !voz.vivo, !marcar.visible {
                 TiradoresDeEspacio(izquierda: modelo.espacioIzq, derecha: modelo.espacioDer, tope: CuentasDeEspacio.topeDelPDF,
                                    abajo: BarrasDeTinta.bajoLosTiradores(compacto: compacto, anotando: modelo.anotando),
@@ -1993,7 +1976,7 @@ private struct CuerpoLectorIPad: View {
                     .padding(.horizontal, 14)
                     .frame(height: 36)
                     .cristal()
-                    .padding(.top, modelo.completa ? 12 : arriba + 8)
+                    .padding(.top, arriba + 8)
                     .transition(.opacity)
                     .allowsHitTesting(false)
             }
@@ -2042,7 +2025,8 @@ private struct CuerpoLectorIPad: View {
             .padding(.bottom, 2 + BarrasDeTinta.abajo(compacto: compacto, anotando: modelo.anotando))
             .seVaAlMoverse(!aLaVista)
         }
-        .pantallaCompleta(modelo.completa || !aLaVista)
+        .overlay { botonDeLimpio }
+        .pantallaCompleta(!aLaVista)
         .fullScreenCover(isPresented: $presentando) {
             PresentarDiapositivasIPad(url: c.url, desde: modelo.pagina) { i in
                 presentando = false
@@ -2067,6 +2051,9 @@ private struct CuerpoLectorIPad: View {
             if UserDefaults.standard.string(forKey: "PixPinModo") == "espacios" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3) { c.ponerEspacio(izquierda: false, 0.5, fin: false) }
             }
+            if UserDefaults.standard.string(forKey: "PixPinModo") == "limpio" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { c.quietud.limpiar() }
+            }
             if UserDefaults.standard.string(forKey: "PixPinModo") == "hojas" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { modelo.miniaturas = true }
             } else if UserDefaults.standard.string(forKey: "PixPinModo") == "compartir" {
@@ -2081,6 +2068,27 @@ private struct CuerpoLectorIPad: View {
             Button("Ir") { c.irAPagina(modelo.paginaPedida) }
             Button("Cancelar", role: .cancel) {}
         }
+    }
+
+    @ViewBuilder private var botonDeLimpio: some View {
+        BotonDeLimpio(quietud: c.quietud,
+                      puede: !modelo.anotando && !modelo.poniendoMarca && !marcos.activo && !marcar.visible, opciones: rapidas)
+    }
+
+    /// Lo del boton de pantalla completa, al tirar de el.
+    private var rapidas: [OpcionRapida] {
+        var v: [OpcionRapida] = []
+        if !modelo.maquetando, modelo.paginas > 0 {
+            v.append(OpcionRapida(icono: "square.grid.2x2", nombre: "Páginas") { modelo.miniaturas = true })
+        }
+        v.append(OpcionRapida(icono: "list.bullet.indent", nombre: "Índice") { modelo.viendoIndice = true })
+        v.append(OpcionRapida(icono: "magnifyingglass", nombre: "Buscar") { c.buscar() })
+        v.append(OpcionRapida(icono: "number", nombre: "Ir a") {
+            modelo.paginaPedida = "\(modelo.pagina + 1)"
+            modelo.pidiendoPagina = true
+        })
+        v.append(.noche)
+        return v
     }
 
     private var rielDeLectura: some View {
@@ -2162,7 +2170,7 @@ private struct CuerpoLectorIPad: View {
             .help("Ir a la página")
         Button { modelo.viendoIndice = true } label: { IconoDeBarra("list.bullet.indent") }
             .help("Índice")
-        Button { modelo.completa = true } label: { IconoDeBarra("arrow.up.left.and.arrow.down.right") }
+        Button { c.quietud.limpiar() } label: { IconoDeBarra("arrow.up.left.and.arrow.down.right") }
             .help("Pantalla completa")
     }
 
@@ -2176,7 +2184,7 @@ private struct CuerpoLectorIPad: View {
                 modelo.paginaPedida = "\(modelo.pagina + 1)"
                 modelo.pidiendoPagina = true
             } label: { Label("Ir a la página", systemImage: "number") }
-            Button { modelo.completa = true } label: {
+            Button { c.quietud.limpiar() } label: {
                 Label("Pantalla completa", systemImage: "arrow.up.left.and.arrow.down.right")
             }
             Divider()

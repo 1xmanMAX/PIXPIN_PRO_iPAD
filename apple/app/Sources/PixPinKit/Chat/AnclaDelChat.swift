@@ -16,6 +16,10 @@ extension Notification.Name {
 @MainActor
 final class AnclaDelChat: NSObject {
     private(set) weak var lista: UIScrollView?
+    /// La lista de UIKit, en cuanto se encuentra.
+    var alTenerLista: ((UIScrollView) -> Void)? {
+        didSet { if let lista { alTenerLista?(lista) } }
+    }
     private var vigias: [NSKeyValueObservation] = []
     /// Mira en cada fotograma mientras se sujeta: es lo que nunca falla (el
     /// aviso de que cambia el alto no llega siempre).
@@ -38,6 +42,7 @@ final class AnclaDelChat: NSObject {
         lista = s
         vigias = []
         guard let s else { return }
+        alTenerLista?(s)
         vigias = [
             s.observe(\.contentSize, options: [.new]) { [weak self] _, _ in MainActor.assumeIsolated { self?.mirar() } },
             s.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in MainActor.assumeIsolated { self?.mirar() } },

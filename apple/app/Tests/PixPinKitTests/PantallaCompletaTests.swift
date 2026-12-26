@@ -27,6 +27,33 @@ final class PantallaCompletaTests: XCTestCase {
         XCTAssertEqual(cambios, [true, false])
     }
 
+    @MainActor func testAlAcercarSeQuedaLimpioHastaPedirlo() {
+        let q = QuietudDelVisor()
+        q.acercado()
+        XCTAssertFalse(q.limpio, "editando, no")
+        q.permitir(true)
+        q.acercado()
+        XCTAssertTrue(q.moviendo)
+        XCTAssertTrue(q.conBoton)
+        // Quieto o tocando la hoja, sigue limpio; su boton lo trae y lo quita.
+        q.tocado()
+        XCTAssertTrue(q.moviendo)
+        q.alternarLimpio()
+        XCTAssertFalse(q.moviendo)
+        XCTAssertTrue(q.conBoton, "para volver a quitarlo")
+        q.alternarLimpio()
+        XCTAssertTrue(q.moviendo)
+        q.permitir(false)
+        XCTAssertFalse(q.moviendo, "al ponerse a anotar vuelven los mandos")
+    }
+
+    func testElBotonDeLimpioQuedaAlAlcanceYDentro() {
+        XCTAssertEqual(BotonDeLimpio.altura(alto: 850, guardada: -1), 663, accuracy: 0.01)
+        XCTAssertLessThanOrEqual(BotonDeLimpio.altura(alto: 390, guardada: -1), 390 - 23)
+        XCTAssertEqual(BotonDeLimpio.altura(alto: 800, guardada: 0.5), 400)
+        XCTAssertGreaterThanOrEqual(BotonDeLimpio.altura(alto: 800, guardada: 0), 80)
+    }
+
     @MainActor func testUnToqueLoDejaVerYa() {
         let q = QuietudDelVisor()
         q.movido()
@@ -361,6 +388,9 @@ final class PantallaCompletaTests: XCTestCase {
         XCTAssertTrue(OcultarTeclado.baja(y: 200, teclado: 500))
         XCTAssertFalse(OcultarTeclado.baja(y: 440, teclado: 500), "ahi van enviar y el micro")
         XCTAssertFalse(OcultarTeclado.baja(y: 200, teclado: .infinity), "sin teclado, nada")
+        // Mover la lista de detras lo baja tambien pegado a el.
+        XCTAssertTrue(OcultarTeclado.baja(y: 440, teclado: 500, enLista: true))
+        XCTAssertFalse(OcultarTeclado.baja(y: 440, teclado: .infinity, enLista: true))
     }
 
     // MARK: Las tintas sobre un documento

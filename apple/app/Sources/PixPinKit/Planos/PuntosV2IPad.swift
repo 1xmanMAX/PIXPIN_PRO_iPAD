@@ -88,6 +88,7 @@ struct Vista3DDePuntos: View {
                     ? camaraDePuntosMovida(c: m.camara3D, dx: dx, dy: dy)
                     : camaraDePuntosGirada(c: m.camara3D, dx: dx, dy: dy)
             } acercar: { f, q in
+                quietud.acercado()
                 quietud.movido()
                 m.acercar3D(Double(f), en: CGPoint(x: q.x, y: q.y - arriba), CGSize(width: ancho, height: alto))
             }

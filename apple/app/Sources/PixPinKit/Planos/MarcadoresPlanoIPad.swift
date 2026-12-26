@@ -287,7 +287,7 @@ public enum CroquisDelChatIPad {
 /// herramientas del lienzo). Sus coordenadas son las de Windows: desde el
 /// centro de la vista, en milesimas de su alto y la Y hacia abajo.
 @MainActor
-final class CapaTintaMarcador3DIPad: UIView, UIKeyInput, UIPencilInteractionDelegate {
+final class CapaTintaMarcador3DIPad: UIView, UIKeyInput, UIPencilInteractionDelegate, EscribeSinCampo {
     /// El marcador cuya tinta se ve.
     var marcador: String?
     /// Lo dibujado, para verlo (sin anotar).
@@ -479,15 +479,13 @@ final class CapaTintaMarcador3DIPad: UIView, UIKeyInput, UIPencilInteractionDele
 
     override var canBecomeFirstResponder: Bool { escribiendo }
 
-    private lazy var barraDelTeclado = BarraDelTeclado.siHaceFalta { [weak self] in
-        guard let self else { return }
-        _ = self.editor?.terminarTexto()
-        self.modelo?.refrescarBarra()
-        self.modelo?.revisarCambios()
-        self.setNeedsDisplay()
-        self.ajustarTeclado()
+    func dejarDeEscribirAqui() {
+        _ = editor?.terminarTexto()
+        modelo?.refrescarBarra()
+        modelo?.revisarCambios()
+        setNeedsDisplay()
+        ajustarTeclado()
     }
-    override var inputAccessoryView: UIView? { barraDelTeclado }
 
     func ajustarTeclado() {
         if escribiendo, !isFirstResponder {

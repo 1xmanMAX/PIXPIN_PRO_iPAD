@@ -190,7 +190,7 @@ struct VistaInboxIPad: View {
             }
             .padding(.bottom, 16)
         }
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.immediately)
     }
 
     private func fila(_ e: ElementoInboxMac) -> some View {

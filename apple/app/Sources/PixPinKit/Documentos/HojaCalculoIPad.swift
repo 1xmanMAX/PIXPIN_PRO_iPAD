@@ -500,6 +500,14 @@ struct VistaHojaIPad: View {
                 .rielCentrado(margen: AltoPastillaLector.bajo(clase) + 8)
                 .seVaAlMoverse(quietud.moviendo)
         }
+        .overlay { ConLaTintaQuieta(modelo: tinta.modelo, marcos: tinta.marcos) { quieta in
+            BotonDeLimpio(quietud: quietud, puede: quieta && !modelo.editando, opciones: [
+                OpcionRapida(icono: "pencil", nombre: "Editar") { alternarEditar() },
+                OpcionRapida(icono: "doc.on.doc", nombre: "Copiar") { modelo.copiar() },
+                OpcionRapida(icono: "square.and.arrow.up", nombre: "Compartir") { compartirCopia() },
+                .noche,
+            ])
+        } }
         .modifier(NocheDelVisor(activo: noche.activo))
         .onAppear {
             tinta.quietud = quietud

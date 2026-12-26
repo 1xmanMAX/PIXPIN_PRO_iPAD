@@ -37,7 +37,7 @@ import UniformTypeIdentifiers
 /// La vista que edita. Camara: `origen` es el punto del mundo en la esquina
 /// de arriba a la izquierda y `zoom` los puntos de pantalla por unidad.
 @MainActor
-public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractionDelegate,
+public final class VistaEditorLienzoIPad: UIView, UIKeyInput, EscribeSinCampo, UIPencilInteractionDelegate,
     UIGestureRecognizerDelegate, UIDropInteractionDelegate {
     let modelo: ModeloEditorLienzo
     private var editor: EditorLienzo { modelo.editor }
@@ -512,7 +512,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
                                                 anchoPx: Float(mundo.width * z), altoPx: Float(mundo.height * z))
                 guard var l = try? leerLienzo(plano) else { return nil }
                 if let deNoche { l.fondo = deNoche }
-                guard Self.esOscuro(l.fondo) else { return l }
+                guard deNoche != nil || Self.esOscuro(l.fondo) else { return l }
                 var cache: [ColorLienzo: ColorLienzo] = [:]
                 return l.sobrePapel(l.fondo, cache: &cache)
             }.value
@@ -568,7 +568,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
             clave = (version, origen.x, origen.y, zoom, w, h)
         }
         versionVista = version
-        // De noche (el modo noche comun), el papel claro se ve oscuro.
+        // Con su ☀/☾ tocado, el papel elegido en vez del suyo.
         let deNoche = modelo.papelDeVista
         // En un cuaderno, la mesa gris alrededor de las hojas (cada hoja
         // pinta su papel).
@@ -581,7 +581,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
         // Papel oscuro: la tinta adaptada para que se lea (el negro de la
         // letra pasa a claro), como `contraste::adaptar` de Windows.
         let p = leido.fondo
-        if Self.esOscuro(p) {
+        if deNoche != nil || Self.esOscuro(p) {
             if p != papelDeLaCache {
                 coloresOscuros = [:]
                 papelDeLaCache = p
@@ -733,7 +733,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
         editor.ponerPapelDeVista(papel: modelo.papelDeVista.map { [Float($0.r), Float($0.g), Float($0.b)] })
     }
 
-    /// El modo noche comun cambio: el papel se pinta otra vez.
+    /// Cambio de dia a noche (o al reves): el papel se pinta otra vez.
     func cambioDeNoche() {
         cuadernoCambio()
         clave = nil
@@ -823,7 +823,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
             }
             return
         }
-        guard let redonda = PintorDeHojas.enRedondo(img, papelDeNoche: modelo.papelOscuro),
+        guard let redonda = PintorDeHojas.enRedondo(img, papelDeNoche: modelo.verOscuro),
               let png = PintorDeHojas.png(redonda) else {
             UINotificationFeedbackGenerator().notificationOccurred(.error)
             return
@@ -1074,6 +1074,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
     private func acercar(_ factor: CGFloat, en foco: CGPoint) {
         let nuevo = max(VistaEditorLienzoIPad.zoomMinimo, min(VistaEditorLienzoIPad.zoomMaximo, zoom * factor))
         guard nuevo != zoom, nuevo.isFinite else { return }
+        if pellizco.state == .changed { modelo.quietud.acercado() }
         modelo.quietud.movido()
         modelo.marcasDelLienzo?.parar()
         let mundo = alMundo(foco)
@@ -1176,14 +1177,12 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, UIPencilInteractio
 
     override public var canBecomeFirstResponder: Bool { editor.escribiendo() }
 
-    /// El boton de ocultar el teclado: termina el texto.
-    private lazy var barraDelTeclado = BarraDelTeclado.siHaceFalta { [weak self] in
-        guard let self else { return }
-        _ = self.editor.terminarTexto()
-        self.trasCambio()
-        self.setNeedsDisplay()
+    /// Al mover el lienzo se esconde el teclado: termina el texto.
+    func dejarDeEscribirAqui() {
+        _ = editor.terminarTexto()
+        trasCambio()
+        setNeedsDisplay()
     }
-    override public var inputAccessoryView: UIView? { barraDelTeclado }
 
     public var hasText: Bool { true }
 

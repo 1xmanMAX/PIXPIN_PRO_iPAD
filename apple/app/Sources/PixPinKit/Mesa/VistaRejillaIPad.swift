@@ -53,7 +53,7 @@ struct VistaRejillaIPad: View {
                         }
                     }
                 }
-                .scrollDismissesKeyboard(.interactively)
+                .scrollDismissesKeyboard(.immediately)
             }
             .frame(width: cols.reduce(Self.anchoTitulo) { $0 + $1.ancho })
             .padding(.horizontal, 16)

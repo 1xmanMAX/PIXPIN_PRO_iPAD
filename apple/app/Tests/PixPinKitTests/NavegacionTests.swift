@@ -9,6 +9,58 @@ final class NavegacionTests: XCTestCase {
         XCTAssertNil(ControladorHtmlIPad.color(css: ""))
     }
 
+    /// La foto, entera en su burbuja: nunca recortada ni estirada.
+    @MainActor
+    func testLaFotoCabeEnteraEnSuBurbuja() {
+        let h = EncajeDeFoto.hueco(escala: 1, tope: 320)
+        XCTAssertEqual(h, CGSize(width: 320, height: 432))
+        XCTAssertEqual(EncajeDeFoto.tamano(CGSize(width: 400, height: 300), en: h), CGSize(width: 320, height: 240))
+        let alta = EncajeDeFoto.tamano(CGSize(width: 300, height: 1000), en: h)
+        XCTAssertEqual(alta.height, 432, accuracy: 0.01)
+        XCTAssertEqual(alta.width, 129.6, accuracy: 0.01)
+        XCTAssertEqual(EncajeDeFoto.tamano(CGSize(width: 50, height: 40), en: h), CGSize(width: 50, height: 40))
+        // Al ampliar, lo que se cogio sigue bajo los dedos.
+        let c = ZoomSobreElChat.centro(CGRect(x: 0, y: 0, width: 100, height: 100), desde: CGPoint(x: 20, y: 50),
+                                       ahora: CGPoint(x: 30, y: 50), escala: 2)
+        XCTAssertEqual(c, CGPoint(x: 90, y: 50))
+    }
+
+    /// El arco de enviar: el anillo dice la forma y el angulo la hora.
+    func testElArcoDeLaHora() {
+        let c = CGPoint(x: 340, y: 500)
+        typealias A = ArcoDeAviso
+        XCTAssertEqual(A.donde(CGPoint(x: 330, y: 495), centro: c, paradas: 6), .quieto)
+        XCTAssertEqual(A.donde(CGPoint(x: 340 - A.dentro, y: 500), centro: c, paradas: 6), .en(.notificacion, 0))
+        XCTAssertEqual(A.donde(CGPoint(x: 340, y: 500 - A.fuera), centro: c, paradas: 6), .en(.llamada, 5))
+        for i in 0 ..< 6 {
+            XCTAssertEqual(A.donde(A.sitio(i, de: 6, radio: A.fuera, centro: c), centro: c, paradas: 6), .en(.llamada, i))
+        }
+        XCTAssertEqual(A.donde(CGPoint(x: 340, y: 640), centro: c, paradas: 6), .nada, "por debajo se cancela")
+        XCTAssertEqual(A.paradas(ahora: Date()).filter { $0.cuando == nil }.count, 1, "solo el calendario pregunta")
+    }
+
+    func testLoQueFaltaDeUnAviso() {
+        let ahora = Date(timeIntervalSince1970: 1_800_000_000)
+        func f(_ min: Double, _ llamada: Bool = false) -> String {
+            HoraDelMensaje(cuando: ahora.addingTimeInterval(min * 60), llamada: llamada).falta(ahora: ahora)
+        }
+        XCTAssertEqual(f(15), "en 15 min")
+        XCTAssertEqual(f(60), "en 1 h")
+        XCTAssertEqual(f(125), "en 2 h 5 min")
+        XCTAssertEqual(f(3 * 24 * 60), "en 3 días")
+        XCTAssertEqual(f(-1, true), "ya llamó")
+        XCTAssertEqual(f(-1), "ya avisó")
+    }
+
+    func testElegirDeslizandoDosDedos() {
+        let o = ["a", "b", "c", "d"]
+        typealias E = ElegirConDosDedos
+        XCTAssertEqual(E.resultado(base: [], orden: o, de: "b", a: "d", quitando: false), ["b", "c", "d"])
+        XCTAssertEqual(E.resultado(base: ["d"], orden: o, de: "c", a: "a", quitando: false), ["a", "b", "c", "d"])
+        XCTAssertEqual(E.resultado(base: ["a", "b", "c"], orden: o, de: "b", a: "c", quitando: true), ["a"])
+        XCTAssertEqual(E.resultado(base: ["a"], orden: o, de: "x", a: "c", quitando: false), ["a"], "uno que ya no esta")
+    }
+
     /// Gratis: tres proyectos y veinte cosas; y sin tienda no se corta nunca.
     @MainActor
     func testLoGratisTieneTopeYSinTiendaNo() {

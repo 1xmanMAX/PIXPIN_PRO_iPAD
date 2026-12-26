@@ -46,6 +46,9 @@ pub enum SeccionFicha {
     Fotos,
     Videos,
     Archivos,
+    /// Los audios que llegaron como archivo (no las notas de voz): como en
+    /// Telegram, aparte de «Archivos» (solo en el iPad y el iPhone).
+    Musica,
     Enlaces,
     Voz,
     Dibujos,
@@ -56,11 +59,12 @@ pub enum SeccionFicha {
 /// En que orden salen las pestanas (`ORDEN` de Windows): la galeria
 /// delante (es con la que se abre la isla), luego lo que se mira, lo que se
 /// lee, y «Todo» y el buzon al final.
-pub const ORDEN: [SeccionFicha; 10] = [
+pub const ORDEN: [SeccionFicha; 11] = [
     SeccionFicha::Galeria,
     SeccionFicha::Fotos,
     SeccionFicha::Videos,
     SeccionFicha::Archivos,
+    SeccionFicha::Musica,
     SeccionFicha::Enlaces,
     SeccionFicha::Voz,
     SeccionFicha::Dibujos,
@@ -76,7 +80,7 @@ impl SeccionFicha {
             SeccionFicha::Todo => Seccion::Todo,
             SeccionFicha::Fotos => Seccion::Fotos,
             SeccionFicha::Videos => Seccion::Videos,
-            SeccionFicha::Archivos => Seccion::Archivos,
+            SeccionFicha::Archivos | SeccionFicha::Musica => Seccion::Archivos,
             SeccionFicha::Enlaces => Seccion::Enlaces,
             SeccionFicha::Voz => Seccion::Voz,
             SeccionFicha::Dibujos => Seccion::Dibujos,
@@ -173,6 +177,12 @@ pub fn de_la_seccion(
     if seccion != SeccionFicha::Galeria {
         let mut v = cuaderno::indices_de_seccion(mensajes, seccion.del_cuaderno());
         v.retain(|&n| !es_de_leccion(&mensajes[n]));
+        // Los audios van en la suya, no entre los archivos.
+        match seccion {
+            SeccionFicha::Archivos => v.retain(|&n| !es_musica(&mensajes[n])),
+            SeccionFicha::Musica => v.retain(|&n| es_musica(&mensajes[n])),
+            _ => {}
+        }
         return v;
     }
     mensajes
@@ -181,6 +191,19 @@ pub fn de_la_seccion(
         .filter(|(_, m)| !m.en_buzon && m.uid.as_deref().is_some_and(|u| hojas.contains(u)))
         .map(|(n, _)| n)
         .collect()
+}
+
+/// Si `m` es un audio que llego como archivo.
+fn es_musica(m: &Mensaje) -> bool {
+    const AUDIO: [&str; 14] = [
+        "mp3", "m4a", "aac", "wav", "ogg", "oga", "opus", "flac", "amr", "wma", "aif", "aiff",
+        "caf", "m4b",
+    ];
+    m.clase == Some(Clase::Archivo)
+        && std::path::Path::new(&m.nombre)
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| AUDIO.contains(&e.to_ascii_lowercase().as_str()))
 }
 
 /// Si la burbuja de `m` es una nota (`nota_rica::es_nota` de Windows): ni
@@ -539,14 +562,18 @@ mod pruebas {
         // La galeria, delante: la isla se abre en ella, y ya no hay
         // pestana de proyectos (Windows e16087a).
         assert_eq!(ORDEN[0], SeccionFicha::Galeria);
-        assert_eq!(ORDEN.len(), 10);
+        assert_eq!(ORDEN.len(), 11);
         // Cada una de la ficha es una del cuaderno distinta (la de proyectos
         // del cuaderno, si aun la tiene, no sale en la ficha).
         for s in cuaderno::Seccion::TODAS
             .into_iter()
             .filter(|s| s.clave() != "info-proyectos")
         {
-            assert_eq!(ORDEN.iter().filter(|x| x.del_cuaderno() == s).count(), 1);
+            // «Musica» sale de los archivos del cuaderno.
+            let suyas = ORDEN
+                .iter()
+                .filter(|x| **x != SeccionFicha::Musica && x.del_cuaderno() == s);
+            assert_eq!(suyas.count(), 1);
         }
     }
 
@@ -617,6 +644,7 @@ mod pruebas {
             fijada,
             del_buzon,
             adjunto(&chat, 8, Clase::Archivo, "plano.pdf"),
+            adjunto(&chat, 9, Clase::Archivo, "Voz 260127.M4A"),
         ] {
             cuaderno::anadir(&carpeta, &m).unwrap();
         }
@@ -640,8 +668,9 @@ mod pruebas {
         assert_eq!(
             cuenta(SeccionFicha::Archivos),
             1,
-            "el mp4 no cuenta como archivo"
+            "el mp4 no cuenta como archivo, ni el audio"
         );
+        assert_eq!(cuenta(SeccionFicha::Musica), 1);
         assert_eq!(cuenta(SeccionFicha::Enlaces), 1);
         assert_eq!(cuenta(SeccionFicha::Fijados), 1);
         assert_eq!(cuenta(SeccionFicha::Buzon), 1);
@@ -650,7 +679,7 @@ mod pruebas {
             0,
             "sin proyecto.json no hay hojas"
         );
-        assert_eq!(f.cosas, 6, "todo menos el buzon y la leccion");
+        assert_eq!(f.cosas, 7, "todo menos el buzon y la leccion");
         assert_eq!(
             f.primera,
             SeccionFicha::Fotos,

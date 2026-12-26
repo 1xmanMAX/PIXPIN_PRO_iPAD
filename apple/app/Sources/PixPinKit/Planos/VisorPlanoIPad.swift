@@ -807,7 +807,8 @@ final class VisorPlano: ObservableObject {
 
 /// **El plano en Metal.** Una `MTKView` parada que pinta solo al cambiar
 /// algo; los gestos mueven la camara (`CamaraPlano`).
-final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInteractionDelegate, UIKeyInput {
+final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInteractionDelegate, UIKeyInput,
+    EscribeSinCampo {
     let visor: VisorPlano
     private let motor: MotorMetal
     private let pintor: PintorPlano
@@ -1673,14 +1674,13 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
 
     override var canBecomeFirstResponder: Bool { escribiendo }
 
-    private lazy var barraDelTeclado = BarraDelTeclado.siHaceFalta { [weak self] in
-        guard let self, let a = self.visor.anotador else { return }
+    func dejarDeEscribirAqui() {
+        guard let a = visor.anotador else { return }
         _ = a.editor.terminarTexto()
         a.trasCambio()
-        self.encima.pintarDeNuevo()
-        self.ajustarTeclado()
+        encima.pintarDeNuevo()
+        ajustarTeclado()
     }
-    override var inputAccessoryView: UIView? { barraDelTeclado }
 
     /// El teclado sale mientras se escribe un texto y se va al terminar.
     func ajustarTeclado() {
@@ -2069,7 +2069,7 @@ public struct VisorPlanoIPad: View {
             }
             if visor.datos != nil {
                 riel
-                mandos.seVaAlMoverse(visor.moviendo)
+                mandos.modifier(SeQuedaMidiendo(quietud: visor.quietud, midiendo: visor.modo == .medir))
             }
             if visor.verCapas && visor.datos != nil && clase != .compact {
                 PanelFlotantePlano(alto: min(420, 60 + CGFloat(visor.capas.count) * 44)) { panelCapas }
@@ -2082,10 +2082,14 @@ public struct VisorPlanoIPad: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .overlay { botonDeLimpio }
         .pantallaCompleta(!barrasVisibles)
         .onAppear {
             if let p = IrEnElLector.tomar(url) { visor.pedir(p) }
             visor.cargar(nucleo: nucleo)
+            if UserDefaults.standard.string(forKey: "PixPinModo") == "limpio" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4) { visor.quietud.limpiar() }
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: IrEnElLector.cambio)) { n in
             // Un pedido nuevo para este plano, ya abierto.
@@ -2110,6 +2114,32 @@ public struct VisorPlanoIPad: View {
             guard case let .success(urls) = r else { return }
             OtroPlanoIPad.abrir(urls)
         }
+    }
+
+    @ViewBuilder private var botonDeLimpio: some View {
+        if visor.datos != nil {
+            BotonDeLimpio(quietud: visor.quietud, puede: !visor.anotando && visor.modo != .marco
+                && !visor.eligiendoMarcador && !visor.buscando, opciones: rapidas)
+        }
+    }
+
+    /// Lo del boton de pantalla completa, al tirar de el.
+    private var rapidas: [OpcionRapida] {
+        let midiendo = visor.modo == .medir
+        return [
+            OpcionRapida(icono: "ruler", nombre: "Regla", puesta: midiendo) { visor.modo = midiendo ? .mover : .medir },
+            OpcionRapida(icono: "square.3.layers.3d", nombre: "Capas") {
+                // En el iPad son un panel de los de encima.
+                if clase != .compact { visor.quietud.mostrar() }
+                visor.verCapas = true
+            },
+            OpcionRapida(icono: "viewfinder", nombre: "Entero") { visor.encuadrar() },
+            OpcionRapida(icono: "magnifyingglass", nombre: "Buscar") {
+                visor.buscando = true
+                enBuscador = true
+            },
+            .noche,
+        ]
     }
 
     @ViewBuilder private var botones: some View {

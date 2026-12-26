@@ -92,6 +92,9 @@ final class ChatFichaTelegramTests: XCTestCase {
         XCTAssertEqual(negritasDeLaFicha(texto: "Casa Lima", buscado: "lima").first?.inicio, 5)
         XCTAssertTrue(negritasDeLaFicha(texto: "Casa Lima", buscado: "").isEmpty)
         XCTAssertEqual(duracionEnLaFicha(ms: 7_000), "0:07")
+        // Cuantas hay, bajo el nombre.
+        XCTAssertEqual(TextosFicha.cuantas(.musica, 107), "107 audios")
+        XCTAssertEqual(TextosFicha.cuantas(.archivos, 1), "1 archivo")
     }
 
     @MainActor

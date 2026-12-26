@@ -358,7 +358,11 @@ public struct VistaProyectos: View {
         guard let pedido = nav.chatPedido, !almacen.chats.isEmpty else { return }
         let id: String?
         switch pedido {
-        case .primero: id = almacen.chats.first(where: { !$0.archivado })?.id
+        case .primero:
+            // Las capturas de las fotos (`-PixPinModo fotos`): el de las muestras.
+            let deMuestras = UserDefaults.standard.string(forKey: "PixPinModo") == "fotos"
+                ? almacen.chats.first { $0.nombre == AbrirAlArrancar.nombreDelChat } : nil
+            id = (deMuestras ?? almacen.chats.first { !$0.archivado })?.id
         case .asistente: id = almacen.chats.first(where: \.esAsistente)?.id
         }
         // El Asistente aun no esta: nace con `asegurarAsistente` y se vuelve
@@ -684,7 +688,7 @@ struct ListaProyectos<MenuFila: View>: View {
                 Color.clear.frame(height: 150)
             }
         }
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.immediately)
         .onScrollGeometryChange(for: SeguidorDeLaBarra.Sitio.self) { g in
             SeguidorDeLaBarra.Sitio(y: g.contentOffset.y + g.contentInsets.top,
                                     tope: g.contentSize.height + g.contentInsets.top + g.contentInsets.bottom - g.containerSize.height)

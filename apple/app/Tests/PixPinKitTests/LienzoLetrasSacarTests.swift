@@ -115,16 +115,30 @@ final class LienzoLetrasSacarTests: XCTestCase {
         let ed = try EditorLienzo.deFichero(ruta: carpeta.appendingPathComponent("f.excalidraw").path, crear: true)
         let modelo = ModeloEditorLienzo(editor: ed, fondo: fondo)
         XCTAssertNotNil(fondo.png(), "va dentro del SVG")
-        // Con fondo, el modo noche no oscurece el papel.
+        // El modo noche de la app no toca ningun lienzo.
         let antes = ModoNoche.compartido.activo
         defer { ModoNoche.compartido.activo = antes }
         ModoNoche.compartido.activo = true
         XCTAssertNil(modelo.papelDeVista)
-        XCTAssertTrue(modelo.verOscuro, "la barra va de noche")
-        let suelto = ModeloEditorLienzo(editor: try EditorLienzo.deFichero(
-            ruta: carpeta.appendingPathComponent("g.excalidraw").path, crear: true))
+        XCTAssertFalse(modelo.verOscuro)
+        modelo.alternarDiaNoche()
+        XCTAssertNil(modelo.papelDeVista, "la foto lleva su papel")
+        let referencia = "prueba-\(UUID().uuidString)"
+        func abrir() throws -> ModeloEditorLienzo {
+            ModeloEditorLienzo(editor: try EditorLienzo.deFichero(
+                ruta: carpeta.appendingPathComponent("g.excalidraw").path, crear: true), referencia: referencia)
+        }
+        let suelto = try abrir()
+        XCTAssertNil(suelto.papelDeVista, "con sus colores")
+        // Su boton, si; y se recuerda al volver a abrirlo.
+        suelto.alternarDiaNoche()
+        XCTAssertTrue(suelto.verOscuro)
         XCTAssertEqual(suelto.papelDeVista, ModeloEditorLienzo.papelDeNoche)
-        ModoNoche.compartido.activo = false
-        XCTAssertNil(suelto.papelDeVista)
+        XCTAssertFalse(suelto.editor.papelDeNoche(), "el dibujo guardado no cambia")
+        let otraVez = try abrir()
+        XCTAssertEqual(otraVez.papelDeVista, ModeloEditorLienzo.papelDeNoche)
+        otraVez.alternarDiaNoche()
+        XCTAssertNil(otraVez.papelDeVista, "de dia, como era")
+        XCTAssertNil(try abrir().papelDeVista)
     }
 }

@@ -714,6 +714,7 @@ public struct VistaRapida: View {
             }
             .seVaAlMoverse(quietud.moviendo)
         }
+        .overlay { BotonDeLimpio(quietud: quietud) }
         .pantallaCompleta(quietud.moviendo)
     }
 }

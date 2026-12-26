@@ -136,12 +136,12 @@ public final class Miniaturas: @unchecked Sendable {
     /// **La caja en pantalla** de una foto de `medida` pixeles pedida a
     /// `pixeles` de lado y pintada a 2x en como mucho `lado` puntos: la
     /// misma cuenta que hace `MiniaturaVista` con la miniatura ya leida.
-    public static func caja(medida: CGSize, pixeles: Int, lado: CGFloat) -> CGSize {
+    /// `alto`: el hueco no es cuadrado (`EncajeDeFoto`).
+    public static func caja(medida: CGSize, pixeles: Int, lado: CGFloat, alto altoMayor: CGFloat? = nil) -> CGSize {
         let mayor = max(medida.width, medida.height, 1)
         let reducir = min(1, CGFloat(pixeles) / mayor)
         let ancho = (medida.width * reducir).rounded() / 2, alto = (medida.height * reducir).rounded() / 2
-        let k = min(1, lado / max(ancho, alto, 1))
-        return CGSize(width: ancho * k, height: alto * k)
+        return EncajeDeFoto.tamano(CGSize(width: ancho, height: alto), en: CGSize(width: lado, height: altoMayor ?? lado))
     }
 
     /// Suelta todas las miniaturas (aviso de memoria).
@@ -212,6 +212,10 @@ struct MiniaturaVista: View {
     let url: URL
     /// El lado mayor en pantalla, en puntos.
     let lado: CGFloat
+    /// Lo mas de alto (sin el, `lado`).
+    var alto: CGFloat?
+    /// Las esquinas (0 si las recorta la burbuja).
+    var redondeo: CGFloat = 8
     var miniaturas: Miniaturas = .compartidas
     @State private var imagen: CGImage?
     @State private var falta = false
@@ -220,7 +224,7 @@ struct MiniaturaVista: View {
     @State private var previa: CGImage?
     @State private var llegada: Float?
 
-    private var pixeles: Int { Int(lado * 2) }
+    private var pixeles: Int { Int(max(lado, alto ?? lado) * 2) }
 
     private var rotuloLlegando: String {
         guard let f = llegada, f >= 0 else { return Lengua.t("chat-llegando") }
@@ -232,24 +236,24 @@ struct MiniaturaVista: View {
             if let imagen = imagen {
                 // A su tamano (a 2x) y como mucho `lado`: una foto pequena
                 // no se agranda hasta llenar la burbuja.
-                let ancho = CGFloat(imagen.width) / 2, alto = CGFloat(imagen.height) / 2
-                let k = min(1, lado / max(ancho, alto, 1))
+                let tam = EncajeDeFoto.tamano(CGSize(width: CGFloat(imagen.width) / 2, height: CGFloat(imagen.height) / 2),
+                                              en: CGSize(width: lado, height: alto ?? lado))
                 Image(decorative: imagen, scale: 2)
                     .resizable()
                     .interpolation(.high)
-                    .frame(width: ancho * k, height: alto * k)
+                    .frame(width: tam.width, height: tam.height)
                     .modifier(ConGifAnimado(url: url))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .clipShape(RoundedRectangle(cornerRadius: redondeo))
             } else if let previa {
                 // Llegando: la previa del manifiesto, con cuanto falta.
-                let ancho = CGFloat(previa.width), alto = CGFloat(previa.height)
-                let caja = miniaturas.medida(url).map { Miniaturas.caja(medida: $0, pixeles: pixeles, lado: lado) }
-                    ?? CGSize(width: lado, height: lado * alto / max(ancho, 1))
+                let ancho = CGFloat(previa.width), suAlto = CGFloat(previa.height)
+                let caja = miniaturas.medida(url).map { Miniaturas.caja(medida: $0, pixeles: pixeles, lado: lado, alto: alto) }
+                    ?? CGSize(width: lado, height: lado * suAlto / max(ancho, 1))
                 Image(decorative: previa, scale: 1)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
                     .frame(width: caja.width, height: caja.height)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .clipShape(RoundedRectangle(cornerRadius: redondeo))
                     .overlay(alignment: .bottomLeading) {
                         Text(rotuloLlegando)
                             .font(.caption2.weight(.semibold)).foregroundStyle(.white)
@@ -261,9 +265,9 @@ struct MiniaturaVista: View {
                 // Mientras se lee, su caja exacta en tono apagado (de la
                 // cabecera): al llegar la foto nada se mueve (Windows
                 // bd006fc, «el historial no salta al subir»).
-                let caja = miniaturas.medida(url).map { Miniaturas.caja(medida: $0, pixeles: pixeles, lado: lado) }
+                let caja = miniaturas.medida(url).map { Miniaturas.caja(medida: $0, pixeles: pixeles, lado: lado, alto: alto) }
                     ?? CGSize(width: lado * 0.75, height: lado * 0.5)
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: redondeo)
                     .fill(.quaternary)
                     .frame(width: caja.width, height: caja.height)
                     .overlay {

@@ -6,7 +6,7 @@
 //
 // Port del `ModeloEditorLienzo` del Mac (`Lienzo/EditorLienzoView.swift`)
 // sin AppKit, con el fondo fijo (`FondoLienzo.swift`) y el papel que sigue
-// el modo noche comun de los visores (`ModoNoche`).
+// el dia y la noche de este lienzo (`vistaElegida`), que no son los de la app.
 //
 // Rendimiento (§4bis del plan):
 // - guardar va solo, 1 s despues del ultimo cambio, en una cola de fondo
@@ -98,8 +98,8 @@ public final class ModeloEditorLienzo: ObservableObject {
     /// **El modo de solo hojas** (Windows 7e14a5c6): la hoja que se mira
     /// en un cuaderno (`nil` en un lienzo de siempre).
     @Published public internal(set) var hojaDelCuaderno: HojaALaVista?
-    /// **Se ve de noche**: el papel es oscuro o el modo noche comun de los
-    /// visores esta puesto (la barra va con el tema oscuro).
+    /// **Se ve de noche** (la barra va con el tema oscuro): su papel o, si se
+    /// toco el ☀/☾, lo elegido.
     @Published public private(set) var verOscuro: Bool
     /// El fondo fijo (una foto, una pagina de PDF), si lo hay.
     public let fondo: FondoLienzo?
@@ -146,8 +146,9 @@ public final class ModeloEditorLienzo: ObservableObject {
 
     public init(editor: EditorLienzo, referencia: String? = nil, fotos: [UInt64: URL] = [:],
                 nucleo: Nucleo? = nil, titulo: String = "Lienzo", fondo: FondoLienzo? = nil,
-                chat: String? = nil) {
+                chat: String? = nil, nocheDeLaApp: Bool = false) {
         self.editor = editor
+        self.nocheDeLaApp = nocheDeLaApp
         self.referencia = referencia
         self.fotos = fotos
         self.nucleo = nucleo
@@ -178,19 +179,30 @@ public final class ModeloEditorLienzo: ObservableObject {
             oscuro = false
         }
         papelOscuro = oscuro
-        verOscuro = oscuro || ModoNoche.compartido.activo
-        noche = ModoNoche.compartido.$activo.dropFirst().sink { [weak self] activo in
-            guard let self else { return }
-            let ver = self.papelOscuro || activo
-            if ver != self.verOscuro { self.verOscuro = ver }
-            self.vista?.cambioDeNoche()
+        // Como se dejo la ultima vez; si no se toco, con sus colores.
+        let dejada = fondo == nil ? referencia.flatMap { Self.vistasDejadas["\(chat ?? "")/\($0)"] } : nil
+        vistaElegida = dejada
+        verOscuro = dejada ?? (oscuro || nocheDeLaApp && ModoNoche.compartido.activo)
+        // El negro puro cambia el tono del papel de noche.
+        noche = ModoNoche.compartido.$negro.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in
+            self?.vista?.cambioDeNoche()
+        }
+        // La barra encima de un documento o de un plano va como el.
+        if nocheDeLaApp {
+            nocheDelVisor = ModoNoche.compartido.$activo.dropFirst().sink { [weak self] activo in
+                guard let self else { return }
+                self.verOscuro = self.papelOscuro || activo
+            }
         }
         vigilarAjustes()
         cargarMarcas()
     }
 
-    /// Lo que mira el modo noche comun.
+    /// Lo que mira el negro puro.
     private var noche: AnyCancellable?
+    private var nocheDelVisor: AnyCancellable?
+    /// La barra encima de un documento o de un plano: sigue la noche de ellos.
+    private let nocheDeLaApp: Bool
 
     // MARK: Ajustes → Lienzo
 
@@ -255,18 +267,36 @@ public final class ModeloEditorLienzo: ObservableObject {
         if nuevas.contains(herramienta) { elegir("seleccion") }
     }
 
+    /// **Un lienzo se abre siempre con sus colores** (el usuario,
+    /// 26-dic-2026), este la app de dia o de noche: solo su ☀/☾ lo cambia, y
+    /// cada lienzo recuerda en este aparato como se dejo. `nil`, los suyos;
+    /// `true`, de noche.
+    private(set) var vistaElegida: Bool? {
+        didSet {
+            guard vistaElegida != oldValue, let clave = claveDeLaVista else { return }
+            var v = Self.vistasDejadas
+            v[clave] = vistaElegida
+            UserDefaults.standard.set(v, forKey: Self.claveVistas)
+        }
+    }
+
+    private static let claveVistas = "pixpin.lienzo.vistas"
+    private static var vistasDejadas: [String: Bool] {
+        UserDefaults.standard.dictionary(forKey: claveVistas) as? [String: Bool] ?? [:]
+    }
+    private var claveDeLaVista: String? { referencia.map { "\(chat ?? "")/\($0)" } }
+
     /// **El papel que se ensena de noche** (`PAPEL` de `pixpin_render::oscuro`,
-    /// el gris de la barra de los pines): con el modo noche puesto, un papel
-    /// claro se ve de este gris y la tinta se adapta para leerse, como en
-    /// los lectores. Solo se ve: lo guardado y lo exportado siguen con su
+    /// el gris de la barra de los pines): el papel se ve de este gris y la
+    /// tinta se adapta para leerse, como en los lectores. Solo se ve: lo guardado y lo exportado siguen con su
     /// papel. Con un fondo fijo (una pagina, una foto) no: la tinta adaptada
     /// no se leeria encima de la hoja blanca.
     static var papelDeNoche: ColorLienzo { TonoHojas.papelOscuro }
 
     /// El papel con el que se pinta ahora la vista, si no es el suyo.
     var papelDeVista: ColorLienzo? {
-        guard ModoNoche.compartido.activo, fondo == nil else { return nil }
-        return !papelOscuro || NegroPuro.activo ? Self.papelDeNoche : nil
+        guard fondo == nil, let deNoche = vistaElegida else { return nil }
+        return deNoche ? Self.papelDeNoche : ColorLienzo(r: 1, g: 1, b: 1, a: 1)
     }
 
     /// **Para quien usa esta barra con otros editores** (la tinta de un
@@ -394,17 +424,19 @@ public final class ModeloEditorLienzo: ObservableObject {
         let n = editor.papelDeNoche()
         guard n != papelOscuro else { return }
         papelOscuro = n
-        let ver = n || ModoNoche.compartido.activo
+        let ver = vistaElegida ?? (n || nocheDeLaApp && ModoNoche.compartido.activo)
         if ver != verOscuro { verOscuro = ver }
     }
 
-    /// **Claro u oscuro** (Windows 36e192f9, Android 0.286, el Mac 80d5f8f5):
-    /// el papel blanco o el de noche, con su deshacer. No sobre un fondo
-    /// fijo (una pagina de PDF o una foto, que llevan su papel).
+    /// **De dia o de noche**: solo como se ve. Volver a como es su papel
+    /// devuelve los colores originales. No sobre un fondo fijo (una pagina de
+    /// PDF o una foto, que llevan su papel). Lo guardado y lo exportado, igual.
     public func alternarDiaNoche() {
-        guard fondo == nil, editor.alternarDiaNoche() else { return }
-        mirarPapel()
-        vista?.trasCambio()
+        guard fondo == nil else { return }
+        let ver = !verOscuro
+        vistaElegida = ver == papelOscuro ? nil : ver
+        verOscuro = ver
+        vista?.cambioDeNoche()
     }
 
     /// Apunta la foto de una imagen recien pegada.

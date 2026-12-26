@@ -73,11 +73,10 @@ public struct EditorLienzoIPad: View {
                         }
                     }
             }
-            // ☀/☾ cambia el papel de verdad (Windows 36e192f9, el Mac
-            // 80d5f8f5): sustituye al modo noche de «⋯»; en el iPhone va ahi.
+            // El lienzo tiene su ☀/☾, y no sigue al modo noche comun.
             BarraVisorIPad(tipo: "Lienzo", icono: "scribble.variable", titulo: carga.titulo ?? tituloDePartida,
                            formato: formatoDeFoto,
-                           nocheEnMas: modeloSinFondo == nil,
+                           nocheEnMas: false,
                            masOpciones: masCompacto) {
                 if case let .listo(modelo) = carga.estado {
                     if let salto = SaltosDeLienzo.vuelta(a: modelo.referencia) {
@@ -159,12 +158,6 @@ public struct EditorLienzoIPad: View {
     private var quietudDelLienzo: QuietudDelVisor {
         if case let .listo(m) = carga.estado { return m.quietud }
         return sinLienzo
-    }
-
-    /// El modelo ya abierto, si no lleva fondo fijo (el ☀/☾ cambia su papel).
-    private var modeloSinFondo: ModeloEditorLienzo? {
-        if case let .listo(m) = carga.estado, m.fondo == nil { return m }
-        return nil
     }
 
     /// Anotando una foto, su formato (PNG, JPG…) en la barra; en un lienzo,
@@ -430,6 +423,8 @@ struct EditorLienzoVistaIPad: View {
                     .modifier(SeVaCon(quietud: modelo.quietud))
             }
         }
+        // Mirando, el boton de verlo entero y limpio.
+        .overlay { BotonDeLimpio(quietud: modelo.quietud, puede: !modelo.editando && modelo.poniendoMarca == nil, opciones: rapidas) }
         .overlayPreferenceValue(AnclasGruposLienzo.self) { anclas in
             MenuGrupoLienzo(modelo: modelo, anclas: anclas)
         }
@@ -459,6 +454,23 @@ enum AltoBarraVisor {
     /// Lo que crece en el iPhone (para sumarlo a los margenes de siempre).
     static func extra(_ clase: UserInterfaceSizeClass?) -> CGFloat {
         bajo(clase) - entera
+    }
+}
+
+extension EditorLienzoVistaIPad {
+    /// Lo del boton de pantalla completa, al tirar de el.
+    private var rapidas: [OpcionRapida] {
+        var v = [
+            OpcionRapida(icono: "pencil.tip", nombre: "Dibujar") { modelo.alternarEdicion() },
+            OpcionRapida(icono: "viewfinder", nombre: "Entero") { modelo.vista?.encajar() },
+            OpcionRapida(icono: "square.and.arrow.up", nombre: "Compartir") { modelo.compartir() },
+        ]
+        if modelo.fondo == nil {
+            v.append(OpcionRapida(icono: modelo.verOscuro ? "sun.max" : "moon", nombre: modelo.verOscuro ? "Día" : "Noche") {
+                modelo.alternarDiaNoche()
+            })
+        }
+        return v
     }
 }
 
@@ -623,15 +635,15 @@ struct PastillaDelCuaderno: View {
     }
 }
 
-/// **Claro u oscuro** (Windows 36e192f9, Android 0.286): el papel blanco o
-/// el de noche, con su deshacer. El sol si el papel es de noche; la luna si no.
+/// **De dia o de noche**, solo este lienzo y solo la vista: el sol si se ve de
+/// noche; la luna si no.
 struct BotonPapelLienzo: View {
     @ObservedObject var modelo: ModeloEditorLienzo
     let enMenu: Bool
 
     var body: some View {
-        let texto = modelo.papelOscuro ? "Papel claro" : "Papel oscuro"
-        let icono = modelo.papelOscuro ? "sun.max" : "moon"
+        let texto = modelo.verOscuro ? "Modo día" : "Modo noche"
+        let icono = modelo.verOscuro ? "sun.max" : "moon"
         Button { modelo.alternarDiaNoche() } label: {
             if enMenu { Label(texto, systemImage: icono) } else { Image(systemName: icono) }
         }

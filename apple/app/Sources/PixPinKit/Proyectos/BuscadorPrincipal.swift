@@ -28,7 +28,7 @@ struct BuscadorPrincipal: View {
     @FocusState private var foco: Bool
 
     /// Las pestanas, en el orden de Android (`BuscarEnChats.SECCIONES`).
-    static let pestanas: [SeccionFicha] = [.todo, .fotos, .videos, .archivos, .enlaces, .voz, .dibujos]
+    static let pestanas: [SeccionFicha] = [.todo, .fotos, .videos, .archivos, .musica, .enlaces, .voz, .dibujos]
 
     var body: some View {
         VStack(spacing: 8) {
@@ -207,7 +207,7 @@ struct ResultadosDePestana: View {
                 Color.clear.frame(height: 96)
             }
         }
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.immediately)
         .background(Paleta.proyectos.lista.ignoresSafeArea())
         .onChange(of: clave, initial: true) { antes, _ in pedir(esperar: antes != clave) }
         .onReceive(almacen.$chats) { _ in pedir(esperar: false) }

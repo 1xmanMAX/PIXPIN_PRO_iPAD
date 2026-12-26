@@ -99,7 +99,8 @@ struct RecordatorioPuesto: Equatable, Sendable {
                   texto: r.texto, tarea: r.tarea, nivel: r.nivel, intensidad: r.intensidad)
         // **Una tarea puesta como llamada tambien llama con la app cerrada**
         // (antes solo las notas de voz y las clases: salia un aviso mudo).
-        llamada = r.tarea != nil && r.nivel >= 2 && !esPrevio
+        // Y una nota del chat a la que se le puso (`Chat/AvisosDelChat.swift`).
+        llamada = r.nivel >= 2 && !esPrevio
     }
 }
 
@@ -473,6 +474,8 @@ public final class Recordatorios {
                 }.value
                 if let l {
                     Llamada.sonar(l, nucleo: nucleo)
+                } else if r.llamada {
+                    self.sonarNota(chat: r.chat, id: r.id, texto: r.texto, nucleo: nucleo, contestada: false)
                 } else {
                     self.avisar(r)
                 }
@@ -480,6 +483,12 @@ public final class Recordatorios {
             return
         }
         avisar(r)
+    }
+
+    /// **La llamada de una nota del chat**: al contestar, la lee.
+    private func sonarNota(chat: String, id: String, texto: String, nucleo: Nucleo, contestada: Bool) {
+        Llamada.sonar(LlamadaSecreta(audio: "", nombre: texto, chat: chat, mensaje: id), nucleo: nucleo,
+                      texto: Lengua.t("aviso-recuerda", ["tarea": texto]), contestada: contestada)
     }
 
     /// **La llamada de una tarea**: dice la tarea al contestar o, con mi voz
@@ -588,6 +597,8 @@ public final class Recordatorios {
                     }.value
                     if let l {
                         Llamada.sonar(l, nucleo: nucleo, contestada: true)
+                    } else if !nombre.isEmpty {
+                        self.sonarNota(chat: chat, id: id, texto: nombre, nucleo: nucleo, contestada: true)
                     } else {
                         Recordatorios.abrir(chat: chat, mensaje: id, nucleo: nucleo)
                     }
