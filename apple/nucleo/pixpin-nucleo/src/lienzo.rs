@@ -167,6 +167,17 @@ impl Lienzo {
         self.plano_de(&crate::grafito_plano::ordenes_de_escena(&self.escena))
     }
 
+    /// **El plano para una miniatura**: como [`Lienzo::plano`], con la tinta que
+    /// se lee en su papel (la de lo exportado y la del editor).
+    pub fn plano_para_ver(&self) -> LienzoPlano {
+        let escena = pindesk_motor2d::exportar::para_exportar(&self.escena);
+        empaquetar(
+            &crate::grafito_plano::ordenes_de_escena(&escena),
+            escena.fondo,
+            self.escena.caja(),
+        )
+    }
+
     /// Las ordenes de lo que se ve con la camara en `(x, y)` (el punto del
     /// mundo en la esquina de arriba a la izquierda) y `zoom` pixeles por
     /// unidad, en una ventana de `ancho_px` x `alto_px`. Ni mira lo que cae

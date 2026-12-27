@@ -128,6 +128,16 @@ pub fn relleno_opaco(e: &Elemento) -> Option<ColorRgba> {
         .then_some(ColorRgba { a: 1.0, ..c })
 }
 
+/// Si `e` tapa el punto `(x, y)`: por su forma, o por su caja (una foto).
+pub(crate) fn tapa(e: &Elemento, x: f32, y: f32) -> bool {
+    cubre(e, e.caja(), x, y)
+}
+
+/// El mismo color, salvo redondeos.
+pub(crate) fn mismo_color(a: ColorRgba, b: ColorRgba) -> bool {
+    (a.r - b.r).abs() < 0.004 && (a.g - b.g).abs() < 0.004 && (a.b - b.b).abs() < 0.004
+}
+
 fn centro(c: (f32, f32, f32, f32)) -> (f32, f32) {
     ((c.0 + c.2) / 2.0, (c.1 + c.3) / 2.0)
 }

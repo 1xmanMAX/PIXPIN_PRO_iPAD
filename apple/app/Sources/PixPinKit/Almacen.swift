@@ -659,7 +659,7 @@ public final class Almacen: ObservableObject {
         let hecho = await Task.detached(priority: .userInitiated) { () -> Result<DibujoDelChat, Error> in
             do {
                 let lienzo = try nucleo.abrirLienzo(chat: chat, dibujo: referencia)
-                let leido = try leerLienzo(lienzo.plano())
+                let leido = try leerLienzo(lienzo.planoParaVer())
                 var fotos: [UInt64: URL] = [:]
                 for f in try nucleo.imagenesDelLienzo(chat: chat, lienzo: lienzo) {
                     fotos[f.idObjeto] = URL(fileURLWithPath: f.ruta)

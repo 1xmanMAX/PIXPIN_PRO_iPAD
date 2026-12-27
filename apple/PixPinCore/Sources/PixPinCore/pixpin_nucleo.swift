@@ -7764,6 +7764,12 @@ public protocol LienzoProtocol: AnyObject, Sendable {
      */
     func planoDeVista(x: Float, y: Float, zoom: Float, anchoPx: Float, altoPx: Float)  -> LienzoPlano
     
+    /**
+     * **El plano para una miniatura**: como [`Lienzo::plano`], con la tinta que
+     * se lee en su papel (la de lo exportado y la del editor).
+     */
+    func planoParaVer()  -> LienzoPlano
+    
 }
 /**
  * **Un lienzo leido y listo para pintar.** Se lee una vez (el JSON es lo
@@ -7918,6 +7924,19 @@ open func planoDeVista(x: Float, y: Float, zoom: Float, anchoPx: Float, altoPx: 
         FfiConverterFloat.lower(zoom),
         FfiConverterFloat.lower(anchoPx),
         FfiConverterFloat.lower(altoPx),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **El plano para una miniatura**: como [`Lienzo::plano`], con la tinta que
+     * se lee en su papel (la de lo exportado y la del editor).
+     */
+open func planoParaVer() -> LienzoPlano  {
+    return try!  FfiConverterTypeLienzoPlano_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_lienzo_plano_para_ver(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -104689,6 +104708,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_lienzo_plano_de_vista() != 25153) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_lienzo_plano_para_ver() != 63479) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_frasesdellamada_frase() != 22706) {

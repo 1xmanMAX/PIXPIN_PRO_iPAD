@@ -108,6 +108,11 @@ fn de_hsl(h: f64, s: f64, l: f64) -> (f64, f64, f64) {
     (canal(h + 1.0 / 3.0), canal(h), canal(h - 1.0 / 3.0))
 }
 
+/// Si es un gris (del blanco al negro): tinta, no un color elegido.
+pub fn es_gris(c: ColorRgba) -> bool {
+    a_hsl(c.r as f64, c.g as f64, c.b as f64).1 < ES_GRIS
+}
+
 /// **La tinta adaptada al papel** (`DrawTheme.adaptar`): si ya se lee (3:1)
 /// no se toca; si no, se le cambia la claridad y se le deja el tono hasta
 /// 4,5:1; un gris es tinta y se le da la vuelta. El alfa se conserva.
