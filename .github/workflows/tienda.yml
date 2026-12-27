@@ -32,12 +32,18 @@ env:
   PAGINA_PRO: ${{ vars.PAGINA_PRO }}
   PINDESK_VERSION: tienda
   PINDESK_NUMERO: ${{ inputs.numero }}
+  # Variables del repositorio (Settings > Variables): la clave del mapa y, con
+  # el permiso de Apple concedido, PINDESK_NUBE_APPLE = YES.
+  PINDESK_CLAVE_ESRI: ${{ vars.PINDESK_CLAVE_ESRI }}
+  PINDESK_NUBE_APPLE: ${{ vars.PINDESK_NUBE_APPLE }}
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
 
 jobs:
   tienda:
-    runs-on: macos-15
+    # Xcode 27: la IA de Apple en servidor es de iOS 27 (la app sigue
+    # funcionando desde iOS 18).
+    runs-on: xcode-27
     timeout-minutes: 120
     defaults:
       run:
@@ -64,11 +70,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: apple
-      - name: Xcode 26 (lo exige Apple)
+      - name: Xcode 27
         run: |
-          nuevo="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
-          sudo xcode-select -s "$nuevo/Contents/Developer"
           xcodebuild -version
+          swift --version
       - name: Nucleo ya compilado (si no cambio)
         id: nucleo
         uses: actions/cache/restore@v4

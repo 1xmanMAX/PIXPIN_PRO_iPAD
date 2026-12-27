@@ -33,6 +33,8 @@ struct HojaClaves: View {
     @State private var estado: [String: String] = [:]
     @State private var probando: String?
     @State private var hayApple = false
+    @State private var brave = ""
+    @State private var hayBrave = false
 
     var body: some View {
         NavigationStack {
@@ -49,6 +51,28 @@ struct HojaClaves: View {
                 }
                 ForEach(ProveedorNube.todos) { p in
                     seccion(p)
+                }
+                Section {
+                    SecureField(hayBrave ? "Otra clave para sustituirla" : "Pega aquí la clave", text: $brave)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .textContentType(.password)
+                        .onSubmit { ponerBrave(brave) }
+                    HStack {
+                        Button(Lengua.t("chat-letra-guardar")) { ponerBrave(brave) }
+                            .disabled(brave.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        Spacer()
+                        Button(Lengua.t("chat-borrar"), role: .destructive) { ponerBrave("") }.disabled(!hayBrave)
+                    }
+                    .buttonStyle(.borderless)
+                    if let e = estado["brave"] { Text(e).font(.callout).foregroundStyle(.secondary) }
+                } header: {
+                    Text("Buscar en internet: Brave Search")
+                } footer: {
+                    VStack(alignment: .leading) {
+                        Text(VersionDeLaApp.tienda ? "Con ella el asistente busca en internet." : "Opcional: sin ella busca en DuckDuckGo.")
+                        Link("Sacar una clave de Brave", destination: URL(string: "https://brave.com/search/api/")!)
+                    }
                 }
             }
             .navigationTitle("Asistente: claves")
@@ -102,8 +126,20 @@ struct HojaClaves: View {
         }
     }
 
+    private func ponerBrave(_ clave: String) {
+        do {
+            try ClaveDeBrave.poner(clave)
+            brave = ""
+            hayBrave = ClaveDeBrave.hay
+            estado["brave"] = hayBrave ? "Guardada en el Llavero." : "Borrada."
+        } catch {
+            estado["brave"] = ModeloAsistente.texto(de: error)
+        }
+    }
+
     private func releer() {
         ModeloAsistente.instalarLaNube()
+        hayBrave = ClaveDeBrave.hay
         motor = (try? almacen.nucleo.ajustes().asistenteMotor) ?? ""
         hayApple = motorAppleDisponible()
         for p in ProveedorNube.todos {

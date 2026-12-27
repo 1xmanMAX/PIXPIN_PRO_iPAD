@@ -66,7 +66,7 @@ public final class LlaveroDelSistema: LlaveroApp, @unchecked Sendable {
         if estado == errSecItemNotFound {
             var nuevo = q
             nuevo[kSecValueData as String] = datos
-            nuevo[kSecAttrLabel as String] = "PixPin: clave de \(cuenta)"
+            nuevo[kSecAttrLabel as String] = "PinDesk: clave de \(cuenta)"
             estado = SecItemAdd(nuevo as CFDictionary, nil)
         }
         guard estado == errSecSuccess else {
@@ -88,6 +88,32 @@ public final class LlaveroDelSistema: LlaveroApp, @unchecked Sendable {
         let estado = SecItemDelete(consulta(servicio, cuenta) as CFDictionary)
         guard estado == errSecSuccess || estado == errSecItemNotFound else {
             throw ErrorNucleo.Disco(detalle: LlaveroDelSistema.texto(estado))
+        }
+    }
+}
+
+/// **La clave de Brave Search** de cada uno, para que el asistente busque en
+/// internet. El nucleo la lee del entorno (`web::clave_brave`).
+enum ClaveDeBrave {
+    private static let (servicio, cuenta) = ("PixPinMax.asistente", "brave")
+    private static let variable = "PINDESK_CLAVE_BRAVE"
+
+    static var hay: Bool { getenv(variable) != nil }
+
+    /// Al arrancar el asistente: del Llavero al entorno.
+    static func preparar(_ llavero: LlaveroDelSistema) {
+        if let c = llavero.leer(servicio: servicio, cuenta: cuenta), !c.isEmpty { setenv(variable, c, 1) }
+    }
+
+    /// Vacia, la quita.
+    static func poner(_ clave: String, en llavero: LlaveroDelSistema = LlaveroDelSistema()) throws {
+        let c = clave.trimmingCharacters(in: .whitespacesAndNewlines)
+        if c.isEmpty {
+            try llavero.borrar(servicio: servicio, cuenta: cuenta)
+            unsetenv(variable)
+        } else {
+            try llavero.guardar(servicio: servicio, cuenta: cuenta, clave: c)
+            setenv(variable, c, 1)
         }
     }
 }

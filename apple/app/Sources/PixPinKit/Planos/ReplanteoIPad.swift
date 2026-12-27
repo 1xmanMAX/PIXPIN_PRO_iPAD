@@ -712,7 +712,7 @@ struct ReplanteoIPad: View {
     /// Lo del boton de pantalla completa, al tirar de el.
     private var rapidas: [OpcionRapida] {
         let tres = m.modoVista == .tres
-        return [
+        let todas: [OpcionRapida] = [
             OpcionRapida(icono: "ruler", nombre: "Medir", puesta: m.midiendo) { m.midiendo.toggle() },
             OpcionRapida(icono: tres ? "map" : "cube", nombre: tres ? "Planta" : "3D") { m.modoVista = tres ? .plano : .tres },
             OpcionRapida(icono: "globe.americas", nombre: "Satélite", puesta: m.satelite) { m.alternarSatelite() },
@@ -721,6 +721,7 @@ struct ReplanteoIPad: View {
             },
             .noche,
         ]
+        return MapaDeSatelite.sePuede() ? todas : todas.filter { $0.icono != "globe.americas" }
     }
 
     /// Lo que ocupa abajo el perfil, si se ve. (La tarjeta del elegido no
@@ -777,12 +778,14 @@ struct ReplanteoIPad: View {
                 Toggle(isOn: $m.midiendo) { Image(systemName: "ruler") }
                     .toggleStyle(.button)
                     .accessibilityLabel(Lengua.t("puntos-medir"))
+                if MapaDeSatelite.sePuede() {
                 Toggle(isOn: Binding(get: { m.satelite }, set: { _ in m.alternarSatelite() })) {
                     Image(systemName: "globe.americas")
                 }
                 .toggleStyle(.button)
                 .accessibilityLabel(Lengua.t("satelite-boton"))
                 .contextMenu { Button(Lengua.t("civil-sistema")) { m.eligiendoSistema = true } }
+                }
             }
             .padding(4)
             .cristal(RoundedRectangle(cornerRadius: 12))
@@ -1183,7 +1186,7 @@ struct PlanoReplanteoIPad: View {
             }
             .overlay(alignment: .bottomTrailing) {
                 if m.satelite {
-                    Text(atribucionDeSatelite()).font(.system(size: 9)).foregroundStyle(.secondary)
+                    Text(MapaDeSatelite.atribucion).font(.system(size: 9)).foregroundStyle(.secondary)
                         .padding(4).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 4)).padding(6)
                         .padding(.bottom, m.hueco.bottom).padding(.trailing, m.hueco.trailing)
                 }

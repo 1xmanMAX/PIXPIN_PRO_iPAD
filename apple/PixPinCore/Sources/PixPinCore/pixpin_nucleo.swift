@@ -96114,6 +96114,19 @@ public func iaDocumentosAlDia(nucleo: Nucleo, app: AppIa) -> UInt32  {
 })
 }
 /**
+ * **El texto entero de un archivo de Office** (Word, Excel, PowerPoint,
+ * EPUB, HTML...) para hablar de el: el mismo lector que «Buscar en todo».
+ * Los PDF y las fotos los lee Swift.
+ */
+public func iaTextoDeArchivo(ruta: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_ia_texto_de_archivo(
+        FfiConverterString.lower(ruta),uniffiCallStatus
+    )
+})
+}
+/**
  * **Si se esta escribiendo una mencion**: lo escrito tras el `@` hasta la
  * rayita (`antes`: el texto de la caja hasta la rayita). Solo si el `@`
  * empieza palabra y no hay un espacio entre el y la rayita.
@@ -101790,6 +101803,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_ia_documentos_al_dia() != 14088) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_ia_texto_de_archivo() != 52021) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_ia_consulta_de_mencion() != 15807) {

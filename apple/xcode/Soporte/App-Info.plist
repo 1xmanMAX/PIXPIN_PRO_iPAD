@@ -230,6 +230,12 @@
 	<!-- Si cobra (`PINDESK_COBRO` de project.yml): solo la de la App Store. -->
 	<key>PinDeskCobro</key>
 	<string>$(PINDESK_COBRO)</string>
+	<!-- La IA de Apple en sus servidores: solo cuando Apple da el permiso. -->
+	<key>PinDeskNubeDeApple</key>
+	<string>$(PINDESK_NUBE_APPLE)</string>
+	<!-- La clave del mapa de satelite (ArcGIS Location Platform). -->
+	<key>PinDeskClaveEsri</key>
+	<string>$(PINDESK_CLAVE_ESRI)</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>

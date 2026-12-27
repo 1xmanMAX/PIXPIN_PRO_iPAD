@@ -38,6 +38,8 @@ else
     DE=""
 fi
 version+=("PINDESK_ID=$ID")
+[[ -z "${PINDESK_CLAVE_ESRI:-}" ]] || version+=("PINDESK_CLAVE_ESRI=$PINDESK_CLAVE_ESRI")
+[[ "${PINDESK_NUBE_APPLE:-}" != YES || -z "$DE" ]] || version+=("PINDESK_NUBE_APPLE=YES")
 
 if [[ ! -d xcode/PixPin.xcodeproj ]]; then
     (cd xcode && xcodegen generate)
@@ -116,6 +118,19 @@ pide_permisos() {
         plutil -convert xml1 -o "$limpio/$nombre.plist" "xcode/Soporte/$nombre.entitlements"
         # Aqui no hay un Xcode que ponga los valores del proyecto.
         sed -i '' "s/\$(PINDESK_ID)/$ID/g" "$limpio/$nombre.plist"
+        # **Lo que solo da la cuenta de pago** (no se puede firmar con un Apple
+        # ID gratis, asi que la general no lo lleva): avisos urgentes aunque
+        # haya un modo de concentracion, mas memoria para planos y modelos
+        # grandes y, cuando Apple lo de, su IA en servidor.
+        if [[ -n "$DE" && "$nombre" == App ]]; then
+            extra=(com.apple.developer.usernotifications.time-sensitive
+                   com.apple.developer.kernel.increased-memory-limit
+                   com.apple.developer.kernel.extended-virtual-addressing)
+            [[ "${PINDESK_NUBE_APPLE:-}" != YES ]] || extra+=(com.apple.developer.private-cloud-compute)
+            for e in "${extra[@]}"; do
+                /usr/libexec/PlistBuddy -c "Add :$e bool true" "$limpio/$nombre.plist"
+            done
+        fi
         codesign --force --sign - --entitlements "$limpio/$nombre.plist" --generate-entitlement-der "$p"
         codesign -d --entitlements - --xml "$p" 2>/dev/null | grep -q "group.$ID" \
             || { echo "$p no pide el App Group" >&2; return 1; }

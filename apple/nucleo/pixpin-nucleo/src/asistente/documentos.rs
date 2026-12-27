@@ -30,7 +30,7 @@ use pindesk_proyecto::almacen;
 use pindesk_proyecto::cuaderno::{Clase, Cuaderno, Mensaje};
 
 use super::turno::AppIa;
-use crate::Nucleo;
+use crate::{ErrorNucleo, Nucleo};
 
 /// Tras cuanto sin buscar se suelta el indice de la memoria.
 pub const REPOSO: Duration = Duration::from_secs(5 * 60);
@@ -434,6 +434,87 @@ pub fn permiso_nube(nucleo: Option<&Nucleo>, confirmar: &dyn Fn(&str) -> bool) -
     }
 }
 
+/// Las celdas que se leen de un libro como mucho.
+const TOPE_DE_CELDAS: usize = 40_000;
+
+/// Cada hoja con `[hoja Nombre]` delante y sus filas `A | B | C`.
+fn texto_de_libro(ruta: &Path) -> Option<String> {
+    let libro = pindesk_hojas::Libro::abrir(ruta, pindesk_hojas::Regional::default()).ok()?;
+    let mut s = String::new();
+    let mut celdas = 0;
+    for (i, info) in libro.hojas.iter().enumerate() {
+        if info.tipo != pindesk_hojas::TipoHoja::Hoja {
+            continue;
+        }
+        let mut hoja = libro.abrir_hoja(i);
+        hoja.cargar_todo();
+        s.push_str(&format!("[hoja {}]\n", info.nombre));
+        let sueltas = hoja.filas_entre(0, u32::MAX);
+        let filas: Vec<u32> = if sueltas.is_empty() {
+            (0..=hoja.max_fila().min(TOPE_DE_CELDAS as u32)).collect()
+        } else {
+            sueltas.iter().map(|f| f.indice).collect()
+        };
+        for f in filas {
+            let Some(fila) = hoja.fila(f) else { continue };
+            let linea: Vec<String> = hoja.celdas_de(fila).iter().map(|c| libro.texto_crudo(&hoja, c)).collect();
+            if linea.iter().all(|t| t.trim().is_empty()) {
+                continue;
+            }
+            celdas += linea.len();
+            s.push_str(&linea.join(" | "));
+            s.push('\n');
+            if celdas > TOPE_DE_CELDAS {
+                return Some(s);
+            }
+        }
+    }
+    Some(s)
+}
+
+/// Cada diapositiva con `[diapositiva N]` delante.
+fn texto_de_diapositivas(ruta: &Path) -> Option<String> {
+    let Ok(pindesk_office::Documento::PowerPoint(mut p)) = pindesk_office::Documento::abrir(ruta) else {
+        return None;
+    };
+    let medidor = pindesk_office::MedidorFijo::default();
+    let mut s = String::new();
+    for n in 0..p.cuantas() {
+        let Some(pagina) = p.diapositiva(n, &medidor) else { continue };
+        s.push_str(&format!("[diapositiva {}]\n", n + 1));
+        for (t, _) in pagina.textos() {
+            if !t.texto.trim().is_empty() {
+                s.push_str(t.texto.trim());
+                s.push('\n');
+            }
+        }
+    }
+    Some(s)
+}
+
+/// **El texto entero de un archivo de Office** (Word, Excel, PowerPoint,
+/// EPUB, HTML...) para hablar de el: el mismo lector que «Buscar en todo».
+/// Los PDF y las fotos los lee Swift.
+#[uniffi::export]
+pub fn ia_texto_de_archivo(ruta: String) -> Result<String, ErrorNucleo> {
+    let ruta = PathBuf::from(ruta);
+    let nombre = pindesk_docs::nombre(&ruta);
+    if !ruta.is_file() {
+        return Err(ErrorNucleo::NoExiste { que: nombre });
+    }
+    // Con sus hojas y diapositivas, y los numeros de las celdas: lo que
+    // guarda «Buscar en todo» son solo las palabras.
+    let leido = match pindesk_docs::extension(&nombre).as_str() {
+        "xlsx" | "xlsm" | "xls" | "ods" => texto_de_libro(&ruta),
+        "pptx" | "pptm" | "ppsx" => texto_de_diapositivas(&ruta),
+        _ => None,
+    };
+    leido
+        .or_else(|| crate::buscar::textos::extraer(&ruta))
+        .filter(|t| !t.trim().is_empty())
+        .ok_or_else(|| ErrorNucleo::Argumento { detalle: format!("«{nombre}» no tiene texto que se pueda leer") })
+}
+
 /// **Pone al dia el indice de los documentos** (al abrir la ventana del
 /// asistente, desde un hilo de fondo: lee lo que cambio). Devuelve cuantas
 /// fuentes leyo.
@@ -444,4 +525,23 @@ pub fn ia_documentos_al_dia(nucleo: Arc<Nucleo>, app: Arc<dyn AppIa>) -> u32 {
     let n = poner_al_dia(&raiz, &lector) as u32;
     soltar_si_reposa();
     n
+}
+
+#[cfg(test)]
+mod pruebas_de_texto {
+    use super::*;
+
+    #[test]
+    fn de_un_excel_salen_sus_hojas_y_sus_numeros() {
+        let muestras = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/Tests/PixPinKitTests/Muestras");
+        let t = ia_texto_de_archivo(muestras.join("muestra.xlsx").display().to_string()).unwrap();
+        assert!(t.contains("[hoja "), "{t}");
+        assert!(t.contains("120") && t.contains("Arena"), "{t}");
+        let p = ia_texto_de_archivo(muestras.join("muestra.pptx").display().to_string()).unwrap();
+        assert!(p.contains("[diapositiva 1]"), "{p}");
+        let w = ia_texto_de_archivo(muestras.join("muestra.docx").display().to_string()).unwrap();
+        assert!(w.contains("girasolword"), "{w}");
+        // Lo que no esta, se dice.
+        assert!(ia_texto_de_archivo("/no/existe.docx".into()).is_err());
+    }
 }

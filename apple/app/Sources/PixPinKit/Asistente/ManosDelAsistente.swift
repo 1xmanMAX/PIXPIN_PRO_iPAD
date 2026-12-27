@@ -121,7 +121,7 @@ final class ManosDelAsistente: AppIa, @unchecked Sendable {
     /// (menos suele ser un sello sobre una pagina escaneada: Windows).
     static let textoMinimo = 40
 
-    static func textoDePdf(_ url: URL, paginas: [RangoPaginas]) throws -> String {
+    static func textoDePdf(_ url: URL, paginas: [RangoPaginas], tope: Int = 60) throws -> String {
         guard let doc = PDFDocument(url: url) else {
             throw ErrorNucleo.Argumento(detalle: "no se pudo abrir \(url.lastPathComponent) (¿cifrado?)")
         }
@@ -136,7 +136,7 @@ final class ManosDelAsistente: AppIa, @unchecked Sendable {
             }
         }
         var partes: [String] = []
-        for i in indices.prefix(60) {
+        for i in indices.prefix(tope) {
             guard let p = doc.page(at: i) else { continue }
             var t = p.string ?? ""
             if t.trimmingCharacters(in: .whitespacesAndNewlines).count < textoMinimo {

@@ -104,6 +104,8 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
 
     @ObservedObject private var noche = ModoNoche.compartido
     @EnvironmentObject private var nav: Navegacion
+    /// «Hablar con el documento», abierto.
+    @State private var hablando: DocumentoParaHablar?
     /// Compacto (el iPhone): una fila (la pastilla) o dos (la de siempre).
     @Environment(\.horizontalSizeClass) private var clase
 
@@ -135,9 +137,20 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
         .font(.body)
         // La barra va del tono de lo que se ve.
         .modifier(NocheDelVisor(activo: noche.activo && nocheEnMas && (archivo ?? formato) != nil))
+        .sheet(item: $hablando) { HojaHablarConElDocumento(doc: $0, almacen: EntornoApp.almacenAbierto) }
     }
 
     private var hayBotones: Bool { Botones.self != EmptyView.self }
+
+    /// Si del documento abierto se puede hablar (barato: sin leerlo).
+    private var seHabla: Bool {
+        guard Disponible.puede(Disponible.asistente) else { return false }
+        switch nav.visor {
+        case let .documento(url, _, _, _), let .vistaRapida(url): return TextoDelDocumento.seLee(url)
+        case let .nota(_, m): return !m.texto.isEmpty
+        default: return false
+        }
+    }
 
     /// **En el iPad**: una fila de piezas de cristal flotando: cerrar, el
     /// nombre, los botones propios del visor y «⋯».
@@ -272,6 +285,12 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
 
     /// «⋯»: lo del visor, el modo noche y otra ventana.
     @ViewBuilder private var contenidoMas: some View {
+        if seHabla {
+            Button { hablando = DocumentoParaHablar.de(nav.visor) } label: {
+                Label("Hablar con el documento", systemImage: "bubble.left.and.text.bubble.right")
+            }
+            Divider()
+        }
         mas
         if let masOpciones { masOpciones }
         if Mas.self != EmptyView.self || masOpciones != nil { Divider() }

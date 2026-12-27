@@ -2081,6 +2081,13 @@ public struct VisorPlanoIPad: View {
         ZStack(alignment: .top) {
             Color(uiColor: noche.activo ? TonoDelVisor.oscuro : .white).ignoresSafeArea()
             contenido.ignoresSafeArea()
+            if visor.verSatelite {
+                // De quien es la foto, siempre a la vista (lo pide su licencia).
+                Text(MapaDeSatelite.atribucion).font(.system(size: 9)).foregroundStyle(.secondary)
+                    .padding(4).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 4)).padding(8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                    .allowsHitTesting(false)
+            }
             if let m = visor.modeloAnotar {
                 BarrasLienzoEncima(modelo: m, arriba: AltoBarraVisor.bajo(clase)) { visor.vista?.repintar() }
                     .seVaAlMoverse(visor.moviendo)
@@ -2601,10 +2608,9 @@ struct MenusCivilDelPlano: View {
         }
         if let x = visor.extras {
             Menu {
-                Toggle(Lengua.t("satelite-boton"), isOn: $visor.verSatelite)
+                if MapaDeSatelite.sePuede() { Toggle(Lengua.t("satelite-boton"), isOn: $visor.verSatelite) }
                 if visor.verSatelite {
                     Toggle(Lengua.t("satelite-velo"), isOn: $visor.veloSatelite)
-                    Text(atribucionDeSatelite())
                     if visor.satelite.capa.sinRed() { Text(Lengua.t("satelite-sin-red")) }
                 }
                 if let a = visor.avisoSatelite { Text(a) }

@@ -101,6 +101,9 @@ enum PermisoDeTerceros: String, CaseIterable, Identifiable {
     /// **Desde un hilo de Rust**: espera la respuesta. Devuelve por que no se
     /// manda, o `nil` si se puede. En las pruebas la red es de mentira.
     static func porQueNo(a url: URL) -> String? {
+        guard VersionDeLaApp.puedeBuscar(en: url.host) else {
+            return "para buscar en internet hace falta tu clave de Brave Search (Ajustes › Asistente)"
+        }
         guard !Lengua.enPruebas, let quien = PermisoDeTerceros(servidor: url.host) else { return nil }
         // De una en una: dos peticiones a la vez no preguntan dos veces.
         cerrojo.lock()
