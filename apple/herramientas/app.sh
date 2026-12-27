@@ -5,6 +5,7 @@
 #     herramientas/app.sh pruebas     # las pruebas en el simulador de un iPad
 #     herramientas/app.sh capturas    # fotos de cada seccion en iPhone y iPad, y de cada
 #                                     # formato abierto en el iPhone -> dist/capturas
+#     FOTOS="terreno.xyz:nube" herramientas/app.sh fotos   # solo esas, en iPhone y iPad
 #     herramientas/app.sh arranque    # la version final (Release) se abre en el simulador
 #                                     # sin nada de la carpeta de compilar, como en un iPhone
 #     herramientas/app.sh ipa         # la app para el iPad, sin firmar -> dist/PinDesk-sin-firmar.ipa
@@ -192,6 +193,36 @@ guia)
     xcrun simctl shutdown "$udid" || true
     ls "$DIST/guia"
     ;;
+fotos)
+    # Solo lo pedido en FOTOS (fichero:modo …), para mirar una cosa sin
+    # esperar a todas -> dist/capturas/visor-[iPad-]<fichero-modo>.png
+    app="$DERIVADOS/Build/Products/Debug-iphonesimulator/PixPin.app"
+    mkdir -p "$DIST/capturas"
+    for tipo in iPhone iPad; do
+        udid="$(simulador "$tipo")"
+        de=""; [[ "$tipo" == iPad ]] && de="iPad-"
+        xcrun simctl boot "$udid" 2>/dev/null || true
+        xcrun simctl bootstatus "$udid" -b >/dev/null
+        xcrun simctl install "$udid" "$app"
+        datos="$(xcrun simctl get_app_container "$udid" $ID data)"
+        mkdir -p "$datos/Documents"
+        cp "$APPLE/app/Tests/PixPinKitTests/Muestras/"* "$APPLE/librerias/lector-nubes/tests/muestras/"* "$datos/Documents/"
+        cp "$APPLE/librerias/lector-nubes/tests/muestras/BoxTextured.glb" "$datos/Documents/caja.glb"
+        python3 "$APPLE/herramientas/terreno-de-muestra.py" > "$datos/Documents/terreno.xyz"
+        # En vacio: tras encender el simulador la primera tarda mas.
+        xcrun simctl launch "$udid" $ID -PixPinSeccion proyectos -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+        sleep 15
+        for foto in $FOTOS; do
+            xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+            xcrun simctl launch "$udid" $ID -PixPinAbrir "${foto%%:*}" -PixPinModo "${foto##*:}" \
+                -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+            sleep 16
+            xcrun simctl io "$udid" screenshot "$DIST/capturas/visor-$de$(tr -c 'A-Za-z0-9\n' - <<< "$foto").png" >/dev/null 2>&1 || true
+        done
+        xcrun simctl shutdown "$udid" || true
+    done
+    ls "$DIST/capturas"
+    ;;
 capturas)
     # Fotos de cada seccion en un iPhone y en un iPad del simulador, para ver
     # la interfaz sin tener el aparato (la app ya compilada con `simulador`).
@@ -270,23 +301,7 @@ capturas)
         done
         # Textos girados: uno en un plano (buscarlo) y dos en un lienzo.
         # Un terreno con una casa, como nube con su color; y un GLB con su foto.
-        python3 - > "$datos/Documents/terreno.xyz" <<'FIN'
-import math, random
-random.seed(4)
-def p(x, y, z, c): print(f"{500000+x:.3f} {8000000+y:.3f} {z:.3f} {c[0]} {c[1]} {c[2]}")
-for _ in range(160000):
-    x, y = random.uniform(0, 60), random.uniform(0, 40)
-    z = 100 + 3 * math.sin(x / 9) + 2 * math.cos(y / 7)
-    k = random.randint(-12, 12)
-    p(x, y, z, (110 + k, 140 + k, 80 + k) if abs(y - 20) > 3 else (120 + k, 118 + k, 115 + k))
-for _ in range(60000):
-    a, b, h = random.uniform(0, 12), random.uniform(0, 9), random.uniform(0, 6)
-    x, y = [(a, 0), (a, 9), (0, b), (12, b)][random.randrange(4)]
-    p(20 + x, 26 + y, 101 + h, (205, 190, 165))
-for _ in range(30000):
-    a, b = random.uniform(0, 12), random.uniform(0, 9)
-    p(20 + a, 26 + b, 107 + 2.4 * (1 - abs(b - 4.5) / 4.5), (170, 80, 60))
-FIN
+        python3 "$APPLE/herramientas/terreno-de-muestra.py" > "$datos/Documents/terreno.xyz"
         cp "$APPLE/librerias/lector-nubes/tests/muestras/BoxTextured.glb" "$datos/Documents/caja.glb"
         cp "$APPLE/herramientas/lienzo-web-de-muestra.html" "$datos/Documents/lienzo-web.html"
         printf '0\nSECTION\n2\nENTITIES\n0\nTEXT\n8\n0\n10\n5\n20\n7\n30\n0\n40\n2.5\n1\nJIRON HUASCAR\n50\n20\n0\nTEXT\n8\n0\n10\n25\n20\n-12\n30\n0\n40\n2.5\n1\nJIRON MAMA OCLLO\n50\n48\n0\nLINE\n8\n0\n10\n0\n20\n-15\n30\n0\n11\n50\n21\n25\n31\n0\n0\nENDSEC\n0\nEOF\n' > "$datos/Documents/girado.dxf"
