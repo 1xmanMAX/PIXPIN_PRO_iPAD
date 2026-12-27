@@ -172,6 +172,19 @@ final class NavegacionTests: XCTestCase {
         XCTAssertLessThan(try JSONEncoder().encode(lleno).count, 4000)
     }
 
+    /// Acercar una hoja: con sus topes, al 100 % si queda cerca, y lo de debajo
+    /// de los dedos no se mueve.
+    func testAcercarLaHoja() {
+        XCTAssertEqual(AcercarRejilla.aumento(1, por: 0.1, alSoltar: false), 0.4)
+        XCTAssertEqual(AcercarRejilla.aumento(2, por: 5, alSoltar: true), 3)
+        XCTAssertEqual(AcercarRejilla.aumento(1, por: 1.03, alSoltar: true), 1)
+        XCTAssertEqual(AcercarRejilla.aumento(1, por: 1.03, alSoltar: false), 1.03, accuracy: 0.001)
+        let o = CGPoint(x: 100, y: 40), p = CGPoint(x: 50, y: 60)
+        let q = AcercarRejilla.sitio(o, dedos: p, por: 2)
+        XCTAssertEqual((q.x + p.x) / 2, o.x + p.x)
+        XCTAssertEqual((q.y + p.y) / 2, o.y + p.y)
+    }
+
     /// Buscar en un visor: el siguiente da la vuelta, y sin tildes se encuentra.
     func testBuscarEnUnVisor() {
         XCTAssertEqual(BuscarEnElVisor.otro(nil, 1, de: 3), 0)

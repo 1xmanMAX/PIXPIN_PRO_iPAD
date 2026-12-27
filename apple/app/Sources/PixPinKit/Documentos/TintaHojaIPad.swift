@@ -241,6 +241,9 @@ final class ControladorTintaHoja: ObservableObject {
     private var guardado: DispatchWorkItem?
 
     let capa = CapaTintaHojaIPad()
+    /// Acercar con dos dedos. `rejilla`, y todo lo de la tinta, va siempre al
+    /// 100 %: el aumento se pone al pintar y se quita al leer los dedos.
+    let acercar = AcercarRejilla()
     private(set) lazy var gesto: GestoDeTinta = {
         let g = GestoDeTinta()
         g.aceptar = { [weak self] t in self?.aceptar(t) ?? false }
@@ -258,6 +261,12 @@ final class ControladorTintaHoja: ObservableObject {
         self.nucleo = nucleo
         marcos = MarcosDoc(documento: url, nucleo: nucleo)
         capa.controlador = self
+        acercar.encima = capa
+        acercar.alPellizcar = { [weak self] g in self?.quietud?.mueve(g) }
+        acercar.alCambiar = { [weak self] in
+            self?.leido = nil
+            self?.capa.setNeedsDisplay()
+        }
         if let url {
             modelo.marcas = nucleo.lecturaDeDocumento(documento: url.path).marcas
             let ruta = url.path
@@ -306,6 +315,7 @@ final class ControladorTintaHoja: ObservableObject {
         desplazador?.removeGestureRecognizer(gesto)
         desplazador = s
         s.addGestureRecognizer(gesto)
+        acercar.enganchar(s)
         quietud?.vigilar(s, bajarAlParar: true)
         mirando = s.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.capa.setNeedsDisplay() } }
@@ -324,7 +334,8 @@ final class ControladorTintaHoja: ObservableObject {
 
     /// Deja `p` arriba a la izquierda, debajo de las barras.
     private func ver(_ p: CGPoint, en s: UIScrollView) {
-        let hueco = s.adjustedContentInset
+        let hueco = s.adjustedContentInset, z = acercar.zoom
+        let p = CGPoint(x: p.x * z, y: p.y * z)
         let maxX = max(s.contentSize.width - s.bounds.width, 0)
         let maxY = max(s.contentSize.height + hueco.bottom - s.bounds.height, -hueco.top)
         s.setContentOffset(CGPoint(x: min(max(p.x, 0), maxX), y: min(max(p.y - hueco.top, -hueco.top), maxY)),
@@ -442,7 +453,10 @@ final class ControladorTintaHoja: ObservableObject {
         let letras = altoDeLasLetras(en: vista)
         ctx.clip(to: CGRect(x: 0, y: letras, width: vista.bounds.width, height: max(vista.bounds.height - letras, 0)))
         ctx.translateBy(x: o.x, y: o.y)
-        if let l { PintorTintaHoja(lienzo: l).pintar(en: ctx, limites: sucio.offsetBy(dx: -o.x, dy: -o.y)) }
+        let z = acercar.zoom
+        ctx.scaleBy(x: z, y: z)
+        let limites = CGRect(x: (sucio.minX - o.x) / z, y: (sucio.minY - o.y) / z, width: sucio.width / z, height: sucio.height / z)
+        if let l { PintorTintaHoja(lienzo: l).pintar(en: ctx, limites: limites) }
         for (n, caja) in losMarcos { PintarMarcos.pintar(caja, numero: n, en: ctx) }
         if let (a, b) = marcoEnCurso {
             let caja = RecorteCaptura.rectEntre(r.aVista(a), r.aVista(b))
@@ -456,9 +470,10 @@ final class ControladorTintaHoja: ObservableObject {
 
     /// Donde acaban las letras de las columnas, en `vista`.
     private func altoDeLasLetras(en vista: UIView) -> CGFloat {
-        guard let s = desplazador else { return 26 }
+        let letras = 26 * acercar.zoom
+        guard let s = desplazador else { return letras }
         let arriba = s.convert(s.bounds.origin, to: vista).y + s.adjustedContentInset.top
-        return max(arriba, 0) + 26
+        return max(arriba, 0) + letras
     }
 
     /// Lo anotado en la rejilla de aqui, leido otra vez si cambio.
@@ -474,7 +489,7 @@ final class ControladorTintaHoja: ObservableObject {
             let b = r.aTinta(CGPoint(x: 40_000, y: 60_000))
             let caja = CGRect(x: a.x, y: a.y, width: max(b.x - a.x, 1), height: max(b.y - a.y, 1))
             let k = CGFloat(r.escala(en: r.aTinta(CGPoint(x: 100, y: 100))))
-            if let l = HerramientasDeTinta.leer(ed, tiradores: tiradores, zoom: k, caja: caja) {
+            if let l = HerramientasDeTinta.leer(ed, tiradores: tiradores, zoom: k * acercar.zoom, caja: caja) {
                 leido = (v, lienzoEnLaRejilla(l, r))
                 leidoConTiradores = tiradores
             }
@@ -645,21 +660,27 @@ final class ControladorTintaHoja: ObservableObject {
         }
     }
 
+    /// El dedo en la rejilla al 100 %.
+    private func enLaRejilla(_ t: UITouch, _ marca: UIView) -> CGPoint {
+        let p = t.preciseLocation(in: marca), z = acercar.zoom
+        return CGPoint(x: p.x / z, y: p.y / z)
+    }
+
     func trazo(_ fase: FasePuntero, _ toques: [UITouch]) {
         guard let marca = marcador, let r = rejilla else { return }
         if marcos.activo || marcoEnCurso != nil {
-            if let t = toques.last { arrastrarMarco(fase, r.aTinta(t.preciseLocation(in: marca)), r) }
+            if let t = toques.last { arrastrarMarco(fase, r.aTinta(enLaRejilla(t, marca)), r) }
             return
         }
         if editor == nil { abrirTinta(crear: true) }
         guard let ed = editor else { return }
         if fase == .pulsar { tinta.alApoyar(en: ed, herramienta: modelo.herramienta) }
         for t in toques {
-            let q = r.aTinta(t.preciseLocation(in: marca))
+            let q = r.aTinta(enLaRejilla(t, marca))
             let presion: Float? = t.type == .pencil && t.maximumPossibleForce > 0
                 ? Float(min(max(t.force / t.maximumPossibleForce, 0), 1)) : nil
             _ = ed.puntero(fase: fase, x: Float(q.x), y: Float(q.y), presion: presion, modificadores: 0,
-                           zoom: Float(r.escala(en: q)))
+                           zoom: Float(r.escala(en: q) * acercar.zoom))
         }
         capa.setNeedsDisplay()
         if fase == .soltar || fase == .cancelar {

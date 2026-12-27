@@ -512,10 +512,11 @@ struct VistaHojaIPad: View {
     }
 
     private var cuerpo: some View {
-        RejillaHojaIPad(modelo: modelo, tinta: tinta) {
+        RejillaHojaIPad(modelo: modelo, acercar: tinta.acercar, tinta: tinta) {
             if modelo.editando { escribiendo = true }
         }
         .overlay { CapaTintaHojaVista(controlador: tinta).ignoresSafeArea().allowsHitTesting(false) }
+        .overlay { LetreroDeAumento(acercar: tinta.acercar) }
         .overlay {
             // Debajo de las letras de las columnas.
             TintasDeHoja(c: tinta, modelo: tinta.modelo, arriba: 34)
@@ -843,6 +844,7 @@ struct VistaHojaIPad: View {
 /// arriba (fijas al desplazar) y los numeros de las filas a la izquierda.
 struct RejillaHojaIPad: View {
     @ObservedObject var modelo: ModeloHojaIPad
+    @ObservedObject var acercar: AcercarRejilla
     /// La tinta y los graficos de encima (`TintaHojaIPad.swift`).
     var tinta: ControladorTintaHoja?
     /// Un toque en la celda que ya estaba elegida.
@@ -853,7 +855,7 @@ struct RejillaHojaIPad: View {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                 Section {
                     ForEach(0..<modelo.filas, id: \.self) { f in
-                        FilaHojaIPad(modelo: modelo, fila: f, version: modelo.version, alRetocar: alRetocar)
+                        FilaHojaIPad(modelo: modelo, fila: f, version: modelo.version, z: acercar.zoom, alRetocar: alRetocar)
                     }
                 } header: {
                     cabecera
@@ -863,20 +865,21 @@ struct RejillaHojaIPad: View {
                 if let tinta { MarcaRejillaHoja(controlador: tinta) }
             }
             .overlay(alignment: .topLeading) {
-                if let tinta { GraficosDeLaHoja(tinta: tinta) }
+                if let tinta { GraficosDeLaHoja(tinta: tinta).scaleEffect(acercar.zoom, anchor: .topLeading) }
             }
         }
     }
 
     private var cabecera: some View {
-        HStack(spacing: 0) {
+        let z = acercar.zoom
+        return HStack(spacing: 0) {
             Color(uiColor: .secondarySystemBackground)
-                .frame(width: ModeloHojaIPad.anchoNumeros, height: 26)
+                .frame(width: ModeloHojaIPad.anchoNumeros * z, height: 26 * z)
             ForEach(0..<modelo.columnas, id: \.self) { c in
                 Text(letrasDeColumna(c))
-                    .font(.system(size: 12, weight: c >= modelo.rango.c0 && c <= modelo.rango.c1 ? .bold : .regular))
+                    .font(.system(size: 12 * z, weight: c >= modelo.rango.c0 && c <= modelo.rango.c1 ? .bold : .regular))
                     .foregroundStyle(.secondary)
-                    .frame(width: modelo.ancho(c), height: 26)
+                    .frame(width: modelo.ancho(c) * z, height: 26 * z)
                     .background(Color(uiColor: .secondarySystemBackground))
                     .overlay(alignment: .trailing) { Rectangle().fill(Color(uiColor: .separator)).frame(width: 0.5) }
             }
@@ -937,19 +940,21 @@ private struct FilaHojaIPad: View {
     let fila: Int
     /// Solo para que la fila se pinte otra vez cuando cambia la hoja.
     let version: Int
+    let z: CGFloat
     let alRetocar: () -> Void
 
     var body: some View {
         HStack(spacing: 0) {
             Text("\(fila + 1)")
-                .font(.system(size: 11).monospacedDigit())
+                .font(.system(size: 11 * z).monospacedDigit())
                 .foregroundStyle(.secondary)
-                .frame(width: ModeloHojaIPad.anchoNumeros, height: ModeloHojaIPad.altoFila)
+                .lineLimit(1)
+                .frame(width: ModeloHojaIPad.anchoNumeros * z, height: ModeloHojaIPad.altoFila * z)
                 .background(Color(uiColor: .secondarySystemBackground))
             ForEach(0..<modelo.columnas, id: \.self) { c in
                 CeldaHojaIPad(celda: modelo.celda(fila, c), ancho: modelo.ancho(c),
                               activa: fila == modelo.fila && c == modelo.columna,
-                              elegida: modelo.dentro(fila, c))
+                              elegida: modelo.dentro(fila, c), z: z)
                     .onTapGesture {
                         if modelo.tocar(fila, c) { alRetocar() }
                     }
@@ -963,6 +968,7 @@ private struct CeldaHojaIPad: View {
     let ancho: CGFloat
     let activa: Bool
     let elegida: Bool
+    var z: CGFloat = 1
 
     private var alineacion: Alignment {
         switch celda?.estilo?.alineacion {
@@ -977,15 +983,15 @@ private struct CeldaHojaIPad: View {
         let e = celda?.estilo
         let texto = celda.map { textoDeCelda($0) } ?? ""
         Text(texto)
-            .font(.system(size: 13, weight: e?.negrita == true ? .bold : .regular))
+            .font(.system(size: 13 * z, weight: e?.negrita == true ? .bold : .regular))
             .italic(e?.cursiva == true)
             .underline(e?.subrayado == true)
             .strikethrough(e?.tachado == true)
             .foregroundStyle(celda?.error == true ? Paleta.v2.rojo : (colorDeHojaHex(e?.color) ?? .primary))
             .lineLimit(e?.ajustar == true ? 2 : 1)
             .truncationMode(.tail)
-            .padding(.horizontal, 4)
-            .frame(width: ancho, height: ModeloHojaIPad.altoFila, alignment: alineacion)
+            .padding(.horizontal, 4 * z)
+            .frame(width: ancho * z, height: ModeloHojaIPad.altoFila * z, alignment: alineacion)
             .background(fondo(e))
             .overlay {
                 Rectangle().strokeBorder(Color(uiColor: .separator).opacity(0.6), lineWidth: 0.5)
