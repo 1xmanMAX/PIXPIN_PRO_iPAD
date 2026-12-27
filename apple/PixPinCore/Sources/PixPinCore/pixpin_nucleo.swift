@@ -7764,6 +7764,12 @@ public protocol LienzoProtocol: AnyObject, Sendable {
      */
     func planoDeVista(x: Float, y: Float, zoom: Float, anchoPx: Float, altoPx: Float)  -> LienzoPlano
     
+    /**
+     * **El plano para una miniatura**: como [`Lienzo::plano`], con la tinta que
+     * se lee en su papel (la de lo exportado y la del editor).
+     */
+    func planoParaVer()  -> LienzoPlano
+    
 }
 /**
  * **Un lienzo leido y listo para pintar.** Se lee una vez (el JSON es lo
@@ -7918,6 +7924,19 @@ open func planoDeVista(x: Float, y: Float, zoom: Float, anchoPx: Float, altoPx: 
         FfiConverterFloat.lower(zoom),
         FfiConverterFloat.lower(anchoPx),
         FfiConverterFloat.lower(altoPx),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **El plano para una miniatura**: como [`Lienzo::plano`], con la tinta que
+     * se lee en su papel (la de lo exportado y la del editor).
+     */
+open func planoParaVer() -> LienzoPlano  {
+    return try!  FfiConverterTypeLienzoPlano_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_lienzo_plano_para_ver(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -70244,6 +70263,12 @@ public struct TextoHallado: Equatable, Hashable {
     public var centroX: Double
     public var centroY: Double
     public var ancho: Double
+    /**
+     * Su recuadro, girado como el texto: x, y de cuatro esquinas (abajo a la
+     * izquierda, abajo a la derecha, arriba a la derecha y arriba a la
+     * izquierda segun se lee). Vacio si no se pudo medir.
+     */
+    public var recuadro: [Double]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -70259,7 +70284,12 @@ public struct TextoHallado: Equatable, Hashable {
          */alto: Double, 
         /**
          * Donde mirar para verlo (`vista_de`): el centro y el ancho que se ve.
-         */centroX: Double, centroY: Double, ancho: Double) {
+         */centroX: Double, centroY: Double, ancho: Double, 
+        /**
+         * Su recuadro, girado como el texto: x, y de cuatro esquinas (abajo a la
+         * izquierda, abajo a la derecha, arriba a la derecha y arriba a la
+         * izquierda segun se lee). Vacio si no se pudo medir.
+         */recuadro: [Double]) {
         self.texto = texto
         self.x = x
         self.y = y
@@ -70267,6 +70297,7 @@ public struct TextoHallado: Equatable, Hashable {
         self.centroX = centroX
         self.centroY = centroY
         self.ancho = ancho
+        self.recuadro = recuadro
     }
 
     
@@ -70291,7 +70322,8 @@ public struct FfiConverterTypeTextoHallado: FfiConverterRustBuffer {
                 alto: FfiConverterDouble.read(from: &buf), 
                 centroX: FfiConverterDouble.read(from: &buf), 
                 centroY: FfiConverterDouble.read(from: &buf), 
-                ancho: FfiConverterDouble.read(from: &buf)
+                ancho: FfiConverterDouble.read(from: &buf), 
+                recuadro: FfiConverterSequenceDouble.read(from: &buf)
         )
     }
 
@@ -70303,6 +70335,7 @@ public struct FfiConverterTypeTextoHallado: FfiConverterRustBuffer {
         FfiConverterDouble.write(value.centroX, into: &buf)
         FfiConverterDouble.write(value.centroY, into: &buf)
         FfiConverterDouble.write(value.ancho, into: &buf)
+        FfiConverterSequenceDouble.write(value.recuadro, into: &buf)
     }
 }
 
@@ -104675,6 +104708,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_lienzo_plano_de_vista() != 25153) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_lienzo_plano_para_ver() != 63479) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_frasesdellamada_frase() != 22706) {

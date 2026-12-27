@@ -23,6 +23,7 @@
 // Los ficheros que iOS deja en `Documents/Inbox` (copias de «Abrir en…»)
 // se borran despues de copiarlos al proyecto.
 
+import CryptoKit
 import Foundation
 import PixPinCore
 import UIKit
@@ -146,10 +147,57 @@ public enum AbrirFicheroDeFuera {
         }
     }
 
+    /// El mismo fichero, copiado (y bajado si estaba en la nube). Lo que ya es una
+    /// copia de iOS (`Documents/Inbox`) se queda como esta.
+    nonisolated static func copia(de url: URL) async -> URL {
+        guard !url.path.contains("/Documents/Inbox/") else { return url }
+        return await Task.detached(priority: .userInitiated) { () -> URL in
+            let carpeta = FileManager.default.temporaryDirectory.appendingPathComponent("abierto-\(UUID().uuidString)", isDirectory: true)
+            let destino = carpeta.appendingPathComponent(url.lastPathComponent)
+            var hecho = false
+            var error: NSError?
+            NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &error) { de in
+                try? FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
+                hecho = (try? FileManager.default.copyItem(at: de, to: destino)) != nil
+            }
+            return hecho ? destino : url
+        }.value
+    }
+
+    private static let claveAbiertos = "pindesk.abiertosDeFuera"
+
+    /// **El mismo archivo, otra vez**: siendo la app con que se abren, tocarlo
+    /// cada dia llenaba el chat de copias. Se abre el que ya entro.
+    private static func yaEntro(_ huella: String, en chat: String, almacen: Almacen) async -> Bool {
+        guard let id = (UserDefaults.standard.dictionary(forKey: claveAbiertos) as? [String: String])?[huella] else { return false }
+        let nucleo = almacen.nucleo
+        let suyo = await Task.detached(priority: .userInitiated) {
+            (try? nucleo.mensajesConSusPaginas(chat: chat, ids: [id]))?.first { $0.id == id }
+        }.value
+        guard let m = suyo, let r = m.ruta,
+              let destino = await almacen.url(deRuta: r, en: chat), FileManager.default.fileExists(atPath: destino.path) else { return false }
+        Navegacion.compartida.abrirFichero(destino, titulo: m.nombre, chat: chat, mensaje: m)
+        return true
+    }
+
+    /// Lo que distingue a un fichero: su nombre y lo que lleva dentro.
+    nonisolated static func huella(_ url: URL) -> String? {
+        guard let d = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
+        return url.lastPathComponent + ":" + SHA256.hash(data: d).prefix(12).map { String(format: "%02x", $0) }.joined()
+    }
+
     /// Lo de siempre: al chat y a su visor.
     private static func adjuntarYAbrir(_ url: URL, en chat: String, almacen: Almacen) async {
+        let huella = await Task.detached(priority: .userInitiated) { Self.huella(url) }.value
+        if let huella, await yaEntro(huella, en: chat, almacen: almacen) { return }
         guard let hecho = await adjuntar(url, en: chat, almacen: almacen) else { return }
         let (m, destino) = hecho
+        if let huella {
+            var v = UserDefaults.standard.dictionary(forKey: claveAbiertos) as? [String: String] ?? [:]
+            if v.count > 300 { v = [:] }
+            v[huella] = m.id
+            UserDefaults.standard.set(v, forKey: claveAbiertos)
+        }
         Navegacion.compartida.abrirFichero(destino, titulo: m.nombre, chat: chat, mensaje: m)
     }
 

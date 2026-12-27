@@ -40,7 +40,7 @@ settings:
     # (pantallas de una en una) sale sola por el tamano (`horizontalSizeClass`).
     TARGETED_DEVICE_FAMILY: "1,2"
     MARKETING_VERSION: "0.2.0"
-    CURRENT_PROJECT_VERSION: "79"
+    CURRENT_PROJECT_VERSION: "84"
     GENERATE_INFOPLIST_FILE: NO
     # **Dos versiones del mismo codigo** (docs/ramas.md). Esto es la general,
     # la que se prueba; la de la App Store cambia estos valores al compilar
@@ -86,6 +86,8 @@ targets:
       - target: WidgetsPixPin
         embed: true
       - target: NavegadorPixPin
+        embed: true
+      - target: VistaPreviaPixPin
         embed: true
     settings:
       base:
@@ -161,6 +163,29 @@ targets:
         INFOPLIST_FILE: Soporte/Navegador-Info.plist
         CODE_SIGN_ENTITLEMENTS: Soporte/Navegador.entitlements
         APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
+  # Los planos en la Vista Rapida de las demas apps (WhatsApp, Correo...). Es la
+  # unica extension con el nucleo dentro: usa el de la app, sin otra copia.
+  VistaPreviaPixPin:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: VistaPrevia
+      - path: Soporte/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    dependencies:
+      - package: PixPinCore
+        product: PixPinCore
+        embed: false
+      - sdk: QuickLook.framework
+      - sdk: WebKit.framework
+    settings:
+      base:
+        PRODUCT_NAME: VistaPreviaPixPin
+        PRODUCT_BUNDLE_IDENTIFIER: $(PINDESK_ID).vistaprevia
+        INFOPLIST_FILE: Soporte/VistaPrevia-Info.plist
+        CODE_SIGN_ENTITLEMENTS: Soporte/VistaPrevia.entitlements
         SKIP_INSTALL: YES
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
   PixPinKitTests:

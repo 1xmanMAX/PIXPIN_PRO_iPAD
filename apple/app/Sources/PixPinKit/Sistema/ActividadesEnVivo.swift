@@ -70,8 +70,9 @@ public enum ActividadesEnVivo {
     /// Con la app cerrada no se puede poner: tres horas dan margen para que ya
     /// este puesta de la ultima vez que se abrio.
     nonisolated static let antelacion: TimeInterval = 3 * 3600
-    /// Cuantos caben en la lista.
-    nonisolated static let enLaLista = 4
+    /// Cuantos lleva la lista: se pasan de tres en tres sin abrir la app. Lo de
+    /// una actividad no puede pasar de 4 KB.
+    nonisolated static let enLaLista = 13
 
     /// El que toca ensenar: el primero sin hacer que llega pronto.
     nonisolated static func proximo(_ avisos: [DatosDeWidgets.Aviso], ahora: Date = Date()) -> DatosDeWidgets.Aviso? {
@@ -79,11 +80,11 @@ public enum ActividadesEnVivo {
             .min { $0.cuando < $1.cuando }
     }
 
-    /// Los que vienen en un dia, del mas proximo al mas lejano.
+    /// Los que vienen en una semana, del mas proximo al mas lejano.
     nonisolated static func lista(_ avisos: [DatosDeWidgets.Aviso], ahora: Date = Date()) -> [ActividadDePinDesk.Proximo] {
-        avisos.filter { $0.hecho != true && $0.fecha > ahora && $0.fecha <= ahora.addingTimeInterval(86_400) }
+        avisos.filter { $0.hecho != true && $0.fecha > ahora && $0.fecha <= ahora.addingTimeInterval(7 * 86_400) }
             .sorted { $0.cuando < $1.cuando }.prefix(enLaLista)
-            .map { .init(titulo: String($0.titulo.prefix(80)), cuando: $0.fecha, llamada: $0.llamada == true, marcar: $0.id) }
+            .map { .init(titulo: String($0.titulo.prefix(48)), cuando: $0.fecha, llamada: $0.llamada == true, marcar: $0.id) }
     }
 
     /// **La cuenta atras de lo proximo y la lista de lo que viene**, en la isla y
@@ -91,7 +92,23 @@ public enum ActividadesEnVivo {
     /// tambien por detras, que crear otra solo se puede con la app delante.
     static func ponerProximo(_ avisos: [DatosDeWidgets.Aviso]) {
         guard let a = proximo(avisos) else { return quitar(idDelAviso) }
-        poner(ActividadDePinDesk(id: idDelAviso, clase: .aviso, titulo: "Próximos avisos"), .init(cuando: a.fecha, lista: lista(avisos)))
+        // Por donde se iba mirando, mientras siga siendo el mismo el primero.
+        let hay = Activity<ActividadDePinDesk>.activities.first { $0.attributes.id == idDelAviso }?.content.state
+        poner(ActividadDePinDesk(id: idDelAviso, clase: .aviso, titulo: "Próximos avisos"),
+              .init(cuando: a.fecha, lista: lista(avisos), pagina: hay?.cuando == a.fecha ? hay?.pagina : nil))
+    }
+
+    /// **Pasa la lista de la isla** `cuantas` paginas, sin abrir la app.
+    public static func pasarAvisos(_ cuantas: Int) async {
+        enCola {
+            guard let hay = Activity<ActividadDePinDesk>.activities.first(where: { $0.attributes.id == idDelAviso }) else { return }
+            var estado = hay.content.state
+            let siguen = (estado.lista ?? []).filter { $0.cuando > Date() }.count - 1
+            let ahora = ActividadDePinDesk.ContentState.trozo(max(siguen, 0), pagina: estado.pagina)
+            estado.pagina = min(max(ahora.pagina + cuantas, 0), ahora.de - 1)
+            await hay.update(ActivityContent(state: estado, staleDate: hay.content.staleDate))
+        }
+        await alDia()
     }
 
     // MARK: Los botones de la isla

@@ -38,6 +38,9 @@ enum MandoDeEstilo: Int, CaseIterable, Identifiable {
         }
     }
 
+    /// Los que abren la paleta.
+    var esColor: Bool { self == .trazo || self == .fondo }
+
     /// Los que van con una barra que se arrastra.
     var esBarra: Bool { self == .opacidad || self == .grosor || self == .tamano }
 
@@ -144,7 +147,12 @@ struct EstiloEnSuPunto: View {
     /// La barra que se esta arrastrando.
     @State private var moviendo = false
     /// El selector entero: del trazo o del fondo.
-    @State private var entero: MandoDeEstilo?
+    @State private var entero: MandoDeEstilo? {
+        didSet { if entero == nil { hueco = nil } }
+    }
+    /// El color de la paleta que se esta cambiando.
+    @State private var hueco: Int?
+    @ObservedObject private var paleta = PaletaDelLienzo.compartida
 
     private typealias M = MedidasDelPunto
     private typealias O = OpcionesEstiloLienzo
@@ -185,6 +193,7 @@ struct EstiloEnSuPunto: View {
             // Las capturas (`-PixPinModo estilo`).
             let modo = UserDefaults.standard.string(forKey: "PixPinModo")
             if let modo, modelo.nucleo != nil { MuestrasDelEstilo.poner(modo, en: modelo) { abierto = $0 } }
+            if modo == "rueda" { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { entero = .trazo } }
             guard modo == "estilo" else { return }
             modelo.panelEscondido = false
             DispatchQueue.main.async { abierto = .trazo }
@@ -212,8 +221,10 @@ struct EstiloEnSuPunto: View {
         .gesture(gestoDelPunto)
         .overlay { if let abanico { elAbanico(abanico) } }
         .popover(isPresented: Binding(get: { entero != nil }, set: { if !$0 { entero = nil } }), arrowEdge: .leading) {
-            SelectorColorAvanzado(modelo: modelo, actual: entero == .fondo ? estilo.fondo : estilo.trazo, tema: tema,
-                                  mando: { [entero] c in entero == .fondo ? .fondo(color: c) : .trazo(color: c) })
+            let de = entero == .fondo ? paleta.fondos : paleta.trazos
+            SelectorColorAvanzado(modelo: modelo, actual: hueco.flatMap { de[safe: $0] } ?? (entero == .fondo ? estilo.fondo : estilo.trazo), tema: tema,
+                                  mando: { [entero] c in entero == .fondo ? .fondo(color: c) : .trazo(color: c) },
+                                  hueco: hueco.map { h in { [entero] c in PaletaDelLienzo.compartida.poner(c, en: h, fondo: entero == .fondo) } })
                 .presentationCompactAdaptation(.popover)
         }
         .accessibilityElement()
@@ -227,7 +238,9 @@ struct EstiloEnSuPunto: View {
         DragGesture(minimumDistance: 0)
             .onChanged { v in
                 if abanico == nil, hypot(v.translation.width, v.translation.height) > 8 {
-                    let todos = abanicoDeEstilo(recientes: modelo.nucleo?.lienzoColoresRecientes() ?? [])
+                    // Los favoritos primero y, detras, los de la paleta.
+                    let p = PaletaDelLienzo.compartida
+                    let todos = p.favoritos + p.trazos.filter { c in !p.favoritos.contains { OpcionesEstiloLienzo.igual($0, c) } }
                     abanico = Array(todos.filter { !OpcionesEstiloLienzo.igual($0, estilo.trazo) }.prefix(M.colores))
                     abierto = nil
                 }
@@ -302,7 +315,7 @@ struct EstiloEnSuPunto: View {
                 fila(m, tema: tema)
                     .fixedSize()
                     // Centrada con su boton (las letras, desde arriba).
-                    .frame(height: lado, alignment: m == .letra ? .top : .center)
+                    .frame(height: lado, alignment: m == .letra || m.esColor ? .top : .center)
                     .offset(x: M.punto + M.hueco, y: 3 + lado * CGFloat(i))
                     .transition(.scale(scale: 0.5, anchor: .leading).combined(with: .opacity))
             }
@@ -334,7 +347,7 @@ struct EstiloEnSuPunto: View {
                 if m.esBarra {
                     guard x > 0 else { return }
                     mover(m, Double((x - 12) / Self.anchoDeBarra))
-                } else if m != .letra {
+                } else if m != .letra, !m.esColor {
                     bajoElDedo = M.opcion(x - 4, de: cuantas(m))
                 }
             }
@@ -347,8 +360,8 @@ struct EstiloEnSuPunto: View {
                     abierto = abierto == m ? nil : m
                     return
                 }
-                // Las letras son muchas: se quedan a la vista para tocarlas.
-                if m == .letra { return }
+                // Las letras y los colores son muchos: se quedan a la vista.
+                if m == .letra || m.esColor { return }
                 if let i { elegir(m, i) }
                 abierto = nil
             }
@@ -376,6 +389,14 @@ struct EstiloEnSuPunto: View {
                     }
                 }
                 .padding(.horizontal, 12)
+            } else if m.esColor {
+                TableroDeColores(paleta: paleta, fondo: m == .fondo, actual: m == .fondo ? estilo.fondo : estilo.trazo, tema: tema) { c in
+                    if m == .fondo { modelo.cambiarEstilo(.fondo(color: c)) } else if let c { modelo.cambiarEstilo(.trazo(color: c)) }
+                } editar: { i in
+                    hueco = i
+                    abierto = nil
+                    entero = m
+                }
             } else if m == .letra {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(letrasDelLienzo(), id: \.nombre) { l in
@@ -419,14 +440,13 @@ struct EstiloEnSuPunto: View {
                 .padding(.horizontal, 4)
             }
         }
-        .frame(height: m == .letra ? nil : 46)
+        .frame(height: m == .letra || m.esColor ? nil : 46)
         .modifier(IslaLienzo(tema: tema))
     }
 
     private func cuantas(_ m: MandoDeEstilo) -> Int {
         switch m {
-        case .trazo: OpcionesEstiloLienzo.trazos.count + 1
-        case .fondo: OpcionesEstiloLienzo.fondos.count + 1
+        case .trazo, .fondo: 0
         case .linea: OpcionesEstiloLienzo.lineas.count
         case .pulso: OpcionesEstiloLienzo.rugosidades.count
         case .relleno: OpcionesEstiloLienzo.rellenos.count
@@ -439,8 +459,7 @@ struct EstiloEnSuPunto: View {
 
     private func nombre(_ m: MandoDeEstilo, _ i: Int) -> String {
         switch m {
-        case .trazo: OpcionesEstiloLienzo.trazos[safe: i]?.nombre ?? "Otro color"
-        case .fondo: OpcionesEstiloLienzo.fondos[safe: i]?.nombre ?? "Otro color"
+        case .trazo, .fondo: ""
         case .linea: OpcionesEstiloLienzo.lineas[i].nombre
         case .pulso: OpcionesEstiloLienzo.rugosidades[i].nombre
         case .relleno: OpcionesEstiloLienzo.rellenos[i].nombre
@@ -455,8 +474,7 @@ struct EstiloEnSuPunto: View {
 
     private func elegida(_ m: MandoDeEstilo, _ i: Int) -> Bool {
         switch m {
-        case .trazo: return O.trazos[safe: i].map { O.igual($0.valor, estilo.trazo) } ?? false
-        case .fondo: return O.fondos[safe: i].map { O.igual($0.valor, estilo.fondo) } ?? false
+        case .trazo, .fondo: return false
         case .linea: return O.mismo(O.lineas[i].valor, estilo.linea)
         case .pulso: return abs(O.rugosidades[i].valor - estilo.rugosidad) < 0.5
         case .relleno: return O.mismo(O.rellenos[i].valor, estilo.relleno)
@@ -471,12 +489,7 @@ struct EstiloEnSuPunto: View {
 
     private func elegir(_ m: MandoDeEstilo, _ i: Int) {
         switch m {
-        case .trazo:
-            guard let o = O.trazos[safe: i] else { return entero = .trazo }
-            modelo.cambiarEstilo(.trazo(color: o.valor))
-        case .fondo:
-            guard let o = O.fondos[safe: i] else { return entero = .fondo }
-            modelo.cambiarEstilo(.fondo(color: o.valor))
+        case .trazo, .fondo: break
         case .linea: modelo.cambiarEstilo(.linea(linea: O.lineas[i].valor))
         case .pulso: modelo.cambiarEstilo(.rugosidad(valor: O.rugosidades[i].valor))
         case .relleno: modelo.cambiarEstilo(.relleno(relleno: O.rellenos[i].valor))
@@ -535,6 +548,8 @@ struct EstiloEnSuPunto: View {
             return String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), Double(estilo.grosorLibre) * M.aLaVista)
         case .tamano: return "\(Int(modelo.forma.tamano.rounded()))"
         case .letra: return modelo.forma.familia
+        case .trazo: return paleta.nombre(estilo.trazo, fondo: false)
+        case .fondo: return paleta.nombre(estilo.fondo, fondo: true)
         default: break
         }
         return (0 ..< cuantas(m)).first { elegida(m, $0) }.map { nombre(m, $0) } ?? "Otro color"
@@ -544,13 +559,7 @@ struct EstiloEnSuPunto: View {
 
     @ViewBuilder private func opcion(_ m: MandoDeEstilo, _ i: Int, tema: TemaBarraLienzo, marcada: Bool) -> some View {
         switch m {
-        case .trazo, .fondo:
-            let colores: [ColorEstilo?] = m == .trazo ? O.trazos.map { Optional($0.valor) } : O.fondos.map { $0.valor }
-            if i < colores.count {
-                BolaDeColor(color: colores[i], lado: 28, marcada: marcada, tema: tema)
-            } else {
-                Image(systemName: "ellipsis.circle").font(.system(size: 22)).foregroundStyle(tema.icono)
-            }
+        case .trazo, .fondo: EmptyView()
         case .linea: icono(O.icono(O.lineas[i].valor), marcada, tema)
         case .pulso: icono(O.icono(rugosidad: O.rugosidades[i].valor), marcada, tema)
         case .relleno: icono(O.icono(O.rellenos[i].valor), marcada, tema)
@@ -616,7 +625,7 @@ struct EstiloEnSuPunto: View {
 }
 
 /// Un color (o el damero de «transparente»), con su aro si es el puesto.
-private struct BolaDeColor: View {
+struct BolaDeColor: View {
     let color: ColorEstilo?
     let lado: CGFloat
     let marcada: Bool

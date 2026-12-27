@@ -250,6 +250,8 @@ struct VistaKaraoke: View {
             letra
         }
         .background(Color(.systemBackground).ignoresSafeArea())
+        .onAppear { LetraEnVivo.compartida.abierta = true }
+        .onDisappear { LetraEnVivo.compartida.abierta = false }
     }
 
     private var cabecera: some View {

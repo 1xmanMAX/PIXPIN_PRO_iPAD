@@ -60,10 +60,10 @@ enum ParaLaGuia {
     /// Un chat para cada captura (y otro de noche), con nombre de obra.
     private static func nombre(_ que: String) -> String {
         let todos = ["avisos", "proximos", "hora", "hora-llamada", "arco", "arco-llamada", "pendientes", "video-corto", "video-corto-2",
-                     "grabar-video", "stickers", "stickers-panel", "karaoke", "llamada-texto", "llamada-video", "abiertos"]
+                     "grabar-video", "stickers", "stickers-panel", "karaoke", "barra-letra", "llamada-texto", "llamada-video", "abiertos"]
         let obras = ["Casa Rosales", "Casa Ramos", "Edificio Sol", "Colegio Norte", "Puente Sur", "Almacén 3", "Casa Vega", "Residencial Lima",
                      "Oficina Centro", "Casa Prado", "Taller Este", "Parque Río", "Casa Luna", "Torre Mar", "Vía 12", "Planta Baja"]
-        let i = todos.firstIndex(of: que) ?? 0
+        guard let i = todos.firstIndex(of: que) else { return que }
         return UITraitCollection.current.userInterfaceStyle == .dark ? obras[(i + 5) % obras.count] + " II" : obras[i]
     }
 
@@ -126,6 +126,9 @@ enum ParaLaGuia {
                 VistaKaraoke(id: "guia", letraEscrita: letra, tituloDeReserva: "Mi canción", url: u, tarjeta: TarjetaMusica(titulo: "Mi canción", artista: "Artista"),
                              cerrar: cerrar)
             }
+        case "barra-letra":
+            ReproductorVoz.compartido.cargar(Pista(id: "guia", url: muestra("muestra.m4a"), titulo: "Mi canción"), arrancar: false)
+            LetraEnVivo.compartida.ensenar("[0:00] La línea que se canta ahora\n\n[0:40] La que viene después")
         case "llamada-texto", "llamada-video":
             let deVideo = que == "llamada-video"
             let audio = deVideo ? muestra("muestra.mp4") : muestra("muestra.m4a")

@@ -117,6 +117,7 @@ fn escena_de_dibujo(
 /// con algo dentro, cada marco (`anadir_lienzo` de Windows). Sin marcos,
 /// «cada marco» devuelve el lienzo entero otra vez, y no se repite.
 pub(crate) fn hojas_de_escena(escena: &Escena, fotos: &HashMap<u64, PathBuf>) -> Vec<HojaDeDibujo> {
+    let escena = &*ex::para_exportar(escena);
     let incrustada = |id: u64| -> Option<Incrustada> {
         let bytes = std::fs::read(fotos.get(&id)?).ok()?;
         Some(Incrustada {
@@ -362,5 +363,34 @@ mod pruebas {
             n.paquete_de_proyecto("noesta".into()),
             Err(ErrorNucleo::NoExiste { .. })
         ));
+    }
+}
+
+#[cfg(test)]
+mod muestra_web {
+    #[test]
+    fn un_lienzo_de_muestra_como_web() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 700"><rect x="30" y="30" width="340" height="640" rx="20" fill="none" stroke="#1971c2" stroke-width="4"/><circle cx="200" cy="240" r="90" fill="#ffd8a8" stroke="#e8590c" stroke-width="4"/><text x="200" y="480" text-anchor="middle" font-size="36" fill="#1e1e1e">Lienzo</text></svg>"##;
+        let h = super::pagina_web_compartida("Lienzo de muestra".into(), vec![super::HojaParaWeb { nombre: "Hoja 1".into(), svg: svg.into(), fondo: "#ffffff".into() }], None).unwrap();
+        assert!(h.contains("viewport-fit=cover") && h.contains("id=\"pizarra\""));
+        if let Ok(d) = std::env::var("PINDESK_WEB_EN") {
+            std::fs::write(std::path::Path::new(&d).join("lienzo-web.html"), h).unwrap();
+        }
+    }
+
+    /// Un lienzo de papel oscuro con la letra negra guardada: en la web sale clara.
+    #[test]
+    fn un_lienzo_de_noche_se_lee_en_la_web() {
+        let json = r##"{"type":"excalidraw","version":2,"source":"x","appState":{"viewBackgroundColor":"#121212"},"files":{},"elements":[
+          {"id":"a","type":"text","x":0,"y":0,"width":200,"height":35,"angle":0,"strokeColor":"#1e1e1e","backgroundColor":"transparent","fillStyle":"solid","strokeWidth":1,"strokeStyle":"solid","roughness":1,"opacity":100,"isDeleted":false,"text":"Letra negra","originalText":"Letra negra","fontSize":28,"fontFamily":5,"textAlign":"left","verticalAlign":"top"},
+          {"id":"b","type":"rectangle","x":0,"y":60,"width":200,"height":80,"angle":0,"strokeColor":"#1971c2","backgroundColor":"transparent","fillStyle":"solid","strokeWidth":2,"strokeStyle":"solid","roughness":0,"opacity":100,"isDeleted":false}]}"##;
+        let l = crate::Lienzo::de_json(json.into()).unwrap();
+        let hojas = super::hojas_de_escena(l.escena(), &Default::default());
+        assert_eq!(hojas[0].fondo, "#121212");
+        assert!(!hojas[0].svg.contains("#1e1e1e"), "{}", hojas[0].svg);
+        if let Ok(d) = std::env::var("PINDESK_WEB_EN") {
+            let h = super::pagina_web_compartida("Noche".into(), vec![super::HojaParaWeb { nombre: "Hoja 1".into(), svg: hojas[0].svg.clone(), fondo: hojas[0].fondo.clone() }], None).unwrap();
+            std::fs::write(std::path::Path::new(&d).join("noche-web.html"), h).unwrap();
+        }
     }
 }

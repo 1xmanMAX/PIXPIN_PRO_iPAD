@@ -391,9 +391,13 @@ final class ModeloTextoNota: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: tarea)
     }
 
-    /// **Buscar** en el texto (el buscador del sistema, ⌘F).
+    let buscador = BuscarEnElVisor()
+    private let enElTexto = BuscarEnElTexto()
+
+    /// **Buscar** en el texto (la barra del nombre, ⌘F).
     func buscar() {
-        vista?.findInteraction?.presentFindNavigator(showingReplace: false)
+        if !buscador.abierto { enElTexto.enganchar(vista, buscador) }
+        buscador.alternar()
     }
 
     /// De que nota es la voz (`LeerEnVoz.suena`).
@@ -508,8 +512,6 @@ struct TextoNotaIPad: UIViewRepresentable {
         v.smartDashesType = .no
         v.alwaysBounceVertical = true
         v.keyboardDismissMode = .onDrag
-        // Buscar (y reemplazar) del sistema: ⌘F, ⌘G.
-        v.isFindInteractionEnabled = true
         v.text = modelo.textoInicial
         v.isEditable = !modelo.leyendo
         v.delegate = context.coordinator
@@ -683,6 +685,7 @@ struct EditorTextoIPad: View {
                 hoja(arriba: altoDeLasBarras + MargenDelReloj.arriba(geo.safeAreaInsets.top, ancho: geo.size.width))
             }
             barras
+                .onReceive(modelo.buscador.$abierto) { quietud.buscando = $0 }
                 .background(Color(uiColor: TonoDelVisor.papel), ignoresSafeAreaEdges: .top)
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { altoDeLasBarras = $0 }
@@ -700,6 +703,7 @@ struct EditorTextoIPad: View {
             .seVaAlMoverse(quietud.moviendo)
         }
         .pantallaCompleta(quietud.moviendo)
+        .alBuscar(modelo.buscador)
         .sheet(isPresented: Binding(get: { clase == .compact && modelo.viendoComentarios && modelo.comentarios != nil },
                                     set: { if !$0 { modelo.viendoComentarios = false } })) {
             NavigationStack {
@@ -810,6 +814,7 @@ struct EditorTextoIPad: View {
                     } label: { Label("Escuchar desde el cursor", systemImage: "speaker.wave.2") }
                 }
             }
+            .conBuscador(modelo.buscador)
             .background {
                 Button("") { modelo.buscar() }.keyboardShortcut("f", modifiers: .command)
                     .opacity(0).accessibilityHidden(true)

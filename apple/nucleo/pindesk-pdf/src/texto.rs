@@ -1696,6 +1696,8 @@ mod pruebas {
                 ancho_max: 1200.0,
                 negrita: false,
                 cursiva: false,
+                angulo: 0.0,
+                centro: None,
             }],
             marcos: Vec::new(),
             granos: Vec::new(),

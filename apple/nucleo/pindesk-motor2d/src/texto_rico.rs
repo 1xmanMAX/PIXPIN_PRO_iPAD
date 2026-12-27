@@ -1012,6 +1012,8 @@ pub fn ordenes(m: &Maqueta, x: f32, y: f32, familia: &str, color: ColorRgba) -> 
                 ancho_max: texto::SIN_PARTIR,
                 negrita: *negrita,
                 cursiva: *cursiva,
+                angulo: 0.0,
+                centro: None,
             }),
             Pieza::Raya {
                 puntos,

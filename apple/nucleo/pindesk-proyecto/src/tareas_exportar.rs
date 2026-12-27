@@ -774,6 +774,8 @@ fn letras(texto: String, x: f32, y: f32, tam: f32, color: ColorRgba, negrita: bo
         ancho_max: (ANCHO_A4 - x).max(40.0) * 1.5,
         negrita,
         cursiva: false,
+        angulo: 0.0,
+        centro: None,
     }
 }
 

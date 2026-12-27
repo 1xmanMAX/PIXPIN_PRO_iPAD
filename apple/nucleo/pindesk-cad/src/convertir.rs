@@ -326,6 +326,37 @@ pub struct TextoDelPlano {
     pub y: f64,
     /// El alto de la letra, ya escalado por los bloques.
     pub alto: f64,
+    /// Su recuadro, girado como el: abajo a la izquierda, abajo a la derecha,
+    /// arriba a la derecha y arriba a la izquierda segun se lee. Vacio si no se
+    /// pudo medir (sin letra).
+    pub recuadro: Vec<[f64; 2]>,
+}
+
+/// El recuadro que encierra unas tiras de texto, en el sentido en que se lee la
+/// primera.
+fn recuadro_de(tiras: &[[[f64; 2]; 4]]) -> Vec<[f64; 2]> {
+    let Some(t) = tiras.first() else { return Vec::new() };
+    let (dx, dy) = (t[1][0] - t[0][0], t[1][1] - t[0][1]);
+    let l = dx.hypot(dy);
+    if !(l > 0.0) || !l.is_finite() {
+        return Vec::new();
+    }
+    let (ux, uy) = (dx / l, dy / l);
+    // Hacia arriba de las letras (en un bloque en espejo, al otro lado).
+    let arriba = (t[3][0] - t[0][0]) * -uy + (t[3][1] - t[0][1]) * ux;
+    let (vx, vy) = if arriba < 0.0 { (uy, -ux) } else { (-uy, ux) };
+    let (mut a, mut b) = ([f64::MAX; 2], [f64::MIN; 2]);
+    for p in tiras.iter().flatten() {
+        let q = [p[0] * ux + p[1] * uy, p[0] * vx + p[1] * vy];
+        for k in 0..2 {
+            a[k] = a[k].min(q[k]);
+            b[k] = b[k].max(q[k]);
+        }
+    }
+    [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]]
+        .iter()
+        .map(|q| [q[0] * ux + q[1] * vx, q[0] * uy + q[1] * vy])
+        .collect()
 }
 
 const PROFUNDIDAD_MAX: u32 = 32;
@@ -1475,7 +1506,9 @@ impl<'d> Convertidor<'d> {
                 x: p[0],
                 y: p[1],
                 alto: alto * t.escala_media(),
+                recuadro: Vec::new(),
             });
+            self.textos.tiras = Some(Vec::new());
         }
         let fuente = self.fuente_de(estilo);
         self.textos.simple(
@@ -1493,6 +1526,7 @@ impl<'d> Convertidor<'d> {
             color,
             &t,
         );
+        self.apuntar_recuadro();
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1547,7 +1581,9 @@ impl<'d> Convertidor<'d> {
                     x: p[0],
                     y: p[1],
                     alto: alto * t.escala_media(),
+                    recuadro: Vec::new(),
                 });
+                self.textos.tiras = Some(Vec::new());
             }
         }
         let fuente = self.fuente_de(estilo);
@@ -1564,6 +1600,16 @@ impl<'d> Convertidor<'d> {
             color,
             &t,
         );
+        self.apuntar_recuadro();
+    }
+
+    /// Tras escribir un texto recogido, su recuadro.
+    fn apuntar_recuadro(&mut self) {
+        if let Some(tiras) = self.textos.tiras.take()
+            && let Some(t) = self.recogidos.as_mut().and_then(|r| r.last_mut())
+        {
+            t.recuadro = recuadro_de(&tiras);
+        }
     }
 
     fn estilo_de_texto(&self, estilo: &str) -> Option<&'d lector_cad::EstiloTexto> {
@@ -1870,6 +1916,22 @@ mod pruebas {
         assert!((p[0] - 10.0).abs() < 1e-9 && p[1].abs() < 1e-9);
         let q = m.punto(2.0, 0.0, 0.0);
         assert!((q[0] - 10.0).abs() < 1e-9 && (q[1] - 2.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn el_recuadro_de_un_texto_va_girado_como_el() {
+        // Dos renglones a 90 grados: se lee hacia arriba y las letras miran a
+        // la izquierda.
+        let r = recuadro_de(&[
+            [[0.0, 0.0], [0.0, 10.0], [-2.0, 10.0], [-2.0, 0.0]],
+            [[3.0, 0.0], [3.0, 14.0], [1.0, 14.0], [1.0, 0.0]],
+        ]);
+        let espero = [[3.0, 0.0], [3.0, 14.0], [-2.0, 14.0], [-2.0, 0.0]];
+        for (a, b) in r.iter().zip(espero) {
+            assert!((a[0] - b[0]).abs() < 1e-9 && (a[1] - b[1]).abs() < 1e-9, "{r:?}");
+        }
+        assert_eq!(r.len(), 4);
+        assert!(recuadro_de(&[]).is_empty());
     }
 
     #[test]

@@ -1713,7 +1713,7 @@ pub(crate) mod pruebas {
         let ruta = d.join("calle.dxf");
         std::fs::write(
             &ruta,
-            "0\nSECTION\n2\nENTITIES\n0\nTEXT\n8\n0\n10\n5\n20\n7\n30\n0\n40\n2.5\n1\nJR. ANTISUYO\n0\nLINE\n8\n0\n10\n0\n20\n0\n30\n0\n11\n50\n21\n0\n31\n0\n0\nENDSEC\n0\nEOF\n",
+            "0\nSECTION\n2\nENTITIES\n0\nTEXT\n8\n0\n10\n5\n20\n7\n30\n0\n40\n2.5\n1\nJR. ANTISUYO\n50\n90\n0\nLINE\n8\n0\n10\n0\n20\n0\n30\n0\n11\n50\n21\n0\n31\n0\n0\nENDSEC\n0\nEOF\n",
         )
         .unwrap();
         let n = Nucleo::abrir(
@@ -1725,10 +1725,17 @@ pub(crate) mod pruebas {
         let h = p.buscar_textos("jr antisuyo".into(), 5).unwrap();
         assert_eq!(h.len(), 1, "{h:?}");
         assert!((h[0].x - 5.0).abs() < 1e-6 && (h[0].alto - 2.5).abs() < 1e-6);
+        // Girado 90 grados: su recuadro sube, y es mas alto que ancho.
+        let r = &h[0].recuadro;
+        assert_eq!(r.len(), 8, "{r:?}");
+        assert!((r[0] - 5.0).abs() < 1e-6 && (r[1] - 7.0).abs() < 1e-6, "{r:?}");
+        assert!((r[2] - r[0]).abs() < 1e-6 && r[3] - r[1] > 10.0, "{r:?}");
+        assert!((r[0] - r[4] - 2.5).abs() < 0.05, "{r:?}");
+        assert!(h[0].centro_y > 12.0);
         let k = clave(&ruta).unwrap();
         assert!(
             cache::carpeta(&d.join("datos"))
-                .join(format!("{k}-textos.json"))
+                .join(format!("{k}-textos2.json"))
                 .is_file()
         );
         // Caso negativo.

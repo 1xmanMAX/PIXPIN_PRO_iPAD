@@ -108,6 +108,126 @@ final class NavegacionTests: XCTestCase {
         van.forEach(p.borrar)
     }
 
+    /// El recuadro de lo buscado en un plano sigue la direccion del texto.
+    func testElRecuadroDeLoBuscadoVaGirado() {
+        // Un texto que sube (90 grados en la pantalla), de 100 x 10.
+        let r = RecuadroDeTexto.conAire([CGPoint(x: 50, y: 200), CGPoint(x: 50, y: 100), CGPoint(x: 40, y: 100), CGPoint(x: 40, y: 200)])
+        XCTAssertEqual(r.map(\.x).max() ?? 0, 54, accuracy: 0.01)
+        XCTAssertEqual(r.map(\.x).min() ?? 0, 36, accuracy: 0.01)
+        XCTAssertEqual(r.map(\.y).max() ?? 0, 204, accuracy: 0.01)
+        XCTAssertEqual(r.map(\.y).min() ?? 0, 96, accuracy: 0.01)
+        // A 45 grados, sus lados siguen a 45.
+        let g = RecuadroDeTexto.conAire([CGPoint(x: 0, y: 0), CGPoint(x: 70, y: -70), CGPoint(x: 63, y: -77), CGPoint(x: -7, y: -7)])
+        XCTAssertEqual(g[1].x - g[0].x, -(g[1].y - g[0].y), accuracy: 0.01)
+    }
+
+    /// Lo anotado en una pagina compartida se guarda en su mismo archivo; y una
+    /// que hizo la app no se toca.
+    @MainActor
+    func testLoAnotadoEnLaPaginaSeGuardaEnSuArchivo() async throws {
+        let f = FileManager.default.temporaryDirectory.appendingPathComponent("pagina-\(UUID().uuidString).html")
+        let antes = "<!DOCTYPE html><html><body><div id=\"lienzo\"></div></body></html>"
+        let despues = "<!DOCTYPE html><html><body><div id=\"lienzo\">raya</div></body></html>"
+        try Data(antes.utf8).write(to: f)
+        let c = ControladorHtmlIPad()
+        c.generada = true
+        c.cargar(f)
+        c.atenderGuardar(despues, pedido: false)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(try String(contentsOf: f, encoding: .utf8), antes)
+        c.generada = false
+        c.atenderGuardar("cualquier cosa", pedido: false)
+        c.atenderGuardar(despues, pedido: true)
+        for _ in 0 ..< 50 where c.aviso == nil { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertEqual(c.aviso, "Guardado en el chat")
+        XCTAssertEqual(try String(contentsOf: f, encoding: .utf8), despues)
+    }
+
+    /// «Abrir con»: se trabaja con una copia, y el mismo archivo se reconoce.
+    func testAbrirConTrabajaConUnaCopia() async throws {
+        let f = FileManager.default.temporaryDirectory.appendingPathComponent("lienzo-\(UUID().uuidString).html")
+        try Data("<p>hola</p>".utf8).write(to: f)
+        let c = await AbrirFicheroDeFuera.copia(de: f)
+        XCTAssertNotEqual(c, f)
+        XCTAssertEqual(c.lastPathComponent, f.lastPathComponent)
+        XCTAssertNotNil(AbrirFicheroDeFuera.huella(f))
+        XCTAssertEqual(AbrirFicheroDeFuera.huella(c), AbrirFicheroDeFuera.huella(f))
+        try Data("<p>otra</p>".utf8).write(to: c)
+        XCTAssertNotEqual(AbrirFicheroDeFuera.huella(c), AbrirFicheroDeFuera.huella(f))
+    }
+
+    /// La lista de la isla, de tres en tres y sin salirse.
+    func testLosAvisosDeLaIslaPorPaginas() {
+        typealias E = ActividadDePinDesk.ContentState
+        XCTAssertEqual(E.trozo(7, pagina: nil).cuales, 0 ..< 3)
+        XCTAssertEqual(E.trozo(7, pagina: 2).cuales, 6 ..< 7)
+        XCTAssertEqual(E.trozo(7, pagina: 9).pagina, 2)
+        XCTAssertEqual(E.trozo(4, pagina: -1).de, 2)
+        XCTAssertEqual(E.trozo(0, pagina: 1).cuales, 0 ..< 0)
+        XCTAssertEqual(E.trozo(3, pagina: 0).de, 1)
+        // Llena, cabe en lo que deja el sistema.
+        let largo = String(repeating: "ñ", count: 48), id = String(repeating: "a", count: 74)
+        let p = ActividadDePinDesk.Proximo(titulo: largo, cuando: Date(), llamada: true, marcar: id)
+        let lleno = E(cuando: Date(), lista: Array(repeating: p, count: ActividadesEnVivo.enLaLista), pagina: 1)
+        XCTAssertLessThan(try JSONEncoder().encode(lleno).count, 4000)
+    }
+
+    /// Acercar una hoja: con sus topes, al 100 % si queda cerca, y lo de debajo
+    /// de los dedos no se mueve.
+    func testAcercarLaHoja() {
+        XCTAssertEqual(AcercarRejilla.aumento(1, por: 0.1, alSoltar: false), 0.4)
+        XCTAssertEqual(AcercarRejilla.aumento(2, por: 5, alSoltar: true), 3)
+        XCTAssertEqual(AcercarRejilla.aumento(1, por: 1.03, alSoltar: true), 1)
+        XCTAssertEqual(AcercarRejilla.aumento(1, por: 1.03, alSoltar: false), 1.03, accuracy: 0.001)
+        let o = CGPoint(x: 100, y: 40), p = CGPoint(x: 50, y: 60)
+        let q = AcercarRejilla.sitio(o, dedos: p, por: 2)
+        XCTAssertEqual((q.x + p.x) / 2, o.x + p.x)
+        XCTAssertEqual((q.y + p.y) / 2, o.y + p.y)
+    }
+
+    /// Los aumentos que se ofrecen son los de cada iPhone, sin repetir.
+    func testLosAumentosDeLaCamara() {
+        XCTAssertEqual(CamaraDeVideoCorto.aumentos(desde: 0.5, hasta: 15, lentes: [1, 5]), [0.5, 1, 2, 5])
+        XCTAssertEqual(CamaraDeVideoCorto.aumentos(desde: 1, hasta: 10, lentes: []), [1, 2])
+        XCTAssertEqual(CamaraDeVideoCorto.aumentos(desde: 0.9, hasta: 4, lentes: [1]), [0.9, 2])
+        XCTAssertEqual(CamaraDeVideoCorto.aumentos(desde: 1, hasta: 1, lentes: []), [])
+    }
+
+    /// Buscar en un visor: el siguiente da la vuelta, y sin tildes se encuentra.
+    func testBuscarEnUnVisor() {
+        XCTAssertEqual(BuscarEnElVisor.otro(nil, 1, de: 3), 0)
+        XCTAssertEqual(BuscarEnElVisor.otro(2, 1, de: 3), 0)
+        XCTAssertEqual(BuscarEnElVisor.otro(0, -1, de: 3), 2)
+        XCTAssertNil(BuscarEnElVisor.otro(0, 1, de: 0))
+        XCTAssertEqual(BuscarEnElTexto.sitios("jiron", en: "Jirón Áncash y jiron Lima").map(\.location), [0, 15])
+        XCTAssertTrue(BuscarEnElTexto.sitios("", en: "algo").isEmpty)
+    }
+
+    /// La rueda: el tono por el angulo y lo vivo por la distancia, ida y vuelta.
+    @MainActor
+    func testLaRuedaYLaPaletaDelLienzo() {
+        let c = RuedaDeColor.color(en: CGPoint(x: 0, y: 50), radio: 100)
+        XCTAssertEqual(c.tono, 90, accuracy: 0.01)
+        XCTAssertEqual(c.viveza, 0.5, accuracy: 0.01)
+        let p = RuedaDeColor.punto(tono: 210, viveza: 0.8, radio: 100)
+        XCTAssertEqual(RuedaDeColor.color(en: p, radio: 100).tono, 210, accuracy: 0.1)
+        XCTAssertEqual(RuedaDeColor.color(en: CGPoint(x: 500, y: 0), radio: 100).viveza, 1)
+        let guardado = UserDefaults(suiteName: "prueba-paleta")!
+        guardado.removePersistentDomain(forName: "prueba-paleta")
+        let paleta = PaletaDelLienzo(guardado), rojo = OpcionesEstiloLienzo.hex(0xff0000)
+        XCTAssertFalse(paleta.cambiada(fondo: false))
+        paleta.poner(rojo, en: 3, fondo: false)
+        paleta.alternarFavorito(rojo)
+        // Se recuerda.
+        let otra = PaletaDelLienzo(guardado)
+        XCTAssertTrue(OpcionesEstiloLienzo.igual(otra.trazos[3], rojo))
+        XCTAssertTrue(otra.esFavorito(rojo) && otra.cambiada(fondo: false))
+        otra.volver(fondo: false)
+        otra.alternarFavorito(rojo)
+        XCTAssertFalse(otra.cambiada(fondo: false) || otra.esFavorito(rojo))
+        XCTAssertEqual(PaletaDelLienzo.deTrazo.count, PaletaDelLienzo.deFondo.count)
+    }
+
     /// La letra en la isla: que linea va, cual viene y hasta cuando.
     func testLaLetraEnLaIsla() {
         let l = LetraEnVivo.conTiempo("[0:05] Uno\n\n[0:10] Dos\n\n[0:15] Tres")

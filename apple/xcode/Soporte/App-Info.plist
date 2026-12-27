@@ -96,11 +96,24 @@
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
+			<string>Página web</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Default</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.html</string>
+				<string>public.xhtml</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
 			<string>Documento</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>
-			<string>Alternate</string>
+			<string>Default</string>
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.adobe.pdf</string>
@@ -109,26 +122,36 @@
 				<string>org.openxmlformats.presentationml.presentation</string>
 				<string>public.comma-separated-values-text</string>
 				<string>org.idpf.epub-container</string>
-				<string>public.image</string>
-				<string>public.movie</string>
-				<string>public.audio</string>
 				<string>com.autodesk.dwg</string>
 				<string>com.autodesk.dxf</string>
 				<string>org.buildingsmart.ifc</string>
 				<string>net.daringfireball.markdown</string>
-				<string>public.html</string>
-				<string>public.xml</string>
 				<string>com.autodesk.rvt</string>
 				<string>com.microsoft.project</string>
 				<string>com.oracle.primavera.xer</string>
 				<string>es.fiebdc.bc3</string>
 				<string>org.landxml.landxml</string>
-				<string>public.plain-text</string>
 				<string>public.tab-separated-values-text</string>
-				<string>public.3d-content</string>
 				<string>public.geometry-definition-format</string>
 				<string>public.standard-tesselated-geometry-format</string>
 				<string>public.polygon-file-format</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Archivo</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.image</string>
+				<string>public.movie</string>
+				<string>public.audio</string>
+				<string>public.xml</string>
+				<string>public.plain-text</string>
+				<string>public.3d-content</string>
 			</array>
 		</dict>
 	</array>
@@ -147,7 +170,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
-	<false/>
+	<true/>
 	<key>UIFileSharingEnabled</key>
 	<false/>
 	<key>NSBonjourServices</key>
@@ -171,6 +194,11 @@
 	<string>PinDesk graba notas de voz, clases y reuniones, y te deja dictar.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>PinDesk pasa tu voz a texto en este mismo aparato, sin enviarla a internet.</string>
+	<!-- Los efectos de la camara del iPhone, tambien aqui. -->
+	<key>NSCameraPortraitEffectEnabled</key>
+	<true/>
+	<key>NSCameraStudioLightEnabled</key>
+	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>PinDesk hace fotos, graba mensajes de vídeo, escanea documentos y lee códigos QR para tus proyectos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

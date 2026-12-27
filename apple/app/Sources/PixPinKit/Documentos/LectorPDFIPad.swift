@@ -4,7 +4,7 @@
 // `LectorDocumento.swift` del Mac (y `lector_pdf.rs` de Windows) con UIKit:
 //
 // - Las hojas las pinta **PDFKit** (`PDFView`): desplazar, pellizcar,
-//   buscar (el buscador del sistema, `UIFindInteraction`) y elegir texto
+//   buscar (en la barra del nombre, `Raiz/BuscarEnElVisor.swift`) y elegir texto
 //   son suyos. Un Word o un PowerPoint se
 //   maquetan en Rust (`DocumentoOffice`) y cada hoja se pinta en un PDF de una
 //   pagina (`PintorOffice`), que se va anadiendo mientras se maqueta el resto.
@@ -297,6 +297,8 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     private(set) lazy var tinta = HerramientasDeTinta(nucleo: nucleo)
     /// Si las hojas se estan moviendo (entonces, a pantalla completa).
     let quietud = QuietudDelVisor()
+    /// Buscar, en la barra del nombre.
+    let buscador = BuscarEnElVisor()
 
     /// Las pegatinas de comentario (solo leyendo; `PegatinasDelLectorIPad`).
     let pegatinas = CapaPegatinasIPad()
@@ -322,7 +324,6 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         vistaPDF.displaysPageBreaks = true
         vistaPDF.autoScales = true
         vistaPDF.pageOverlayViewProvider = self
-        vistaPDF.isFindInteractionEnabled = true
         ponerFondo()
         gesto.aceptar = { [weak self] t in self?.aceptar(t) ?? false }
         gesto.trazo = { [weak self] fase, toques in self?.trazo(fase, toques, vista: self?.vistaPDF) }
@@ -335,6 +336,15 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
             if let self, !self.quietud.limpio, !self.modelo.aLaVista { self.modelo.aLaVista = true }
         }
         quietud.alCambiar = { [weak self] moviendo in self?.modelo.aLaVista = !moviendo }
+        let enPDF = BuscarEnPDF(vistaPDF, buscador)
+        buscador.alAbrir = { [weak self] in
+            self?.quietud.buscando = true
+            self?.modelo.aLaVista = true
+        }
+        buscador.alCerrar = { [weak self] in
+            enPDF.parar()
+            self?.quietud.buscando = false
+        }
         montarTinta()
         toqueBarras.poner(en: vistaPDF)
         // Marcar leyendo: la barrita, el toque en una marca y, con la
@@ -549,9 +559,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
             if i >= doc.pageCount, modelo.maquetando { peticionEnEspera = p }
         }
         if let q = p.buscar {
-            let buscador: UIFindInteraction? = vistaPDF.findInteraction
-            buscador?.searchText = q
-            buscador?.presentFindNavigator(showingReplace: false)
+            buscador.abrir(q)
         }
     }
 
@@ -680,6 +688,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         guard !cerrado else { return }
         cerrado = true
         voz.parar()
+        buscador.cerrar()
         reloj.parar()
         avance.activo = false
         suscripciones = []
@@ -1477,10 +1486,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         vistaPDF.go(to: p)
     }
 
-    func buscar() {
-        let buscador: UIFindInteraction? = vistaPDF.findInteraction
-        buscador?.presentFindNavigator(showingReplace: false)
-    }
+    func buscar() { buscador.alternar() }
 
     func escuchar() {
         // Desde el verde, si lo hay; si no, desde la hoja que se ve.
@@ -2027,6 +2033,7 @@ private struct CuerpoLectorIPad: View {
         }
         .overlay { botonDeLimpio }
         .pantallaCompleta(!aLaVista)
+        .alBuscar(c.buscador, quieto: true)
         .fullScreenCover(isPresented: $presentando) {
             PresentarDiapositivasIPad(url: c.url, desde: modelo.pagina) { i in
                 presentando = false
@@ -2059,6 +2066,8 @@ private struct CuerpoLectorIPad: View {
             }
             if UserDefaults.standard.string(forKey: "PixPinModo") == "hojas" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { modelo.miniaturas = true }
+            } else if UserDefaults.standard.string(forKey: "PixPinModo") == "buscar" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { c.buscador.abrir("hoja") }
             } else if UserDefaults.standard.string(forKey: "PixPinModo") == "compartir" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { c.compartir(chat: chat) }
             }
@@ -2117,6 +2126,7 @@ private struct CuerpoLectorIPad: View {
         } mas: {
             menuMas
         }
+        .conBuscador(c.buscador)
         .background {
             // Los atajos de lo que va en «⋯» (dentro de un `Menu` no valen hasta abrirlo).
             Group {

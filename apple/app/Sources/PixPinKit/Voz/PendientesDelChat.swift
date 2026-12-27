@@ -241,14 +241,6 @@ private struct FilaGrabada: View {
         .padding(.leading, 9 * f)
         .padding(.trailing, 4 * f)
         .onDisappear { escucha.parar() }
-        .fullScreenCover(isPresented: $viendo) {
-            ZStack {
-                Color.black.ignoresSafeArea()
-                VideoRedondo(url: p.url, forma: FormaDeVideo.de(p.nombre), lado: 320, empieza: true)
-            }
-            .overlay(alignment: .topTrailing) { BotonDeCristal("xmark", ayuda: "Cerrar", tamano: 44) { viendo = false }.padding() }
-            .environment(\.colorScheme, .dark)
-        }
     }
 }
 

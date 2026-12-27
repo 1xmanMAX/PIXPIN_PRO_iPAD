@@ -110,9 +110,9 @@ extension LienzoLeido {
                 return .relleno(path, nuevo)
             case let .tinta(path, col): return .tinta(path, c(col))
             case let .linea(path, col, grosor, estilo): return .linea(path, c(col), grosor: grosor, estilo: estilo)
-            case let .texto(t, origen, tam, anchoMax, familia, negrita, cursiva, col):
+            case let .texto(t, origen, tam, anchoMax, familia, negrita, cursiva, col, angulo, centro):
                 return .texto(t, origen: origen, tam: tam, anchoMax: anchoMax, familia: familia, negrita: negrita,
-                       cursiva: cursiva, letra(col, en: CGPoint(x: origen.x + tam / 2, y: origen.y + tam * 0.6)))
+                       cursiva: cursiva, letra(col, en: CGPoint(x: origen.x + tam / 2, y: origen.y + tam * 0.6)), angulo: angulo, centro: centro)
             case let .rotulo(t, origen, tam, familia, col, halo, grosorHalo, centro, angulo):
                 return .rotulo(t, origen: origen, tam: tam, familia: familia, c(col), halo: c(halo),
                         grosorHalo: grosorHalo, centro: centro, angulo: angulo)

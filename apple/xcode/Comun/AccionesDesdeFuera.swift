@@ -42,6 +42,27 @@ struct AlternarLaMusica: LiveActivityIntent {
     }
 }
 
+/// Pasar la lista de avisos en la isla o en la pantalla de bloqueo.
+struct PasarLosAvisos: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Ver más avisos"
+    static let isDiscoverable = false
+
+    @Parameter(title: "Páginas")
+    var cuantas: Int
+
+    init() {}
+
+    init(_ cuantas: Int) { self.cuantas = cuantas }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        #if PINDESK_APP
+        await ActividadesEnVivo.pasarAvisos(cuantas)
+        #endif
+        return .result()
+    }
+}
+
 struct TerminarLaGrabacion: LiveActivityIntent {
     static let title: LocalizedStringResource = "Terminar la grabación"
     static let isDiscoverable = false

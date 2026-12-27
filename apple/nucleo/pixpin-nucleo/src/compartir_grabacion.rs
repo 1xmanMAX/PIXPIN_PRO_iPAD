@@ -279,6 +279,8 @@ fn texto(texto: String, x: f32, y: f32, tam: f32, color: ColorRgba, negrita: boo
         ancho_max: (ANCHO_A4 - x - MARGEN_A4) * 1.5,
         negrita,
         cursiva: false,
+        angulo: 0.0,
+        centro: None,
     }
 }
 

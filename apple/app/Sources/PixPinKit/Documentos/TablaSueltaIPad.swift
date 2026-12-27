@@ -74,7 +74,9 @@ struct TablaSueltaIPad: View {
     @State private var filas: [[String]]?
     @State private var fallo = false
     @State private var buscando = ""
+    @StateObject private var buscador = BuscarEnElVisor()
     @StateObject private var quietud = QuietudDelVisor()
+    @StateObject private var acercar = AcercarRejilla()
     @ObservedObject private var noche = ModoNoche.compartido
 
     private static let altoFila: CGFloat = 30
@@ -96,18 +98,26 @@ struct TablaSueltaIPad: View {
             // Exportar el original, que abre tambien con otra app.
             BarraVisorIPad(tipo: "Hoja de cálculo", icono: "tablecells", titulo: titulo,
                            archivo: url.lastPathComponent) {
+                Button { buscador.abrir() } label: { IconoDeBarra("magnifyingglass") }
+                    .keyboardShortcut("f", modifiers: .command)
+                    .accessibilityLabel("Buscar")
                 BotonCompartirArchivo(url: url)
             }
-            if let filas {
-                HStack {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Buscar en la tabla", text: $buscando).textFieldStyle(.plain)
-                    Text("\(visibles(filas).count) filas").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 12).frame(height: 36)
-                .background(Color(uiColor: .secondarySystemBackground))
-            }
+            .conBuscador(buscador)
         })
+        .onAppear {
+            buscador.invitacion = "Buscar en la tabla"
+            buscador.alAbrir = { quietud.buscando = true }
+            // Se ensenan solo las filas que lo tienen, y cuantas son.
+            buscador.alBuscar = { q in
+                buscando = q
+                if !q.isEmpty, let filas { buscador.decir(visibles(filas).count, 0) }
+            }
+            buscador.alCerrar = {
+                buscando = ""
+                quietud.buscando = false
+            }
+        }
         .task {
             let url = self.url
             let leidas = await Task.detached(priority: .userInitiated) { () -> [[String]]? in
@@ -127,7 +137,7 @@ struct TablaSueltaIPad: View {
         let q = buscando.trimmingCharacters(in: .whitespaces)
         let todas = filas.enumerated().map { ($0.offset, $0.element) }
         guard !q.isEmpty else { return todas }
-        return todas.filter { _, f in f.contains { $0.localizedCaseInsensitiveContains(q) } }
+        return todas.filter { _, f in f.contains { $0.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil } }
     }
 
     private func anchos(_ filas: [[String]]) -> [CGFloat] {
@@ -143,24 +153,25 @@ struct TablaSueltaIPad: View {
 
     private func rejilla(_ filas: [[String]]) -> some View {
         let w = anchos(filas)
-        let lineas = Color.primary.opacity(0.12)
+        let lineas = Color.primary.opacity(0.12), z = acercar.zoom
+        let numeros = TablaSueltaIPad.anchoNumeros * z, alto = TablaSueltaIPad.altoFila * z
         return ScrollView([.horizontal, .vertical]) {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                 Section {
                     ForEach(visibles(filas), id: \.0) { n, f in
                         HStack(spacing: 0) {
-                            Text("\(n + 1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                                .frame(width: TablaSueltaIPad.anchoNumeros, height: TablaSueltaIPad.altoFila)
+                            Text("\(n + 1)").font(.system(size: 12 * z).monospacedDigit()).lineLimit(1).foregroundStyle(.secondary)
+                                .frame(width: numeros, height: alto)
                                 .background(Color(uiColor: .secondarySystemBackground))
                             ForEach(0 ..< w.count, id: \.self) { i in
                                 let texto = i < f.count ? f[i] : ""
                                 Text(texto)
-                                    .font(.system(size: 14))
+                                    .font(.system(size: 14 * z))
                                     .lineLimit(1)
-                                    .frame(width: w[i], height: TablaSueltaIPad.altoFila,
+                                    .frame(width: w[i] * z, height: alto,
                                            alignment: Double(texto.replacingOccurrences(of: ",", with: ".")) != nil
                                                ? .trailing : .leading)
-                                    .padding(.horizontal, 4)
+                                    .padding(.horizontal, 4 * z)
                                     .overlay(Rectangle().stroke(lineas, lineWidth: 0.5))
                                     .textSelection(.enabled)
                             }
@@ -169,10 +180,10 @@ struct TablaSueltaIPad: View {
                 } header: {
                     HStack(spacing: 0) {
                         Color(uiColor: .secondarySystemBackground)
-                            .frame(width: TablaSueltaIPad.anchoNumeros, height: TablaSueltaIPad.altoFila)
+                            .frame(width: numeros, height: alto)
                         ForEach(0 ..< w.count, id: \.self) { i in
-                            Text(letrasDeColumna(i)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                                .frame(width: w[i] + 8, height: TablaSueltaIPad.altoFila)
+                            Text(letrasDeColumna(i)).font(.system(size: 12 * z, weight: .semibold)).foregroundStyle(.secondary)
+                                .frame(width: (w[i] + 8) * z, height: alto)
                                 .background(Color(uiColor: .secondarySystemBackground))
                                 .overlay(Rectangle().stroke(lineas, lineWidth: 0.5))
                         }
@@ -180,7 +191,14 @@ struct TablaSueltaIPad: View {
                 }
             }
             .background(alignment: .topLeading) { VigilaElDesplazador(quietud: quietud) }
+            .background(alignment: .topLeading) {
+                DaElDesplazador { s in
+                    acercar.alPellizcar = { [weak q = quietud] g in q?.mueve(g) }
+                    acercar.enganchar(s)
+                }
+            }
         }
+        .overlay { LetreroDeAumento(acercar: acercar) }
         .background(Color(uiColor: TonoDelVisor.papel).ignoresSafeArea())
         .modifier(NocheDelVisor(activo: noche.activo))
     }

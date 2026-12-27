@@ -132,11 +132,20 @@ public struct PintorLienzo {
                 ctx.addPath(hueco)
                 ctx.setFillColor(color.cg)
                 ctx.fillPath(using: .evenOdd)
-            case let .texto(texto, origen, tam, anchoMax, familia, negrita, cursiva, color):
+            case let .texto(texto, origen, tam, anchoMax, familia, negrita, cursiva, color, angulo, centro):
                 // Las ocho letras del lienzo, renglon a renglon con su
                 // interlineado, como Windows (`LetrasLienzo`).
+                if angulo != 0 {
+                    // El motor ya giro la esquina: aqui, las letras con ella.
+                    let eje = centro ?? origen
+                    ctx.saveGState()
+                    ctx.translateBy(x: eje.x, y: eje.y)
+                    ctx.rotate(by: angulo)
+                    ctx.translateBy(x: -eje.x, y: -eje.y)
+                }
                 LetrasLienzo.pintar(texto, origen: origen, tam: tam, anchoMax: anchoMax, familia: familia,
-                                    negrita: negrita, cursiva: cursiva, color: color.cg, en: ctx)
+                                    negrita: negrita, cursiva: cursiva, color: color.cg, centro: centro, en: ctx)
+                if angulo != 0 { ctx.restoreGState() }
             case let .rotulo(texto, origen, tam, familia, color, halo, grosorHalo, centro, angulo):
                 ctx.saveGState()
                 ctx.translateBy(x: centro.x, y: centro.y)

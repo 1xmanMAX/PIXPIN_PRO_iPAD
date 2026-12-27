@@ -170,6 +170,8 @@ fn orden(
             ancho_max,
             negrita,
             cursiva,
+            angulo,
+            centro,
         } => {
             let lineas = exportar::partir_texto(texto, *tam, *ancho_max);
             // Las del catalogo van con su interlineado fijo y su linea base,
@@ -194,12 +196,34 @@ fn orden(
             } else {
                 ""
             };
+            let giro = |x: f32, y: f32| {
+                if angulo.abs() < 1e-4 {
+                    String::new()
+                } else {
+                    format!(" transform=\"rotate({} {} {})\"", num(angulo.to_degrees()), num(x), num(y))
+                }
+            };
+            // Centrado en su sitio: 0,36 del alto es media mayuscula.
+            if let Some(c) = centro {
+                let _ = writeln!(
+                    s,
+                    "<text x=\"{}\" y=\"{}\" text-anchor=\"middle\" font-family=\"{familia}Segoe UI, Helvetica, Arial, sans-serif\" font-size=\"{}\"{peso}{estilo}{} {}>{}</text>",
+                    num(c.x),
+                    num(c.y + tam * 0.36),
+                    num(*tam),
+                    giro(c.x, c.y),
+                    pintura(*color, "fill"),
+                    escapar(texto)
+                );
+                return;
+            }
             let _ = write!(
                 s,
-                "<text x=\"{}\" y=\"{}\" font-family=\"{familia}Segoe UI, Helvetica, Arial, sans-serif\" font-size=\"{}\"{peso}{estilo} {} xml:space=\"preserve\">",
+                "<text x=\"{}\" y=\"{}\" font-family=\"{familia}Segoe UI, Helvetica, Arial, sans-serif\" font-size=\"{}\"{peso}{estilo}{} {} xml:space=\"preserve\">",
                 num(*x),
                 num(*y + base),
                 num(*tam),
+                giro(*x, *y),
                 pintura(*color, "fill")
             );
             for (i, l) in lineas.iter().enumerate() {
@@ -612,6 +636,8 @@ mod pruebas {
                     ancho_max: 500.0,
                     negrita: false,
                     cursiva: false,
+                    angulo: 0.0,
+                    centro: None,
                 },
             ]),
             OpcionesSvg::default(),

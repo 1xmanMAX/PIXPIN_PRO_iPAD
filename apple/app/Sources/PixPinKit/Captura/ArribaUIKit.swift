@@ -64,6 +64,11 @@ enum ArribaUIKit {
             // la vista hasta los bordes no sale en negro con el iPhone en claro.
             host.view.backgroundColor = .systemBackground
         }
+        if estilo == .overFullScreen {
+            // Encima de lo que hay, que se sigue viendo detras.
+            host.view.backgroundColor = .clear
+            host.modalTransitionStyle = .crossDissolve
+        }
         arriba.present(host, animated: true)
         return host
     }

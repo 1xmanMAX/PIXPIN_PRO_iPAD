@@ -31,9 +31,10 @@ public enum FiguraLienzo {
     case linea(CGPath, ColorLienzo, grosor: CGFloat, estilo: Int)
     /// Oscurecer todo menos el hueco.
     case velo(hueco: CGPath, ColorLienzo)
-    /// Texto con la esquina de su caja en `origen`.
+    /// Texto con la esquina de su caja en `origen`, y girado `angulo` alrededor
+    /// de ella. Con `centro`, lo que se ve se centra ahi.
     case texto(String, origen: CGPoint, tam: CGFloat, anchoMax: CGFloat,
-               familia: String, negrita: Bool, cursiva: Bool, ColorLienzo)
+               familia: String, negrita: Bool, cursiva: Bool, ColorLienzo, angulo: CGFloat, centro: CGPoint?)
     /// El numero de una cota: girado `angulo` (radianes) alrededor de
     /// `centro`, con halo.
     case rotulo(String, origen: CGPoint, tam: CGFloat, familia: String,
@@ -126,7 +127,9 @@ public func leerLienzo(_ plano: LienzoPlano) throws -> LienzoLeido {
                                   origen: CGPoint(x: CGFloat(f[d + 4]), y: CGFloat(f[d + 5])),
                                   tam: CGFloat(f[d + 6]), anchoMax: CGFloat(f[d + 7]),
                                   familia: texto(d + 10),
-                                  negrita: caras & 1 != 0, cursiva: caras & 2 != 0, color(d)))
+                                  negrita: caras & 1 != 0, cursiva: caras & 2 != 0, color(d),
+                                  angulo: CGFloat(f[d + 11]),
+                                  centro: f[d + 12] == 1 ? CGPoint(x: CGFloat(f[d + 13]), y: CGFloat(f[d + 14])) : nil))
         case 7:
             figuras.append(.rotulo(texto(d + 15),
                                    origen: CGPoint(x: CGFloat(f[d + 8]), y: CGFloat(f[d + 9])),

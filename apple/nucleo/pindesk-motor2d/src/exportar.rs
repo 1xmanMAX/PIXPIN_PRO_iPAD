@@ -105,6 +105,83 @@ impl Hoja {
     }
 }
 
+
+/// **La escena como sale al exportar y en las miniaturas**: con la tinta que se
+/// lee en el papel que lleva, como la ensena el editor. Los colores guardados no
+/// cambian.
+///
+/// - Papel oscuro: la tinta se adapta a el (la letra negra sale clara). Con hojas
+///   (un cuaderno) el papel exportado es siempre blanco, y se adapta al blanco.
+/// - Lo escrito dentro de una figura rellena, a su relleno.
+/// - Papel claro: solo la tinta gris que casi no se ve en el (la blanca que se
+///   puso mirando el lienzo de noche). Los colores, tal cual.
+pub fn para_exportar(escena: &Escena) -> std::borrow::Cow<'_, Escena> {
+    use crate::papel_de_la_hoja::{self as hoja, PapelDeLaPieza};
+    use std::borrow::Cow;
+    let blanco = ColorRgba::opaco(1.0, 1.0, 1.0);
+    let noche = crate::escena::es_papel_de_noche(escena.fondo);
+    let con_hojas = escena
+        .elementos
+        .iter()
+        .any(|e| !e.borrado && marco::es_marco(e) && e.extras.papel.is_some());
+    let papel = if con_hojas || escena.fondo.a < 0.5 { blanco } else { escena.fondo };
+    let se_pierde = |c: ColorRgba| {
+        c.a > 0.0 && crate::contraste::es_gris(c) && crate::contraste::contraste_entre(c, papel) < CASI_NO_SE_VE
+    };
+    if !noche && !escena.elementos.iter().any(|e| !e.borrado && se_pierde(e.trazo)) {
+        return Cow::Borrowed(escena);
+    }
+    let mapa = hoja::de(&escena.elementos);
+    let mut nueva = escena.clone();
+    nueva.fondo = papel;
+    // Lo que tapa el papel: rellenos (con su color ya puesto) y fotos (`None`).
+    let mut debajo: Vec<(usize, Option<ColorRgba>)> = Vec::new();
+    for i in 0..nueva.elementos.len() {
+        let e = &escena.elementos[i];
+        if e.borrado || marco::es_marco(e) {
+            continue;
+        }
+        if matches!(e.figura, crate::elemento::Figura::Imagen { .. }) {
+            debajo.push((i, None));
+            continue;
+        }
+        let (x0, y0, x1, y1) = e.caja();
+        let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+        let encima_de = debajo
+            .iter()
+            .rev()
+            .find(|(k, _)| hoja::tapa(&escena.elementos[*k], cx, cy))
+            .map(|(_, c)| *c);
+        let suelta = mapa.de_la_pieza(e.id) == PapelDeLaPieza::Lienzo;
+        if noche {
+            let es_texto = matches!(e.figura, crate::elemento::Figura::Texto { .. });
+            let contra = match encima_de {
+                Some(Some(c)) if es_texto && suelta => c,
+                _ => papel,
+            };
+            nueva.elementos[i].trazo = mapa.tinta(Some(e.id), e.trazo, contra);
+            // El propio papel no es tinta: se queda.
+            nueva.elementos[i].relleno = e.relleno.map(|c| {
+                if hoja::mismo_color(c, papel) { c } else { mapa.tinta(Some(e.id), c, papel) }
+            });
+        } else if suelta && encima_de.is_none() && e.grosor <= CORRECTOR && se_pierde(e.trazo) {
+            nueva.elementos[i].trazo = crate::contraste::adaptar(e.trazo, papel);
+        }
+        if let Some(c) = hoja::relleno_opaco(&nueva.elementos[i]) {
+            debajo.push((i, Some(c)));
+        } else if e.relleno.is_some_and(|c| c.a > 0.0) {
+            debajo.push((i, None));
+        }
+    }
+    Cow::Owned(nueva)
+}
+
+/// Una raya blanca mas gorda que esto tapa algo a proposito: se queda blanca.
+const CORRECTOR: f32 = 10.0;
+
+/// Por debajo de este contraste, un gris no se distingue de su papel.
+const CASI_NO_SE_VE: f64 = 1.6;
+
 /// Las hojas que salen de exportar `alcance`.
 ///
 /// `seleccion` son los ids elegidos (solo cuentan con [`Alcance::Seleccion`]).
@@ -838,6 +915,61 @@ pub fn base64(datos: &[u8]) -> String {
 mod pruebas {
     use super::*;
     use crate::elemento::Figura;
+
+    #[test]
+    fn un_cuaderno_de_noche_sale_con_la_tinta_que_se_lee_en_el_papel_blanco() {
+        let mut hoja = rect(1, 0.0, 0.0, 400.0, 600.0);
+        hoja.figura = Figura::Marco { nombre: "Hoja 1".into() };
+        hoja.extras.papel = Some(crate::elemento::TamanoPapel::A4);
+        let mut raya = rect(2, 50.0, 50.0, 100.0, 40.0);
+        raya.trazo = ColorRgba::opaco(0.9, 0.9, 0.9);
+        let mut escena = Escena::default();
+        escena.elementos = vec![hoja, raya];
+        escena.fondo = ColorRgba::opaco(0.07, 0.07, 0.07);
+        let fuera = para_exportar(&escena);
+        assert!(fuera.elementos[1].trazo.r < 0.5, "{:?}", fuera.elementos[1].trazo);
+        assert_eq!(fuera.fondo, ColorRgba::opaco(1.0, 1.0, 1.0));
+        // Lo guardado no cambia, y un cuaderno de dia sale tal cual.
+        assert!(escena.elementos[1].trazo.r > 0.8);
+        escena.fondo = ColorRgba::opaco(1.0, 1.0, 1.0);
+        escena.elementos[1].trazo = ColorRgba::opaco(0.1, 0.1, 0.1);
+        assert!(matches!(para_exportar(&escena), std::borrow::Cow::Borrowed(_)));
+    }
+
+    /// Un lienzo suelto: la letra negra en papel oscuro sale clara (el usuario:
+    /// en la miniatura y en el HTML no se leia), y la de una caja clara, oscura.
+    #[test]
+    fn la_letra_de_un_lienzo_de_noche_sale_clara() {
+        let letra = |id: u64, x: f32, c: f32| {
+            let mut e = rect(id, x, 0.0, 40.0, 20.0);
+            e.figura = Figura::Texto {
+                texto: "Hola".into(),
+                tam: 16.0,
+                familia: "Excalifont".into(),
+            };
+            e.trazo = ColorRgba::opaco(c, c, c);
+            e
+        };
+        let mut caja = rect(1, 90.0, -10.0, 80.0, 40.0);
+        caja.relleno = Some(ColorRgba::opaco(0.65, 0.85, 1.0));
+        caja.estilo_relleno = crate::relleno::EstiloRelleno::Solido;
+        let mut escena = Escena::default();
+        escena.fondo = ColorRgba::opaco(0.07, 0.07, 0.07);
+        escena.elementos = vec![caja, letra(2, 0.0, 0.1), letra(3, 110.0, 0.1)];
+        let fuera = para_exportar(&escena);
+        assert_eq!(fuera.fondo, escena.fondo);
+        assert!(fuera.elementos[1].trazo.r > 0.6, "{:?}", fuera.elementos[1].trazo);
+        assert!(fuera.elementos[2].trazo.r < 0.2, "sobre la caja celeste: {:?}", fuera.elementos[2].trazo);
+        // De dia: la blanca (puesta mirando de noche) se lee; un color y la negra, igual.
+        escena.fondo = ColorRgba::opaco(1.0, 1.0, 1.0);
+        let mut amarilla = letra(4, 300.0, 0.0);
+        amarilla.trazo = ColorRgba::opaco(1.0, 0.92, 0.23);
+        escena.elementos = vec![letra(2, 0.0, 0.95), amarilla.clone(), letra(3, 110.0, 0.1)];
+        let fuera = para_exportar(&escena);
+        assert!(fuera.elementos[0].trazo.r < 0.5);
+        assert_eq!(fuera.elementos[1].trazo, amarilla.trazo);
+        assert_eq!(fuera.elementos[2].trazo, escena.elementos[2].trazo);
+    }
 
     fn rect(id: u64, x: f32, y: f32, w: f32, h: f32) -> Elemento {
         Elemento {

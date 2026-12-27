@@ -235,6 +235,7 @@ struct TextoAlSonar: View {
 /// al soltar; un toque en el titulo suena o para; mantenerlo abre el «⋯».
 struct BarraReproductor: View {
     @ObservedObject private var r = ReproductorVoz.compartido
+    @ObservedObject private var letra = LetraEnVivo.compartida
     /// Sin el aspa (quien la use tiene la suya).
     var conCerrar = true
     /// Lo que se arrastra fuera de la barra (a pantalla completa).
@@ -279,6 +280,16 @@ struct BarraReproductor: View {
                     .contentShape(Rectangle())
                     .onTapGesture { if r.sonando { r.pausar() } else { r.seguir() } }
                     .contextMenu { opciones }
+                    if letra.hay {
+                        // Una cancion con su letra: en el sitio de la velocidad,
+                        // que sigue en «⋯».
+                        Button { letra.abrir() } label: {
+                            Image(systemName: "music.note.list").font(.system(size: 18, weight: .medium)).foregroundStyle(Color.accentColor)
+                                .frame(width: 44, height: 34).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Letra")
+                    } else {
                     // La velocidad se escribe: «1,5×» dice mas que un icono.
                     Button { r.poner(velocidad: abs(r.velocidad - 1) < 0.01 ? 1.5 : (abs(r.velocidad - 1.5) < 0.01 ? 2 : 1)) } label: {
                         Text(VozAlta.rotulo(r.velocidad))
@@ -289,6 +300,7 @@ struct BarraReproductor: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Velocidad")
+                    }
                     Menu { opciones } label: {
                         Image(systemName: "ellipsis").frame(width: 38, height: 34).contentShape(Rectangle())
                     }

@@ -276,6 +276,8 @@ pub fn ordenes_del_papel_con(
             ancho_max: crate::texto::SIN_PARTIR,
             negrita: false,
             cursiva: false,
+            angulo: 0.0,
+            centro: None,
         });
     }
     salida

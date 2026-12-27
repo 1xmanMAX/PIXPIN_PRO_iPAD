@@ -56,12 +56,24 @@ public struct ActividadDePinDesk: ActivityAttributes, Hashable {
         /// Lo que viene, el primero el mas proximo.
         public var lista: [Proximo]?
         public var letra: Letra?
+        /// Que trozo de la lista se mira (los botones de la isla lo pasan).
+        public var pagina: Int?
 
-        public init(cuando: Date, pausa: Double? = nil, lista: [Proximo]? = nil, letra: Letra? = nil) {
+        public init(cuando: Date, pausa: Double? = nil, lista: [Proximo]? = nil, letra: Letra? = nil, pagina: Int? = nil) {
             self.cuando = cuando
             self.pausa = pausa
             self.lista = lista
             self.letra = letra
+            self.pagina = pagina
+        }
+
+        /// Cuantos se ven a la vez, debajo del primero.
+        public static let porPagina = 3
+
+        /// Lo que se ve de los `n` que siguen al primero, y en que pagina de cuantas.
+        public static func trozo(_ n: Int, pagina: Int?) -> (cuales: Range<Int>, pagina: Int, de: Int) {
+            let de = max(1, (n + porPagina - 1) / porPagina), p = min(max(pagina ?? 0, 0), de - 1)
+            return (min(p * porPagina, n) ..< min((p + 1) * porPagina, n), p, de)
         }
     }
 

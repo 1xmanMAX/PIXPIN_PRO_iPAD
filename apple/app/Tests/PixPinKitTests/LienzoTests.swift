@@ -345,7 +345,7 @@ final class LienzoEditorTests: XCTestCase {
         let celeste = ColorLienzo(r: 0.65, g: 0.85, b: 1, a: 1)
         func texto(_ x: CGFloat) -> FiguraLienzo {
             .texto("Hola", origen: CGPoint(x: x, y: 20), tam: 20, anchoMax: 0, familia: "Excalifont",
-                   negrita: false, cursiva: false, tinta)
+                   negrita: false, cursiva: false, tinta, angulo: 0, centro: nil)
         }
         let l = LienzoLeido(fondo: ColorLienzo(r: 1, g: 1, b: 1, a: 1), caja: nil, figuras: [
             .relleno(CGPath(rect: CGRect(x: 0, y: 0, width: 100, height: 60), transform: nil), celeste),
@@ -353,7 +353,7 @@ final class LienzoEditorTests: XCTestCase {
         ])
         var cache: [ColorLienzo: ColorLienzo] = [:]
         let colores = l.sobrePapel(ColorLienzo(r: 0, g: 0, b: 0, a: 1), cache: &cache).figuras.compactMap { f -> CGFloat? in
-            if case let .texto(_, _, _, _, _, _, _, c) = f { return c.r }
+            if case let .texto(_, _, _, _, _, _, _, c, _, _) = f { return c.r }
             return nil
         }
         XCTAssertEqual(colores.count, 2)

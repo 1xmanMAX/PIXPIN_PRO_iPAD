@@ -72,6 +72,8 @@ fn el_pdf_escrito_abre_con_windows_y_pinta_cada_hoja_en_su_pagina() {
                 ancho_max: 90.0,
                 negrita: false,
                 cursiva: false,
+                angulo: 0.0,
+                centro: None,
             },
         ]),
         hoja(vec![Orden::Imagen {
@@ -323,6 +325,8 @@ fn con_la_letra_de_la_pantalla_el_texto_va_incrustado_y_se_ve() {
         ancho_max,
         negrita: false,
         cursiva: false,
+        angulo: 0.0,
+        centro: None,
     };
     let bytes = pindesk_pdf::escribir::de_hojas_con_letra(
         &[hoja(vec![texto(90.0)])],
@@ -376,6 +380,8 @@ fn hoja_de_simbolos(linea: &str) -> Hoja {
         ancho_max: 0.0,
         negrita: false,
         cursiva: false,
+        angulo: 0.0,
+        centro: None,
     };
     hoja(vec![texto(linea, 10.0), texto("falta: \u{10FFFD}.", 40.0)])
 }
@@ -468,6 +474,8 @@ fn cada_simbolo_se_pinta_con_su_glifo_y_no_con_el_hueco() {
                 ancho_max: 0.0,
                 negrita: false,
                 cursiva: false,
+                angulo: 0.0,
+                centro: None,
             }])],
             Some(ColorRgba::opaco(1.0, 1.0, 1.0)),
             &|_| None,

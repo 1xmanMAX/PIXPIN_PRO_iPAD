@@ -218,8 +218,6 @@ final class ModeloReflujoIPad: ObservableObject {
     @Published var nota: String?
     /// Buscar: la caja puesta, lo escrito, cuantas y la actual.
     @Published var buscando = false
-    @Published var consulta = ""
-    @Published var encontradas = 0
     @Published var actual: Int?
     /// Escribiendo el nombre nuevo (F2, «Cambiar el nombre…»).
     @Published var renombrando = false
@@ -365,6 +363,7 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         self.nucleo = nucleo
         marcos = MarcosDoc(documento: url, nucleo: nucleo)
         super.init()
+        prepararElBuscador()
         modelo.nombre = titulo
         montar()
         DocumentosDelIPad.activar()
@@ -374,6 +373,8 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
     private(set) lazy var tinta = HerramientasDeTinta(nucleo: nucleo)
     /// Si el texto se esta moviendo (entonces, a pantalla completa).
     let quietud = QuietudDelVisor()
+    /// Buscar, en la barra del nombre.
+    let buscador = BuscarEnElVisor()
 
     /// Lo que la barra de herramientas hace con la tinta del libro.
     private func montarTinta() {
@@ -502,7 +503,7 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
             self.modelo.colocando = false
             self.ponerLimites()
             self.irA(fraccion: donde)
-            if self.modelo.buscando, !self.modelo.consulta.isEmpty { self.buscar(self.modelo.consulta) }
+            if self.modelo.buscando, !self.buscador.texto.isEmpty { self.buscar(self.buscador.texto) }
             self.alColocarLaVoz()
             self.alColocarMarcar()
         }
@@ -1405,7 +1406,6 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         guard let doc = documento else { return }
         let consulta = q.trimmingCharacters(in: .whitespaces)
         coincidencias = consulta.isEmpty ? [] : doc.buscar(consulta: consulta)
-        modelo.encontradas = coincidencias.count
         let cs = maqueta?.colocados ?? []
         let y = arriba
         modelo.actual = coincidencias.isEmpty ? nil : (coincidencias.firstIndex { e in
@@ -1421,7 +1421,22 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         mostrarBuscada()
     }
 
+    /// La barra de buscar, con lo suyo.
+    func prepararElBuscador() {
+        buscador.alAbrir = { [weak self] in
+            self?.modelo.buscando = true
+            self?.quietud.buscando = true
+        }
+        buscador.alBuscar = { [weak self] q in self?.buscar(q) }
+        buscador.alMover = { [weak self] p in self?.siguiente(p) }
+        buscador.alCerrar = { [weak self] in
+            self?.dejarDeBuscar()
+            self?.quietud.buscando = false
+        }
+    }
+
     private func mostrarBuscada() {
+        if !buscador.texto.isEmpty { buscador.decir(coincidencias.count, (modelo.actual ?? -1) + 1) }
         pagina.setNeedsDisplay()
         guard let i = modelo.actual, i < coincidencias.count, let m = maqueta else { return }
         let c = Int(coincidencias[i].colocado)
@@ -1433,7 +1448,6 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
     func dejarDeBuscar() {
         modelo.buscando = false
         coincidencias = []
-        modelo.encontradas = 0
         modelo.actual = nil
         pagina.setNeedsDisplay()
     }
@@ -2256,7 +2270,6 @@ private struct CuerpoReflujoIPad: View {
     var alEscribir: (() -> Void)?
     let chat: String?
     @ObservedObject private var noche = ModoNoche.compartido
-    @FocusState private var enBuscar: Bool
     @Environment(\.horizontalSizeClass) private var clase
 
     private var esLibro: Bool { c.url.pathExtension.lowercased() == "epub" }
@@ -2288,6 +2301,7 @@ private struct CuerpoReflujoIPad: View {
                 } mas: {
                     opcionesMas
                 }
+                .conBuscador(c.buscador)
                 .background {
                     // Los atajos de lo que va en «⋯» (dentro de un `Menu` no valen hasta abrirlo).
                     Group {
@@ -2303,7 +2317,6 @@ private struct CuerpoReflujoIPad: View {
                     .opacity(0)
                     .accessibilityHidden(true)
                 }
-                if modelo.buscando { cajaBuscar }
                 if let nota = modelo.nota {
                     Text(nota).font(.system(size: 14))
                         .foregroundStyle(Color.primary)
@@ -2372,6 +2385,7 @@ private struct CuerpoReflujoIPad: View {
         }
         .overlay { botonDeLimpio }
         .pantallaCompleta(!aLaVista)
+        .alBuscar(c.buscador, quieto: true)
         .onAppear { c.abrir() }
         .onDisappear { c.cerrar() }
         .onReceive(NotificationCenter.default.publisher(for: .pindeskVisorSeEsconde)) { _ in c.avance.activo = false }
@@ -2420,8 +2434,7 @@ private struct CuerpoReflujoIPad: View {
     }
 
     private func alternarBuscar() {
-        modelo.buscando.toggle()
-        if modelo.buscando { enBuscar = true } else { c.dejarDeBuscar() }
+        c.buscador.alternar()
     }
 
     /// Escribir (si se puede) o la letra, escuchar y, el ultimo, compartir;
@@ -2519,33 +2532,6 @@ private struct CuerpoReflujoIPad: View {
                     Label("Quitar los marcadores", systemImage: "bookmark.slash")
                 }
             }
-    }
-
-    private var cajaBuscar: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Buscar en el documento", text: $modelo.consulta)
-                .textFieldStyle(.plain)
-                .focused($enBuscar)
-                .submitLabel(.search)
-                .onSubmit { c.siguiente(1) }
-                .onChange(of: modelo.consulta) { _, q in c.buscar(q) }
-            if !modelo.consulta.isEmpty {
-                Text(modelo.encontradas == 0 ? "Sin resultados" : "\((modelo.actual ?? 0) + 1) de \(modelo.encontradas)")
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-            }
-            Button { c.siguiente(-1) } label: { Image(systemName: "chevron.up") }
-                .keyboardShortcut("g", modifiers: [.command, .shift])
-            Button { c.siguiente(1) } label: { Image(systemName: "chevron.down") }
-                .keyboardShortcut("g", modifiers: .command)
-            Button { c.dejarDeBuscar() } label: { Image(systemName: "xmark.circle.fill") }
-                .foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 12)
-        .frame(height: 40)
-        .frame(maxWidth: 520)
-        .cristal(RoundedRectangle(cornerRadius: 12))
-        .padding(.horizontal, 16)
     }
 
     private var riel: some View {

@@ -20,7 +20,11 @@ import WebKit
 
 @MainActor
 final class ControladorHtmlIPad: NSObject, ObservableObject {
-    let web: WKWebView
+    let web: PaginaHtml
+    /// La pagina ocupa la pantalla y no se desplaza (un lienzo compartido, un
+    /// juego): va de borde a borde, y sus barras saben lo que tapa la nuestra.
+    @Published private(set) var aPantalla = false
+    private let dedos = DedosQueMueven()
     let modelo = ModeloLectorIPad()
     /// El fichero y el nucleo (sin nucleo, no hay tinta).
     private(set) var url: URL?
@@ -39,6 +43,8 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
     private(set) lazy var tinta = HerramientasDeTinta(nucleo: nucleo)
     /// Si la pagina se esta moviendo (entonces, a pantalla completa).
     let quietud = QuietudDelVisor()
+    /// Buscar, en la barra del nombre.
+    let buscador = BuscarEnElVisor()
     private var enviado: String?
     private var ultimaHerramienta = "lapiz"
     private let alDia = AlDiaLector()
@@ -74,11 +80,15 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
                                                                 forMainFrameOnly: true))
         let mensajero = MensajeroMarcasHtml()
         config.userContentController.add(mensajero, name: "pixpinMarcas")
-        web = WKWebView(frame: .zero, configuration: config)
-        web.isFindInteractionEnabled = true
+        config.userContentController.add(mensajero, name: "pindeskGuardar")
+        web = PaginaHtml(frame: .zero, configuration: config)
         web.allowsBackForwardNavigationGestures = true
         web.isOpaque = false
         super.init()
+        BuscarEnLaWeb.enganchar(web, buscador)
+        dedos.seMueveSolo = { [weak self] in self?.aPantalla == true }
+        dedos.poner(en: web, quietud)
+        buscador.invitacion = "Buscar en la página"
         ponerTono(noche: ModoNoche.compartido.activo)
         mensajero.controlador = self
         capa.controlador = self
@@ -111,18 +121,22 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
             // Las marcas que lleguen con la sincronizacion, cada 2 s.
             mirarMarcas?.invalidate()
             mirarMarcas = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.mirarMarcasTexto() }
+                MainActor.assumeIsolated {
+                    self?.mirarMarcasTexto()
+                    self?.mirarSiCambio()
+                }
             }
         }
         marcos = MarcosDoc(documento: url, nucleo: nucleo)
         leerMarcadores()
+        fechaVista = Self.fecha(url)
         web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         abrirTinta(crear: false)
         actualizarGestos()
     }
 
     func buscar() {
-        web.findInteraction?.presentFindNavigator(showingReplace: false)
+        buscador.alternar()
     }
 
     /// El modo noche: un filtro sobre la pagina entera (las imagenes vuelven
@@ -188,12 +202,127 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
         web.evaluateJavaScript(js, completionHandler: nil)
     }
 
+    /// Si la pagina es de las que ocupan la pantalla. A las compartidas desde
+    /// PinDesk se les dice ademas donde empezar lo que va arriba.
+    private static let mirarLaPantalla = """
+    (function(){var e=document.documentElement,b=document.body;if(!b)return false;
+    var m=document.querySelector('meta[name=viewport]'),cubre=!!m&&/viewport-fit\\s*=\\s*cover/.test(m.content);
+    var fija=getComputedStyle(e).overflowY==='hidden'||getComputedStyle(b).overflowY==='hidden';
+    if(Math.max(e.scrollHeight,b.scrollHeight)>innerHeight+4||!(fija||cubre))return false;
+    if(!m){m=document.createElement('meta');m.name='viewport';m.content='width=device-width,initial-scale=1';document.head.appendChild(m);}
+    if(!cubre)m.content+=',viewport-fit=cover';
+    if(document.getElementById('lienzo')&&document.getElementById('pizarra')&&!document.getElementById('pindesk-huecos')){
+      var s=document.createElement('style');s.id='pindesk-huecos';var h='env(safe-area-inset-top)';
+      s.textContent='@media screen{.hoja[data-tipo=nota]{padding-top:'+h+';box-sizing:border-box}.hoja[data-tipo=nota]>.tinta{top:'+h+'}'
+        +'.hoja[data-tipo=tabla]{top:'+h+'}#aviso{top:calc(18px + '+h+')}#indice-fijo{top:calc(12px + '+h+')}'
+        +'@media (min-width:601px){#cajon{top:calc(12px + '+h+')}}}';
+      document.head.appendChild(s);dispatchEvent(new Event('resize'));}
+    return true;})()
+    """
+
     /// La pagina termino de cargar: la tinta otra vez dentro.
     func alCargar() {
+        if !generada { web.evaluateJavaScript(Self.guionDeGuardar, completionHandler: nil) }
+        web.evaluateJavaScript(Self.mirarLaPantalla) { [weak self] r, _ in
+            MainActor.assumeIsolated {
+                let si = (r as? Bool) == true
+                if self?.aPantalla != si { self?.aPantalla = si }
+            }
+        }
         enviado = nil
         enviarALaPagina()
         enviarMarcos()
         mirarCronograma()
+    }
+
+    // MARK: Lo anotado con las herramientas de la propia pagina
+
+    /// La hizo la app para ensenar otro fichero (un cronograma): no se escribe.
+    var generada = false
+    private var fechaVista: Date?
+    private let colaPagina = DispatchQueue(label: "pinDesk.html.guardar", qos: .userInitiated)
+
+    /// Las paginas que comparte PinDesk saben volver a escribirse con lo anotado
+    /// (`paginaAnotada`). Aqui su «Guardar» no descarga una copia: actualiza este
+    /// archivo, el del chat. Y sin pulsarlo tambien, al rato de cada cambio.
+    private static let guionDeGuardar = """
+    (function(){if(typeof window.paginaAnotada!=='function'||window.__pindeskGuardar)return;
+    var base=window.paginaAnotada(),t=0;
+    function sacar(){clearTimeout(t);var h=window.paginaAnotada();if(h===base)return null;base=h;return h;}
+    function mirar(pedido){var h=sacar();if(h||pedido)window.webkit.messageHandlers.pindeskGuardar.postMessage({html:h||'',pedido:!!pedido});}
+    window.__pindeskGuardar={sacar:sacar,otraVez:function(){base='';}};
+    function luego(){clearTimeout(t);t=setTimeout(function(){mirar(false)},1200);}
+    ['pointerup','keyup','input','click'].forEach(function(e){addEventListener(e,luego,true)});
+    document.addEventListener('visibilitychange',function(){if(document.hidden)mirar(false)});
+    addEventListener('click',function(e){if(e.target.closest&&e.target.closest('#guardar')){e.preventDefault();e.stopImmediatePropagation();mirar(true);}},true);
+    addEventListener('keydown',function(e){if((e.metaKey||e.ctrlKey)&&(e.key||'').toLowerCase()==='s'){e.preventDefault();e.stopImmediatePropagation();mirar(true);}},true);
+    })()
+    """
+
+    private static func fecha(_ url: URL) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+    }
+
+    /// La pagina manda como ha quedado (vacia: no habia nada nuevo).
+    func atenderGuardar(_ html: String, pedido: Bool) {
+        guard !html.isEmpty else {
+            if pedido { decir("Ya estaba guardado") }
+            return
+        }
+        guard !generada, let url, html.hasPrefix("<!DOCTYPE html>"), html.contains("id=\"lienzo\"") else { return }
+        colaPagina.async { [weak self] in
+            var fallo: String?
+            do { try Data(html.utf8).write(to: url, options: .atomic) } catch { fallo = error.localizedDescription }
+            let como = fallo
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if como == nil {
+                        NotificationCenter.default.post(name: .pixpinDocumentoAnotado, object: url.path)
+                        NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
+                    }
+                    guard let self else { return }
+                    if let como {
+                        self.aviso = "No se pudo guardar: \(como)"
+                        self.web.evaluateJavaScript("window.__pindeskGuardar&&__pindeskGuardar.otraVez()", completionHandler: nil)
+                    } else {
+                        self.fechaVista = Self.fecha(url)
+                        if pedido { self.decir("Guardado en el chat") }
+                    }
+                }
+            }
+        }
+    }
+
+    private func decir(_ texto: String) {
+        aviso = texto
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { [weak self] in
+            if self?.aviso == texto { self?.aviso = nil }
+        }
+    }
+
+    /// Lo que quede sin guardar, al salir. Se queda con el controlador hasta que
+    /// la pagina conteste.
+    private func guardarPagina() {
+        guard !generada else { return }
+        web.evaluateJavaScript("window.__pindeskGuardar?__pindeskGuardar.sacar():null") { r, _ in
+            MainActor.assumeIsolated {
+                if let html = r as? String { self.atenderGuardar(html, pedido: false) }
+            }
+        }
+    }
+
+    /// Lo anotado en otro aparato llego con la sincronizacion: se vuelve a leer,
+    /// si aqui no hay nada a medias.
+    private func mirarSiCambio() {
+        guard aPantalla, let url, let ahora = Self.fecha(url), let antes = fechaVista, ahora != antes else { return }
+        web.evaluateJavaScript("window.__pindeskGuardar?__pindeskGuardar.sacar():null") { [weak self] r, _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if let html = r as? String { return self.atenderGuardar(html, pedido: false) }
+                self.fechaVista = ahora
+                self.web.reload()
+            }
+        }
     }
 
     // MARK: Cronograma (Windows 0.25.24, el Mac 81d09be7)
@@ -414,6 +543,7 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
     }
 
     func guardarYa() {
+        guardarPagina()
         mirarMarcas?.invalidate()
         mirarMarcas = nil
         guard guardado != nil else { return }
@@ -702,9 +832,10 @@ enum SvgDeTintaIPad {
                     : estilo == 3 ? " stroke-dasharray='\(g * 6) \(g * 2.5) 0.01 \(g * 2.5)'" : ""
                 o += "<path d='\(d(p))' fill='none' stroke='\(color(c))' stroke-opacity='\(c.a)' stroke-width='\(g)'"
                     + " stroke-linecap='round' stroke-linejoin='round'\(raya)/>"
-            case let .texto(t, origen, tam, _, familia, negrita, cursiva, c):
+            case let .texto(t, origen, tam, _, familia, negrita, cursiva, c, angulo, _):
                 o += "<text x='\(origen.x)' y='\(origen.y + tam)' font-size='\(tam)' font-family='\(xml(familia))' fill='\(color(c))'"
-                    + (negrita ? " font-weight='bold'" : "") + (cursiva ? " font-style='italic'" : "") + ">\(xml(t))</text>"
+                    + (negrita ? " font-weight='bold'" : "") + (cursiva ? " font-style='italic'" : "")
+                    + (angulo == 0 ? "" : " transform='rotate(\(angulo * 180 / .pi) \(origen.x) \(origen.y))'") + ">\(xml(t))</text>"
             case let .rotulo(t, origen, tam, familia, c, _, _, centro, angulo):
                 o += "<text x='\(origen.x)' y='\(origen.y + tam)' font-size='\(tam)' font-family='\(xml(familia))' fill='\(color(c))'"
                     + " transform='rotate(\(angulo * 180 / .pi) \(centro.x) \(centro.y))'>\(xml(t))</text>"
@@ -802,6 +933,9 @@ private struct WebHtmlIPad: UIViewRepresentable {
     /// Lo que tapan la barra y el reloj, y la barra de casa.
     let arriba: CGFloat
     let abajo: CGFloat
+    /// De borde a borde, y lo que tapa nuestra barra encima del reloj.
+    let aPantalla: Bool
+    let barra: CGFloat
 
     func makeCoordinator() -> Delegado { Delegado(controlador: controlador, noche: noche, negro: negro) }
 
@@ -811,7 +945,8 @@ private struct WebHtmlIPad: UIViewRepresentable {
     }
 
     func updateUIView(_ v: WKWebView, context: Context) {
-        v.scrollView.ponerHueco(arriba: arriba, abajo: abajo)
+        v.scrollView.ponerHueco(arriba: aPantalla ? 0 : arriba, abajo: aPantalla ? 0 : abajo)
+        controlador.web.barra = aPantalla ? barra : 0
         if context.coordinator.noche != noche || context.coordinator.negro != negro {
             context.coordinator.negro = negro
             context.coordinator.noche = noche
@@ -849,6 +984,24 @@ private struct WebHtmlIPad: UIViewRepresentable {
     }
 }
 
+/// La pagina, que cuenta nuestra barra como parte de lo que tapa el telefono:
+/// las que ocupan la pantalla ponen lo suyo dentro de ese borde.
+final class PaginaHtml: WKWebView {
+    var barra: CGFloat = 0 {
+        didSet {
+            guard barra != oldValue else { return }
+            safeAreaInsetsDidChange()
+            setNeedsLayout()
+        }
+    }
+
+    override var safeAreaInsets: UIEdgeInsets {
+        var s = super.safeAreaInsets
+        s.top += barra
+        return s
+    }
+}
+
 struct VisorHtmlIPad: View {
     let url: URL
     let titulo: String
@@ -879,9 +1032,11 @@ private struct CuerpoHtmlIPad: View {
             // De borde a borde: la barra y el reloj van encima.
             GeometryReader { geo in
                 WebHtmlIPad(controlador: c, noche: noche.activo, negro: noche.negro,
-                            arriba: AltoPastillaLector.bajo(clase)
+                            // A pantalla completa, sin guardar sitio a la barra.
+                            arriba: (quietud.limpio ? 0 : AltoPastillaLector.bajo(clase))
                                 + MargenDelReloj.arriba(geo.safeAreaInsets.top, ancho: geo.size.width),
-                            abajo: geo.safeAreaInsets.bottom)
+                            abajo: geo.safeAreaInsets.bottom,
+                            aPantalla: c.aPantalla, barra: quietud.limpio ? 0 : AltoPastillaLector.bajo(clase))
                     .overlay { CapaTintaWebVista(controlador: c).allowsHitTesting(false) }
                     .ignoresSafeArea(edges: .vertical)
             }
@@ -894,8 +1049,13 @@ private struct CuerpoHtmlIPad: View {
                     .help("Exportar")
                     .accessibilityLabel("Compartir")
             } mas: {
+                Button { quietud.limpiar() } label: {
+                    Label("Pantalla completa", systemImage: "arrow.up.left.and.arrow.down.right")
+                }
                 Button { c.web.reload() } label: { Label("Volver a cargar", systemImage: "arrow.clockwise") }
             }
+            .conBuscador(c.buscador)
+            .onReceive(c.buscador.$abierto) { quietud.buscando = $0 }
             .background {
                 Button("") { c.buscar() }.keyboardShortcut("f", modifiers: .command)
                     .opacity(0).accessibilityHidden(true)
@@ -908,9 +1068,13 @@ private struct CuerpoHtmlIPad: View {
             }
             .modifier(SobreLasTintas(modelo: c.modelo))
             .seVaAlMoverse(quietud.moviendo)
-            RielHojaIPad(c: c, modelo: c.modelo, marcos: c.marcos)
-                .rielCentrado(margen: AltoPastillaLector.bajo(clase) + 8)
-                .seVaAlMoverse(quietud.moviendo)
+            // Las que ocupan la pantalla traen sus herramientas, y lo pintado
+            // encima no seguiria a lo que ellas mueven.
+            if !c.aPantalla {
+                RielHojaIPad(c: c, modelo: c.modelo, marcos: c.marcos)
+                    .rielCentrado(margen: AltoPastillaLector.bajo(clase) + 8)
+                    .seVaAlMoverse(quietud.moviendo)
+            }
             TintasDeHoja(c: c, modelo: c.modelo, arriba: AltoPastillaLector.bajo(clase))
                 .seVaAlMoverse(quietud.moviendo)
             if let aviso = c.aviso {
@@ -924,6 +1088,7 @@ private struct CuerpoHtmlIPad: View {
         }
         .onAppear {
             c.nucleo = nucleo
+            c.generada = original != nil
             c.cargar(url)
         }
         .onDisappear { c.guardarYa() }
@@ -939,6 +1104,7 @@ private struct CuerpoHtmlIPad: View {
             ])
         } }
         .pantallaCompleta(quietud.moviendo)
+        .alBuscar(c.buscador, quieto: true)
     }
 
     /// Exportar en PDF con lo anotado, imprimir y compartir el original.
@@ -958,6 +1124,11 @@ private final class MensajeroMarcasHtml: NSObject, WKScriptMessageHandler {
 
     func userContentController(_ userContentController: WKUserContentController,
                                didReceive message: WKScriptMessage) {
+        if message.name == "pindeskGuardar", let d = message.body as? [String: Any], let html = d["html"] as? String {
+            let pedido = (d["pedido"] as? Bool) ?? false
+            MainActor.assumeIsolated { controlador?.atenderGuardar(html, pedido: pedido) }
+            return
+        }
         guard message.name == "pixpinMarcas", let texto = message.body as? String else { return }
         MainActor.assumeIsolated { controlador?.atenderMarcas(texto) }
     }

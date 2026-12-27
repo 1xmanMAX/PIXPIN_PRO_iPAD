@@ -27,6 +27,10 @@ final class QuietudDelVisor: ObservableObject {
     /// Si ya salio su boton (desde el primer acercamiento).
     @Published private(set) var conBoton = false
     private var sePuedeLimpiar = false
+    /// Buscando, la barra se queda aunque se mueva (de un resultado a otro).
+    var buscando = false {
+        didSet { if buscando != oldValue { refrescar() } }
+    }
     /// Al empezar a moverse (`true`) y al quedarse quieto (`false`).
     var alCambiar: ((Bool) -> Void)?
 
@@ -117,7 +121,7 @@ final class QuietudDelVisor: ObservableObject {
     }
 
     private func refrescar() {
-        let v = seMueve || limpio
+        let v = (seMueve || limpio) && !buscando
         guard moviendo != v else { return }
         moviendo = v
         alCambiar?(v)
@@ -180,6 +184,9 @@ final class QuietudDelVisor: ObservableObject {
 final class DedosQueMueven: NSObject, UIGestureRecognizerDelegate {
     private weak var quietud: QuietudDelVisor?
     private weak var vista: UIView?
+    /// Si lo de dentro se mueve solo (una pagina a pantalla entera), sin que lo
+    /// diga ningun desplazador.
+    var seMueveSolo: (() -> Bool)?
 
     func poner(en vista: UIView, _ quietud: QuietudDelVisor) {
         self.quietud = quietud
@@ -195,6 +202,7 @@ final class DedosQueMueven: NSObject, UIGestureRecognizerDelegate {
 
     @objc private func seMueve(_ g: UIGestureRecognizer) {
         guard let vista, let quietud else { return }
+        if seMueveSolo?() == true { return quietud.mueve(g) }
         var hay = false
         var porMirar: [UIView] = [vista]
         while let v = porMirar.popLast() {
@@ -231,7 +239,7 @@ struct SeVaCon: ViewModifier {
 
     func body(content: Content) -> some View {
         if conElReloj {
-            content.modifier(SeVaAlMoverse(moviendo: quietud.moviendo)).pantallaCompleta(quietud.moviendo)
+            content.modifier(SeVaAlMoverse(moviendo: quietud.moviendo)).sinReloj(quietud.moviendo)
         } else {
             content.modifier(SeVaAlMoverse(moviendo: quietud.moviendo))
         }
@@ -303,6 +311,14 @@ extension View {
     /// «que todo sea en pantalla completa»); asi, ademas, el margen de arriba
     /// no cambia al mover. La barra de casa se va solo mientras se mueve.
     func pantallaCompleta(_ si: Bool) -> some View {
+        // Sujeto por arriba: si con el teclado no cabe algo (un riel), lo que
+        // sobra sale por abajo. Centrado, la barra se metia bajo la camara.
+        frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+            .sinReloj(si)
+    }
+
+    /// Solo eso, sin tocar lo que ocupa (va en una barra).
+    func sinReloj(_ si: Bool) -> some View {
         statusBarHidden(true).persistentSystemOverlays(si ? .hidden : .automatic)
     }
 }
