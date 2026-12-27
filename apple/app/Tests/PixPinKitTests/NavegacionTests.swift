@@ -156,6 +156,22 @@ final class NavegacionTests: XCTestCase {
         XCTAssertNotEqual(AbrirFicheroDeFuera.huella(c), AbrirFicheroDeFuera.huella(f))
     }
 
+    /// La lista de la isla, de tres en tres y sin salirse.
+    func testLosAvisosDeLaIslaPorPaginas() {
+        typealias E = ActividadDePinDesk.ContentState
+        XCTAssertEqual(E.trozo(7, pagina: nil).cuales, 0 ..< 3)
+        XCTAssertEqual(E.trozo(7, pagina: 2).cuales, 6 ..< 7)
+        XCTAssertEqual(E.trozo(7, pagina: 9).pagina, 2)
+        XCTAssertEqual(E.trozo(4, pagina: -1).de, 2)
+        XCTAssertEqual(E.trozo(0, pagina: 1).cuales, 0 ..< 0)
+        XCTAssertEqual(E.trozo(3, pagina: 0).de, 1)
+        // Llena, cabe en lo que deja el sistema.
+        let largo = String(repeating: "ñ", count: 48), id = String(repeating: "a", count: 74)
+        let p = ActividadDePinDesk.Proximo(titulo: largo, cuando: Date(), llamada: true, marcar: id)
+        let lleno = E(cuando: Date(), lista: Array(repeating: p, count: ActividadesEnVivo.enLaLista), pagina: 1)
+        XCTAssertLessThan(try JSONEncoder().encode(lleno).count, 4000)
+    }
+
     /// Buscar en un visor: el siguiente da la vuelta, y sin tildes se encuentra.
     func testBuscarEnUnVisor() {
         XCTAssertEqual(BuscarEnElVisor.otro(nil, 1, de: 3), 0)
