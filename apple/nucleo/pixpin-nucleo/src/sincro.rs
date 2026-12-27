@@ -49,7 +49,7 @@
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -232,6 +232,14 @@ pub(crate) fn explicar(e: pindesk_sincro::protocolo::ErrorSincro, host: &str) ->
     } else {
         e.into()
     }
+}
+
+/// Otra vez con quien acaba de cortar: soltar la vuelta le lleva un momento.
+fn reconectar(host: &str, puerto: u16) -> Option<TcpStream> {
+    [700u64, 2_000].into_iter().find_map(|ms| {
+        std::thread::sleep(Duration::from_millis(ms));
+        conectar(host, puerto).ok()
+    })
 }
 
 /// La etiqueta publica de un grupo: lo que se anuncia en el TXT `g` de
@@ -578,7 +586,7 @@ impl Nucleo {
         alcance: Alcance<'_>,
     ) -> Result<ResumenSincro, ErrorNucleo> {
         let inicio = Instant::now();
-        let flujo = conectar(host, puerto)?;
+        let mut flujo = conectar(host, puerto)?;
         let disco = DiscoPc::nuevo(self.ruta())
             // S4: los resumenes de la columna `sha` (pindesk_almacen), como Windows.
             .con_resumenes(pindesk_almacen::resumenes_para_disco(self.ruta()));
@@ -591,58 +599,99 @@ impl Nucleo {
             .ok()
             .filter(|n| !n.trim().is_empty())
             .unwrap_or_else(|| "Este Mac".into());
-        let mut s = Sesion::conectar(
-            flujo,
-            &disco,
-            false,
-            None,
-            crate::ahora_ms,
-            self.mi_puerto(),
-            nonce()?,
-        )
-        .map_err(|e| explicar(e, host))?;
-        s.con_galeria(&capturas);
-        // «Lo mio manda»: se lee en cada vuelta, como Windows. Preguntando,
-        // es solo como empieza el interruptor; lo que se elija es lo que vale.
-        if ajustes::cargar(&self.ubicacion())
-            .map(|a| a.sincro.lo_mio_manda)
-            .unwrap_or(false)
-        {
-            s.quien_manda(pindesk_sincro::mezcla::Mando::LoMioManda);
-        }
-        let otro = s.otro.clone();
+        let nombre_del_chat = |c: &str| {
+            disco
+                .chats()
+                .ok()
+                .and_then(|l| l.into_iter().find(|x| x.id == c).map(|x| x.nombre))
+                .unwrap_or_else(|| "…".into())
+        };
         let mut hecho = Hecho::default();
-        let r = match &alcance {
-            Alcance::Preguntar(quien) => {
-                let mut elegir = |o: &Aparato, p: vuelta::Pregunta| {
-                    quien
-                        .elegir(pregunta_para_swift(&p, &o.nombre, &yo))
-                        .map(|e| vuelta::Eleccion {
-                            elegidos: e.elegidos.into_iter().collect(),
-                            lo_mio_manda: e.lo_mio_manda,
-                        })
-                };
-                vuelta::una(
-                    &mut s,
-                    Some(&mut elegir),
-                    &mut hecho,
-                    "",
-                    &crate::ahora_ms,
-                    &mut |_| {},
-                )
+        let mut bytes = 0u64;
+        let mut cortes = pindesk_sincro::tras_corte::Cortes::default();
+        // Lo elegido no se vuelve a preguntar si hay que conectar otra vez.
+        let mut elegido: Option<vuelta::Eleccion> = None;
+        let (r, otro) = loop {
+            let mut s = Sesion::conectar(
+                flujo,
+                &disco,
+                false,
+                None,
+                crate::ahora_ms,
+                self.mi_puerto(),
+                nonce()?,
+            )
+            .map_err(|e| explicar(e, host))?;
+            s.con_galeria(&capturas);
+            s.apartado = cortes.apartado.clone();
+            s.de_uno_en_uno = cortes.hubo();
+            if let Some(a) = self.quien_ensena() {
+                s.al_hito = Some(Box::new(move |_| a.llego()));
             }
-            Alcance::ComoSiempre => {
-                vuelta::una(&mut s, None, &mut hecho, "", &crate::ahora_ms, &mut |_| {})
+            // «Lo mio manda»: se lee en cada vuelta, como Windows. Preguntando,
+            // es solo como empieza el interruptor; lo que se elija es lo que vale.
+            if ajustes::cargar(&self.ubicacion())
+                .map(|a| a.sincro.lo_mio_manda)
+                .unwrap_or(false)
+            {
+                s.quien_manda(pindesk_sincro::mezcla::Mando::LoMioManda);
             }
-            Alcance::Solo(chats) => {
-                vuelta::solo_estos(&mut s, chats, &mut hecho, "", &crate::ahora_ms, &mut |_| {})
+            let otro = s.otro.clone();
+            let r = match &alcance {
+                Alcance::Preguntar(quien) => {
+                    let mut elegir = |o: &Aparato, p: vuelta::Pregunta| {
+                        if elegido.is_none() {
+                            elegido = quien.elegir(pregunta_para_swift(&p, &o.nombre, &yo)).map(|e| {
+                                vuelta::Eleccion {
+                                    elegidos: e.elegidos.into_iter().collect(),
+                                    lo_mio_manda: e.lo_mio_manda,
+                                }
+                            });
+                        }
+                        elegido.clone()
+                    };
+                    vuelta::una(
+                        &mut s,
+                        Some(&mut elegir),
+                        &mut hecho,
+                        "",
+                        &crate::ahora_ms,
+                        &mut |_| {},
+                    )
+                }
+                Alcance::ComoSiempre => {
+                    vuelta::una(&mut s, None, &mut hecho, "", &crate::ahora_ms, &mut |_| {})
+                }
+                Alcance::Solo(chats) => {
+                    vuelta::solo_estos(&mut s, chats, &mut hecho, "", &crate::ahora_ms, &mut |_| {})
+                }
+            };
+            bytes += s.enviados() + s.recibidos();
+            if r.is_err() {
+                s.soltar();
+            }
+            let en_curso = s.en_curso.clone();
+            drop(s);
+            // **Se corto a mitad** ([`pindesk_sincro::tras_corte`]): se vuelve
+            // a conectar y se sigue, sin lo que lo corta.
+            match r {
+                Err(e) if e.es_corte() => {
+                    let sigue = cortes.apuntar(&en_curso).then(|| reconectar(host, puerto)).flatten();
+                    let Some(f) = sigue else {
+                        self.vaciar_caches();
+                        return Err(ErrorNucleo::Sincro {
+                            detalle: pindesk_sincro::tras_corte::en_palabras(
+                                &en_curso,
+                                &otro.nombre,
+                                &nombre_del_chat,
+                            ),
+                        });
+                    };
+                    flujo = f;
+                }
+                r => break (r, otro),
             }
         };
-        let bytes = s.enviados() + s.recibidos();
-        if r.is_err() {
-            s.soltar();
-        }
-        drop(s);
         // Lo que llego cambia los cuadernos: los indices de la cache, fuera.
         self.vaciar_caches();
         // Si llego el chat del asistente de otro aparato, uno solo (22-oct).
@@ -651,6 +700,7 @@ impl Nucleo {
         let segundos = inicio.elapsed().as_secs_f64();
         let mut avisos = vuelta::avisos_de_lo_hecho(&hecho);
         avisos.extend(v.avisos);
+        avisos.extend(cortes.aviso(&otro.nombre, &nombre_del_chat));
         Ok(ResumenSincro {
             otro_id: otro.id,
             otro_nombre: otro.nombre,
@@ -780,6 +830,48 @@ impl Escucha {
     }
 }
 
+/// **Ya hay cosas nuevas, sin esperar a que acabe la vuelta** (27-dic-2026,
+/// el usuario: «el punto número 1 es sincronizar las tareas»): en cuanto las
+/// tareas estan iguales en los dos y, luego, los mensajes de todos los chats.
+/// Se llama desde el hilo de la vuelta.
+#[uniffi::export(callback_interface)]
+pub trait AvisoDeLlegada: Send + Sync {
+    fn llego(&self);
+}
+
+#[uniffi::export]
+impl Nucleo {
+    /// Quien ensena lo que llega a mitad de una vuelta.
+    pub fn avisar_al_llegar(&self, aviso: Box<dyn AvisoDeLlegada>) {
+        *self.al_llegar.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::from(aviso));
+    }
+}
+
+impl Nucleo {
+    fn quien_ensena(&self) -> Option<Arc<dyn AvisoDeLlegada>> {
+        self.al_llegar.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}
+
+/// Lo mismo cuando es el otro quien dirige: cada vez que escribe mensajes o
+/// proyectos, y como mucho cada [`ENTRE_AVISOS`] (al acabar se relee todo).
+fn al_escribir_de_fuera(a: Arc<dyn AvisoDeLlegada>) -> impl Fn(pindesk_sincro::disco::Cambio) + Send + Sync {
+    use pindesk_sincro::disco::Cambio;
+    let ultimo: Mutex<Option<Instant>> = Mutex::new(None);
+    move |c| {
+        if !matches!(c, Cambio::Mensajes | Cambio::Proyectos) {
+            return;
+        }
+        let mut u = ultimo.lock().unwrap_or_else(|e| e.into_inner());
+        if u.is_none_or(|t| t.elapsed() >= ENTRE_AVISOS) {
+            *u = Some(Instant::now());
+            a.llego();
+        }
+    }
+}
+
+const ENTRE_AVISOS: Duration = Duration::from_millis(1_500);
+
 /// **Lo que avisa una llamada de fuera** (ver [`Escucha::atender_avisando`]).
 /// Se llama desde el hilo que atiende.
 #[uniffi::export(callback_interface)]
@@ -899,9 +991,12 @@ fn atender_saludo(
         pindesk_sincro::turno::ESPERA_DE_QUIEN_ATIENDE as u64,
     )))?;
     let raiz = nucleo.ruta();
-    let disco = DiscoPc::nuevo(raiz)
+    let mut disco = DiscoPc::nuevo(raiz)
         // S4: los resumenes de la columna `sha` (pindesk_almacen), como Windows.
         .con_resumenes(pindesk_almacen::resumenes_para_disco(raiz));
+    if let Some(a) = nucleo.quien_ensena() {
+        disco = disco.con_avisos(al_escribir_de_fuera(a));
+    }
     let quien: std::cell::RefCell<Option<Aparato>> = std::cell::RefCell::new(None);
     let llegadas: std::cell::RefCell<Vec<ArchivoLlegado>> = std::cell::RefCell::new(Vec::new());
     let yo = disco

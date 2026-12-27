@@ -391,3 +391,57 @@ fn lo_pequeno_adelanta_a_lo_grande_y_lo_pedido_pasa_delante() {
         grande
     );
 }
+
+/// **Un archivo que corta la conexion no tumba la vuelta**
+/// ([`crate::tras_corte`], 27-dic-2026): se vuelve a conectar, se aparta y
+/// lo demas llega entero. Es el bucle de `Nucleo::vuelta_con`.
+#[test]
+fn un_archivo_que_corta_se_aparta_y_llega_lo_demas() {
+    let p = montar("trozos-tras-corte");
+    p.emparejar();
+    adjunto(&p, &p.tab, "a1", "guardados/corta.jpg", 70_000, 5);
+    let bueno = adjunto(&p, &p.tab, "b1", "guardados/pasa.jpg", 90_000, 6);
+    let enchufe: Arc<std::sync::Mutex<Option<std::net::TcpStream>>> = Arc::default();
+    let e = enchufe.clone();
+    gancho::poner(
+        "guardados/corta.jpg",
+        Box::new(move |_, _| {
+            if let Some(f) = e.lock().unwrap().as_ref() {
+                let _ = f.shutdown(std::net::Shutdown::Both);
+            }
+        }),
+    );
+    let mut cortes = crate::tras_corte::Cortes::default();
+    let mut conexiones = 0;
+    let fin = loop {
+        conexiones += 1;
+        let en_curso = std::cell::RefCell::new(crate::tras_corte::EnCurso::default());
+        let como = Como { enchufe: Some(&enchufe), ..Como::default() };
+        let r = conectado(&p.tel, &p.tab, false, None, &p.reloj, como, |s| {
+            s.apartado = cortes.apartado.clone();
+            s.de_uno_en_uno = cortes.hubo();
+            let mut hecho = Hecho::default();
+            let r = crate::vuelta::una(s, None, &mut hecho, "", &|| p.reloj.ahora(), &mut |_| {});
+            *en_curso.borrow_mut() = s.en_curso.clone();
+            r.map(|_| ())
+        });
+        match r {
+            Err(e) if e.es_corte() && cortes.apuntar(&en_curso.borrow()) => continue,
+            r => break r,
+        }
+    };
+    gancho::quitar("guardados/corta.jpg");
+    fin.unwrap();
+    // Corta, corta otra vez y a la tercera va. El primer corte llega con
+    // varias peticiones por delante, y segun el sistema se le achaca a la de
+    // al lado: entonces hace falta una mas.
+    assert!((3..=4).contains(&conexiones), "{conexiones} conexiones");
+    assert_eq!(std::fs::read(p.tel.raiz().join("guardados/pasa.jpg")).unwrap(), bueno);
+    assert!(!p.tel.raiz().join("guardados/corta.jpg").exists());
+    let aviso = cortes.aviso("Tableta", &|c| c.into()).unwrap();
+    assert!(aviso.contains("corta.jpg") && !aviso.contains("pasa.jpg"), "{aviso}");
+    // Y cuando el otro ya puede, en la vuelta siguiente llega.
+    let (r, _) = vuelta_oyendo(&p, &p.tel, &p.tab, Como::default());
+    r.unwrap();
+    assert!(p.tel.raiz().join("guardados/corta.jpg").exists());
+}

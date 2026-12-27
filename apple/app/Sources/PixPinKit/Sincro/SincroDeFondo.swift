@@ -132,7 +132,7 @@ public enum SincroDeFondo {
             try? await Task.sleep(for: .milliseconds(500))
             vueltas += 1
         }
-        if !estabaEnMarcha, UIApplication.shared.applicationState != .active {
+        if !estabaEnMarcha, UIApplication.shared.applicationState != .active, !SeguirAlSalir.enMarcha {
             sincro.parar()
         }
         guard let con, !con.isEmpty else { return nil }

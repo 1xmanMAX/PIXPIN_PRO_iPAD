@@ -155,7 +155,9 @@ enum Ventanita {
 /// chat sino a un `.m4a` suelto que luego entra con su nombre.
 @MainActor
 final class MicrofonoSuelto {
-    private var microfono: MicrofonoNativo?
+    private var microfono: MicrofonoNativo? {
+        didSet { SeguirAlSalir.conversando = microfono != nil }
+    }
     private(set) var desde: Date?
     /// En pausa a proposito (no por una llamada).
     private(set) var enPausa = false

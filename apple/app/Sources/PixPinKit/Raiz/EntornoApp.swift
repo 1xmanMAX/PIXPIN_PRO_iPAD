@@ -51,6 +51,12 @@ public final class EntornoApp: ObservableObject {
                 Task { await almacen?.cargarChats() }
                 NotificationCenter.default.post(name: .pixpinTrajoCambios, object: nil)
             }
+            // Las tareas y los mensajes, en cuanto llegan: sin esperar a que
+            // la vuelta acabe de pasar los archivos.
+            almacen.nucleo.avisarAlLlegar(aviso: EnsenarLoQueLlega { [weak almacen, weak sincro] in
+                almacen?.nucleo.vaciarCaches()
+                sincro?.alTraerCambios?()
+            })
             // La nube de los chats compartidos que van por ella
             // (`Sincro/NubeIPad.swift`, Mac a677632): sin direccion ni
             // llave no hace nada.
@@ -74,13 +80,23 @@ public final class EntornoApp: ObservableObject {
             UIApplication.shared.endBackgroundTask(tareaDeFondo)
             tareaDeFondo = .invalid
         }
+        SeguirAlSalir.parar()
         sincro?.arrancar()
     }
 
     /// La app se va a segundo plano: se pide un rato para acabar lo que se
     /// este sincronizando y luego se para todo (iOS lo pararia igual).
     public func alIrseAlFondo() {
-        guard sincro != nil, tareaDeFondo == .invalid else { return }
+        guard let sincro, tareaDeFondo == .invalid else { return }
+        // **Unos minutos mas despierta** (`SeguirAlSalir`), con todo en
+        // marcha como si siguiera abierta; al acabar, lo de siempre.
+        if sincro.codigoLegible != nil || sincro.hayCompartidos,
+           SeguirAlSalir.empezar(alAcabar: { [weak self] in self?.despedirse() }) { return }
+        despedirse()
+    }
+
+    private func despedirse() {
+        guard tareaDeFondo == .invalid else { return }
         tareaDeFondo = UIApplication.shared.beginBackgroundTask(withName: "PixPin: acabar de sincronizar") { [weak self] in
             MainActor.assumeIsolated { self?.acabarElFondo() }
         }

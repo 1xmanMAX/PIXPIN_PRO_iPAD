@@ -387,6 +387,9 @@ pub struct Nucleo {
     /// El puerto de la ultima [`Escucha`] abierta (0 si ninguna): se le dice
     /// al otro en el saludo, como Windows.
     pub(crate) puerto_escucha: AtomicU16,
+    /// A quien se le dice que ya hay cosas nuevas a mitad de una vuelta (ver
+    /// [`sincro::AvisoDeLlegada`]).
+    pub(crate) al_llegar: Mutex<Option<Arc<dyn sincro::AvisoDeLlegada>>>,
 }
 
 #[uniffi::export]
@@ -415,6 +418,7 @@ impl Nucleo {
             cache_timeline: Mutex::new(timeline::CacheTimeline::default()),
             frente: Mutex::new(envio::FrenteMac::Nada),
             puerto_escucha: AtomicU16::new(0),
+            al_llegar: Mutex::new(None),
         }))
     }
 
