@@ -178,10 +178,6 @@ guia)
         fi
     done
     foto abiertos 16 -PixPinSeccion proyectos -PixPinGuia abiertos
-    # Lo escrito nada mas abrir un chat, que no se quede a medio pintar.
-    for i in 1 2 3 4 5 6 7 8; do
-        foto "prueba-rapido$i" 9 -PixPinSeccion proyectos -PixPinGuia "rapido$i"
-    done
     # Y de noche.
     xcrun simctl ui "$udid" appearance dark || true
     for que in avisos video-corto pendientes proximos; do
@@ -272,9 +268,20 @@ capturas)
             sleep 9
             xcrun simctl io "$udid" screenshot "$DIST/capturas/plano-$de$modo.png" >/dev/null 2>&1 || true
         done
+        # Textos girados: uno en un plano (buscarlo) y dos en un lienzo.
+        printf '0\nSECTION\n2\nENTITIES\n0\nTEXT\n8\n0\n10\n5\n20\n7\n30\n0\n40\n2.5\n1\nJIRON HUASCAR\n50\n20\n0\nTEXT\n8\n0\n10\n25\n20\n-12\n30\n0\n40\n2.5\n1\nJIRON MAMA OCLLO\n50\n48\n0\nLINE\n8\n0\n10\n0\n20\n-15\n30\n0\n11\n50\n21\n25\n31\n0\n0\nENDSEC\n0\nEOF\n' > "$datos/Documents/girado.dxf"
+        python3 - "$datos/Documents/girado.excalidraw" <<'FIN'
+import json, sys
+def t(i, x, y, texto, giro):
+    return dict(id=i, type="text", x=x, y=y, width=150, height=35, angle=giro, strokeColor="#1e1e1e", backgroundColor="transparent",
+                fillStyle="solid", strokeWidth=1, strokeStyle="solid", roughness=1, opacity=100, isDeleted=False, text=texto,
+                originalText=texto, fontSize=28, fontFamily=5, textAlign="left", verticalAlign="top", autoResize=True, lineHeight=1.25)
+v = [t("a", 0, 0, "Sin girar", 0), t("b", 0, 110, "Girado 30", 0.5236), t("c", 0, 260, "Girado 90", 1.5708)]
+json.dump(dict(type="excalidraw", version=2, source="muestra", elements=v, appState=dict(viewBackgroundColor="#ffffff"), files={}), open(sys.argv[1], "w"))
+FIN
         # Un PDF a media lectura (sin barras), anotando, y un levantamiento con sus simbolos.
         python3 "$APPLE/herramientas/levantamiento-de-muestra.py" > "$datos/Documents/levantamiento.csv"
-        for foto in "muestra.pdf leyendo" "muestra.pdf tintas" "muestra.pdf estilo" "muestra.ifc paseo" "muestra.xlsx leyendo-xlsx" "muestra.md elegido" "muestra.pdf hojas" "muestra.pdf limpio" "muestra.pdf dejado" "muestra.pdf limpio-cerrado" "letras-cad.dxf limpio-dwg" "muestra.pdf compartir" "muestra.docx espacios" "muestra.epub leyendo-epub" "levantamiento.csv puntos" "levantamiento.csv puntos-lista" "letras-cad.dxf letras"; do
+        for foto in "muestra.pdf leyendo" "muestra.pdf tintas" "muestra.pdf estilo" "muestra.ifc paseo" "muestra.xlsx leyendo-xlsx" "muestra.md elegido" "muestra.pdf hojas" "muestra.pdf limpio" "muestra.pdf dejado" "muestra.pdf limpio-cerrado" "letras-cad.dxf limpio-dwg" "muestra.pdf compartir" "muestra.pdf buscar" "girado.dxf buscar-dwg" "girado.excalidraw girado" "muestra.docx espacios" "muestra.epub leyendo-epub" "levantamiento.csv puntos" "levantamiento.csv puntos-lista" "letras-cad.dxf letras"; do
             read -r nombre modo <<< "$foto"
             xcrun simctl terminate "$udid" $ID 2>/dev/null || true
             xcrun simctl launch "$udid" $ID -PixPinAbrir "$nombre" -PixPinModo "$(sed "s/-xlsx$//;s/-dwg$//" <<< "$modo")" \
@@ -292,7 +299,7 @@ capturas)
             xcrun simctl io "$udid" screenshot "$DIST/capturas/visor-${de}lienzo-noche-$noche.png" >/dev/null 2>&1 || true
         done
         # El punto del estilo con cada herramienta, los numeros y las piezas.
-        for modo in letra grosor numeros piezas; do
+        for modo in letra grosor numeros piezas estilo rueda; do
             xcrun simctl terminate "$udid" $ID 2>/dev/null || true
             xcrun simctl launch "$udid" $ID -PixPinAbrir muestra.excalidraw -PixPinEditar YES \
                 -PixPinModo "$modo" -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true

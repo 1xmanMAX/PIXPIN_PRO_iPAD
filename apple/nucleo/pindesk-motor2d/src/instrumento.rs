@@ -721,6 +721,8 @@ pub fn ordenes(e: &Elemento, i: &Instrumento, color: ColorRgba, familia: String)
             ancho_max: crate::texto::SIN_PARTIR,
             negrita: false,
             cursiva: false,
+            angulo: 0.0,
+            centro: None,
         });
     }
     v

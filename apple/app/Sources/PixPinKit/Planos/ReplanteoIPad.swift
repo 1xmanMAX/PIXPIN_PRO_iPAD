@@ -594,8 +594,8 @@ struct ReplanteoIPad: View {
     @State private var porCodigo = false
     @State private var umbrales = false
     @State private var importando = false
-    /// La lista y el buscador, con la lupa.
-    @State private var buscando = false
+    /// La lista y el buscador (la barra del nombre), con la lupa.
+    @StateObject private var buscador = BuscarEnElVisor()
     /// Lo que ocupan arriba la barra y los mandos.
     @State private var arribaMedido: CGFloat = 0
     /// Si se mueve el plano (entonces, a pantalla completa).
@@ -648,12 +648,22 @@ struct ReplanteoIPad: View {
             if case let .success(urls) = res { m.importar(urls) }
         }
         .onAppear {
+            buscador.invitacion = Lengua.t("replanteo-buscar")
+            buscador.alAbrir = { quietud.buscando = true }
+            buscador.alBuscar = { q in
+                m.buscar = q
+                if !q.isEmpty { buscador.decir(m.vista.lista.count, 0) }
+            }
+            buscador.alCerrar = {
+                m.buscar = ""
+                quietud.buscando = false
+            }
             // Las capturas (`-PixPinModo puntos`, `puntos-lista`).
             let modo = UserDefaults.standard.string(forKey: "PixPinModo")
             guard modo == "puntos" || modo == "puntos-lista" else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                 MainActor.assumeIsolated {
-                    if modo == "puntos-lista" { buscando = true } else if let n = m.vista.lista.dropFirst(9).first { ver(n) }
+                    if modo == "puntos-lista" { buscador.abrir() } else if let n = m.vista.lista.dropFirst(9).first { ver(n) }
                 }
             }
         }
@@ -681,7 +691,7 @@ struct ReplanteoIPad: View {
             .ignoresSafeArea()
             VStack(spacing: 0) {
                 barra
-                filaDeVistas
+                if buscador.abierto { panel } else { filaDeVistas }
             }
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { arribaMedido = $0 }
@@ -706,8 +716,7 @@ struct ReplanteoIPad: View {
             OpcionRapida(icono: tres ? "map" : "cube", nombre: tres ? "Planta" : "3D") { m.modoVista = tres ? .plano : .tres },
             OpcionRapida(icono: "globe.americas", nombre: "Satélite", puesta: m.satelite) { m.alternarSatelite() },
             OpcionRapida(icono: "magnifyingglass", nombre: "Buscar") {
-                quietud.mostrar()
-                buscando = true
+                buscador.abrir()
             },
             .noche,
         ]
@@ -818,14 +827,14 @@ struct ReplanteoIPad: View {
                 Text(m.vista.ejes).font(.system(size: 14, weight: .bold)).frame(minWidth: 38, minHeight: 38)
             }
             .accessibilityLabel(Lengua.t("replanteo-ejes"))
-            Button { buscando = true } label: { IconoDeBarra("magnifyingglass") }
+            Button { buscador.abrir() } label: { IconoDeBarra("magnifyingglass") }
                 .keyboardShortcut("f", modifiers: .command)
                 .accessibilityLabel(Lengua.t("replanteo-buscar"))
-                .popover(isPresented: $buscando) { panel }
             menuExportar
         } mas: {
             contenidoMas
         }
+        .conBuscador(buscador)
         .padding(.bottom, 4)
     }
 
@@ -1058,22 +1067,6 @@ struct ReplanteoIPad: View {
 
     private var panel: some View {
         VStack(spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField(Lengua.t("replanteo-buscar"), text: $m.buscar)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .submitLabel(.search)
-                    .onSubmit { if let n = m.vista.lista.first, !m.buscar.isEmpty { ver(n) } }
-                if !m.buscar.isEmpty {
-                    Button { m.buscar = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Borrar lo escrito")
-                }
-            }
-            .padding(.horizontal, 12).frame(height: 42)
-            .background(Color.secondary.opacity(0.14), in: Capsule())
-            .padding(.horizontal, 14)
             Picker("", selection: $m.filtro) {
                 Text(Lengua.t("replanteo-todos", ["n": m.vista.puntos.count])).tag("todos")
                 Text(Lengua.t("replanteo-faltan", ["n": m.vista.faltan])).tag("faltan")
@@ -1087,17 +1080,19 @@ struct ReplanteoIPad: View {
                 filaDeLista(n)
             }
             .listStyle(.plain)
+            .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.immediately)
         }
-        .padding(.top, 18)
-        .frame(idealWidth: 390, idealHeight: 580)
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
+        .padding(.vertical, 12)
+        .frame(height: 340)
+        .frame(maxWidth: 560)
+        .cristal(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .padding(.horizontal, 10)
     }
 
     /// Se cierra la lista y se ve donde esta.
     private func ver(_ n: String) {
-        buscando = false
+        buscador.cerrar()
         m.elegir(n)
         m.mostrar(n)
     }

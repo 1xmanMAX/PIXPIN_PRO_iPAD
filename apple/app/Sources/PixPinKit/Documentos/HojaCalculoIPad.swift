@@ -174,6 +174,19 @@ final class ModeloHojaIPad: ObservableObject {
         return bloques[b]?[f]?[c]
     }
 
+    /// Las celdas de la hoja que tienen `q` (lo que se ensena o lo escrito), por
+    /// filas.
+    func celdas(con q: String) -> [(fila: Int, columna: Int)] {
+        guard !q.isEmpty else { return [] }
+        let t = hoja.tamano()
+        let opciones: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        return hoja.celdas(desdeFila: 0, hastaFila: UInt32(max(Int(t.count > 1 ? t[1] : 0), 1)), desdeColumna: 0,
+                           hastaColumna: UInt32(max(Int(t.first ?? 0), 1)))
+            .filter { $0.mostrado.range(of: q, options: opciones) != nil || $0.contenido.range(of: q, options: opciones) != nil }
+            .map { (Int($0.fila), Int($0.columna)) }
+            .sorted { $0.0 == $1.0 ? $0.1 < $1.1 : $0.0 < $1.0 }
+    }
+
     func dentro(_ f: Int, _ c: Int) -> Bool {
         let r = rango
         return (r.f0...r.f1).contains(f) && (r.c0...r.c1).contains(c)
@@ -459,9 +472,43 @@ struct VistaHojaIPad: View {
     /// **Marcar celdas enteras** (Windows 100857f2, Mac b349d42): la
     /// barrita de los lectores, abajo, con dos celdas o mas elegidas viendo.
     @StateObject private var marcar = ModeloMarcar()
+    @StateObject private var buscador = BuscarEnElVisor()
+    @State private var halladas: [(fila: Int, columna: Int)] = []
+    @State private var hallada: Int?
 
     var body: some View {
         cuerpo.conLaNube(enLinea)
+            .onAppear(perform: prepararElBuscador)
+            .onChange(of: modelo.activa) { _, _ in if buscador.abierto { buscarCeldas(buscador.texto) } }
+    }
+
+    private func prepararElBuscador() {
+        buscador.invitacion = "Buscar en la hoja"
+        buscador.alAbrir = { quietud.buscando = true }
+        buscador.alBuscar = { q in buscarCeldas(q) }
+        buscador.alMover = { p in
+            hallada = BuscarEnElVisor.otro(hallada, p, de: halladas.count)
+            verLaHallada()
+        }
+        buscador.alCerrar = {
+            halladas = []
+            hallada = nil
+            quietud.buscando = false
+        }
+    }
+
+    private func buscarCeldas(_ q: String) {
+        halladas = modelo.celdas(con: q)
+        hallada = halladas.isEmpty ? nil : 0
+        if !q.isEmpty { verLaHallada() }
+    }
+
+    private func verLaHallada() {
+        buscador.decir(halladas.count, (hallada ?? -1) + 1)
+        guard let i = hallada else { return }
+        let h = halladas[i]
+        modelo.elegir(h.fila, h.columna)
+        tinta.verCelda(fila: max(h.fila - 3, 0), columna: max(h.columna - 1, 0))
     }
 
     private var cuerpo: some View {
@@ -503,6 +550,7 @@ struct VistaHojaIPad: View {
         .overlay { ConLaTintaQuieta(modelo: tinta.modelo, marcos: tinta.marcos) { quieta in
             BotonDeLimpio(quietud: quietud, puede: quieta && !modelo.editando, opciones: [
                 OpcionRapida(icono: "pencil", nombre: "Editar") { alternarEditar() },
+                OpcionRapida(icono: "magnifyingglass", nombre: "Buscar") { buscador.abrir() },
                 OpcionRapida(icono: "doc.on.doc", nombre: "Copiar") { modelo.copiar() },
                 OpcionRapida(icono: "square.and.arrow.up", nombre: "Compartir") { compartirCopia() },
                 .noche,
@@ -550,6 +598,10 @@ struct VistaHojaIPad: View {
                 }
                 .help(modelo.editando ? "Dejar de editar" : "Editar la hoja")
                 .accessibilityLabel(modelo.editando ? "Ver" : "Editar")
+                Button { buscador.abrir() } label: { IconoDeBarra("magnifyingglass") }
+                    .keyboardShortcut("f", modifiers: .command)
+                    .help("Buscar")
+                    .accessibilityLabel("Buscar")
                 if clase != .compact {
                     Button { modelo.copiar() } label: { IconoDeBarra("doc.on.doc") }
                         .help("Copiar")
@@ -562,6 +614,7 @@ struct VistaHojaIPad: View {
                     Button { modelo.copiar() } label: { Label("Copiar", systemImage: "doc.on.doc") }
                 }
             }
+            .conBuscador(buscador)
             .background {
                 Button("") { modelo.copiar() }.keyboardShortcut("c", modifiers: .command)
                     .opacity(0).accessibilityHidden(true)

@@ -224,7 +224,7 @@ public enum LetrasLienzo {
     /// infinito y salia muy por encima de su sitio.
     @discardableResult
     static func pintar(_ texto: String, origen: CGPoint, tam: CGFloat, anchoMax: CGFloat, familia: String,
-                       negrita: Bool, cursiva: Bool, color: CGColor, en ctx: CGContext) -> Bool {
+                       negrita: Bool, cursiva: Bool, color: CGColor, centro: CGPoint? = nil, en ctx: CGContext) -> Bool {
         guard tam > 0 else { return false }
         let suya = letra(de: familia)
         let c = cara(familia: suya?.nombre ?? familia, tam: tam, negrita: negrita, cursiva: cursiva)
@@ -253,6 +253,14 @@ public enum LetrasLienzo {
         ctx.saveGState()
         // El texto de Core Text va con la Y hacia arriba: se le da la vuelta.
         ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+        if let centro, let linea = lineas.first {
+            // Por lo que se ve de las letras: un «1» trae mas hueco a un lado.
+            let b = CTLineGetBoundsWithOptions(linea, .useGlyphPathBounds)
+            ctx.textPosition = CGPoint(x: centro.x - b.midX, y: centro.y + b.midY)
+            CTLineDraw(linea, ctx)
+            ctx.restoreGState()
+            return true
+        }
         for (fila, linea) in lineas.enumerated() {
             let y = origen.y + (CGFloat(fila) * letra.interlineado + letra.lineaBase) * tam
             ctx.textPosition = CGPoint(x: origen.x, y: y)

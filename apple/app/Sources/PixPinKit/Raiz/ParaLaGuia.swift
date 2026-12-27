@@ -89,13 +89,6 @@ enum ParaLaGuia {
         switch que {
         case "avisos":
             await avisos(chat, almacen)
-        // Si lo escrito nada mas abrir el chat se queda a medio pintar: varias
-        // veces de golpe y varias con el chat ya quieto.
-        case let q where q.hasPrefix("rapido"):
-            await avisos(chat, almacen)
-        case let q where q.hasPrefix("lento"):
-            try? await Task.sleep(for: .seconds(3))
-            await avisos(chat, almacen)
         case "proximos":
             await avisos(chat, almacen)
             ProximosAvisos.abrir()

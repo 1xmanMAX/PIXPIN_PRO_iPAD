@@ -5,8 +5,8 @@
 //! Lo leido para dibujar no guarda las letras como texto, solo sus trazos:
 //! los textos se sacan del plano recorriendolo como al dibujarlo
 //! (`pindesk_cad::convertir::textos_del_fichero`) y quedan en la cache junto
-//! al plano, `<raiz>/cache/cad/<clave>-textos.json` (el mismo JSON que
-//! Windows). La segunda busqueda en el mismo plano es instantanea.
+//! al plano, `<raiz>/cache/cad/<clave>-textos2.json` (el JSON de Windows con el
+//! recuadro de cada uno detras). La segunda busqueda en el mismo plano es instantanea.
 
 use std::path::Path;
 
@@ -29,13 +29,17 @@ pub struct TextoHallado {
     pub centro_x: f64,
     pub centro_y: f64,
     pub ancho: f64,
+    /// Su recuadro, girado como el texto: x, y de cuatro esquinas (abajo a la
+    /// izquierda, abajo a la derecha, arriba a la derecha y arriba a la
+    /// izquierda segun se lee). Vacio si no se pudo medir.
+    pub recuadro: Vec<f64>,
 }
 
-/// `[[texto, x, y, alto], ...]`: corto, y se lee sin tipos con serde.
+/// `[[texto, x, y, alto, [x, y, ...]], ...]`: corto, y se lee sin tipos con serde.
 pub(crate) fn a_json(t: &[TextoDelPlano]) -> String {
     let v: Vec<serde_json::Value> = t
         .iter()
-        .map(|t| serde_json::json!([t.texto, t.x, t.y, t.alto]))
+        .map(|t| serde_json::json!([t.texto, t.x, t.y, t.alto, t.recuadro.concat()]))
         .collect();
     serde_json::Value::Array(v).to_string()
 }
@@ -50,6 +54,12 @@ pub(crate) fn de_json(s: &str) -> Option<Vec<TextoDelPlano>> {
                 x: e.get(1)?.as_f64()?,
                 y: e.get(2)?.as_f64()?,
                 alto: e.get(3)?.as_f64()?,
+                recuadro: e
+                    .get(4)?
+                    .as_array()?
+                    .chunks_exact(2)
+                    .filter_map(|p| Some([p[0].as_f64()?, p[1].as_f64()?]))
+                    .collect(),
             })
         })
         .collect()
@@ -60,7 +70,7 @@ pub(crate) fn de_json(s: &str) -> Option<Vec<TextoDelPlano>> {
 pub(crate) fn del_plano(raiz: &Path, plano: &Path) -> Result<Vec<TextoDelPlano>, String> {
     let carpeta = cache::carpeta(raiz);
     let clave = super::clave(plano).ok_or("no se puede leer el plano")?;
-    let destino = carpeta.join(format!("{clave}-textos.json"));
+    let destino = carpeta.join(format!("{clave}-textos2.json"));
     if let Some(t) = std::fs::read_to_string(&destino)
         .ok()
         .and_then(|s| de_json(&s))
@@ -120,14 +130,20 @@ pub(crate) fn buscar(textos: &[TextoDelPlano], consulta: &str, max: usize) -> Ve
 fn hallado(t: &TextoDelPlano) -> TextoHallado {
     let largo = t.texto.chars().count().max(4) as f64;
     let ancho = (t.alto * 40.0).max(t.alto * largo * 1.6).max(1e-6);
+    // En medio de su recuadro; sin el, a ojo.
+    let centro = match t.recuadro.as_slice() {
+        [a, _, c, _] => [(a[0] + c[0]) / 2.0, (a[1] + c[1]) / 2.0],
+        _ => [t.x + t.alto * largo * 0.35, t.y + t.alto * 0.5],
+    };
     TextoHallado {
         texto: t.texto.clone(),
         x: t.x,
         y: t.y,
         alto: t.alto,
-        centro_x: t.x + t.alto * largo * 0.35,
-        centro_y: t.y + t.alto * 0.5,
+        centro_x: centro[0],
+        centro_y: centro[1],
         ancho,
+        recuadro: t.recuadro.concat(),
     }
 }
 
@@ -157,6 +173,7 @@ mod pruebas {
             x,
             y: 10.0,
             alto,
+            recuadro: Vec::new(),
         }
     }
 
@@ -185,14 +202,19 @@ mod pruebas {
 
     #[test]
     fn el_json_de_la_cache_va_y_vuelve() {
-        let ts = vec![t("Señal «R-1»", 1.5, 2.25)];
+        let mut ts = vec![t("Señal «R-1»", 1.5, 2.25), t("Girado", 3.0, 1.0)];
+        ts[1].recuadro = vec![[0.0, 0.0], [0.0, 8.0], [-1.0, 8.0], [-1.0, 0.0]];
         assert_eq!(de_json(&a_json(&ts)).unwrap(), ts);
+        let g = hallado(&ts[1]);
+        assert_eq!((g.centro_x, g.centro_y), (-0.5, 4.0));
+        assert_eq!(g.recuadro.len(), 8);
         assert!(de_json("[[1,2]]").is_none());
         let v = hallado(&TextoDelPlano {
             texto: "JR. ANTISUYO".into(),
             x: 100.0,
             y: 50.0,
             alto: 2.0,
+            recuadro: Vec::new(),
         });
         assert!(v.ancho >= 80.0 && v.centro_x > 100.0);
     }

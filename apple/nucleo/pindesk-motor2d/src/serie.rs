@@ -60,8 +60,7 @@ impl FormaDeSerie {
             FormaDeSerie::Rombo => vec![p(0.0, -1.2), p(1.2, 0.0), p(0.0, 1.2), p(-1.2, 0.0)],
             FormaDeSerie::Triangulo => vec![p(0.0, -1.2), p(1.2, 0.9), p(-1.2, 0.9)],
         };
-        let primero = v[0];
-        Some(v.into_iter().chain([primero]).collect())
+        Some(con_las_esquinas_redondas(&v, radio * 0.34))
     }
 
     /// Lo que baja el numero y a cuanto se queda, en veces el radio y la
@@ -72,6 +71,35 @@ impl FormaDeSerie {
             _ => (0.0, 1.0),
         }
     }
+}
+
+/// Un poligono cerrado con cada esquina redondeada: se recorta `r` a cada lado
+/// de ella (como mucho, casi medio lado) y se une con una curva.
+fn con_las_esquinas_redondas(v: &[Punto2], r: f32) -> Vec<Punto2> {
+    const PASOS: usize = 10;
+    let n = v.len();
+    let mut salida = Vec::with_capacity(n * (PASOS + 1) + 1);
+    for i in 0..n {
+        let (a, b, c) = (v[(i + n - 1) % n], v[i], v[(i + 1) % n]);
+        let hacia = |q: Punto2| {
+            let (dx, dy) = (q.x - b.x, q.y - b.y);
+            let l = dx.hypot(dy).max(1e-6);
+            let k = r.min(l * 0.45) / l;
+            Punto2::nuevo(b.x + dx * k, b.y + dy * k)
+        };
+        let (p, q) = (hacia(a), hacia(c));
+        for k in 0..=PASOS {
+            let t = k as f32 / PASOS as f32;
+            let u = 1.0 - t;
+            salida.push(Punto2::nuevo(
+                u * u * p.x + 2.0 * u * t * b.x + t * t * q.x,
+                u * u * p.y + 2.0 * u * t * b.y + t * t * q.y,
+            ));
+        }
+    }
+    let primero = salida[0];
+    salida.push(primero);
+    salida
 }
 
 /// Cuanto mide el radio del circulo por cada punto de letra

@@ -62,6 +62,10 @@ fn carpetas_shx() -> Vec<std::path::PathBuf> {
 
 pub struct Textos {
     fuentes: HashMap<String, Option<Fuente>>,
+    /// Pidiendolo, por donde pasa lo que se escribe: de cada tira, sus cuatro
+    /// esquinas en el dibujo (las dos de abajo, en el sentido en que se lee, y
+    /// las dos de arriba).
+    pub(crate) tiras: Option<Vec<[[f64; 2]; 4]>>,
 }
 
 /// La carpeta de las fuentes del sistema. Fuera de Windows no hay Segoe UI
@@ -221,6 +225,7 @@ impl Textos {
     pub fn nuevo() -> Self {
         Self {
             fuentes: HashMap::new(),
+            tiras: None,
         }
     }
 
@@ -360,12 +365,16 @@ impl Textos {
     ) {
         let Some(f) = self.fuente(estilo) else { return };
         let id = f.id;
+        let mayus = f.alto_mayuscula as f64;
+        // Hasta donde llega, sin los espacios del final.
+        let mut fin = 0.0f64;
         // De em al plano: las columnas de la matriz.
         let mat = [m.m[0][0], m.m[0][1], m.m[1][0], m.m[1][1]];
         let mut x = 0.0f64;
         for ch in texto.chars() {
             let Some(l) = f.letra(ch) else {
                 x += 0.5;
+                fin = x;
                 continue;
             };
             let avance = l.avance as f64;
@@ -375,6 +384,18 @@ impl Textos {
                 c.letra(g, m.punto(x, 0.0, 0.0), mat, color, alto_mundo);
             }
             x += avance;
+            if !ch.is_whitespace() {
+                fin = x;
+            }
+        }
+        if let Some(t) = self.tiras.as_mut()
+            && fin > 0.0
+        {
+            let p = |x: f64, y: f64| {
+                let q = m.punto(x, y, 0.0);
+                [q[0], q[1]]
+            };
+            t.push([p(0.0, 0.0), p(fin, 0.0), p(fin, mayus), p(0.0, mayus)]);
         }
     }
 

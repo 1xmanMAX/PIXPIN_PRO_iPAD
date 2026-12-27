@@ -827,6 +827,7 @@ pub(crate) fn hojas_de_cuaderno(
     escena: &Escena,
     fotos: &HashMap<u64, PathBuf>,
 ) -> Vec<HojaDeDibujo> {
+    let escena = &*ex::para_exportar(escena);
     let incrustada = |id: u64| -> Option<Incrustada> {
         let bytes = std::fs::read(fotos.get(&id)?).ok()?;
         Some(Incrustada {

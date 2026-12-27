@@ -108,6 +108,54 @@ final class NavegacionTests: XCTestCase {
         van.forEach(p.borrar)
     }
 
+    /// El recuadro de lo buscado en un plano sigue la direccion del texto.
+    func testElRecuadroDeLoBuscadoVaGirado() {
+        // Un texto que sube (90 grados en la pantalla), de 100 x 10.
+        let r = RecuadroDeTexto.conAire([CGPoint(x: 50, y: 200), CGPoint(x: 50, y: 100), CGPoint(x: 40, y: 100), CGPoint(x: 40, y: 200)])
+        XCTAssertEqual(r.map(\.x).max() ?? 0, 54, accuracy: 0.01)
+        XCTAssertEqual(r.map(\.x).min() ?? 0, 36, accuracy: 0.01)
+        XCTAssertEqual(r.map(\.y).max() ?? 0, 204, accuracy: 0.01)
+        XCTAssertEqual(r.map(\.y).min() ?? 0, 96, accuracy: 0.01)
+        // A 45 grados, sus lados siguen a 45.
+        let g = RecuadroDeTexto.conAire([CGPoint(x: 0, y: 0), CGPoint(x: 70, y: -70), CGPoint(x: 63, y: -77), CGPoint(x: -7, y: -7)])
+        XCTAssertEqual(g[1].x - g[0].x, -(g[1].y - g[0].y), accuracy: 0.01)
+    }
+
+    /// Buscar en un visor: el siguiente da la vuelta, y sin tildes se encuentra.
+    func testBuscarEnUnVisor() {
+        XCTAssertEqual(BuscarEnElVisor.otro(nil, 1, de: 3), 0)
+        XCTAssertEqual(BuscarEnElVisor.otro(2, 1, de: 3), 0)
+        XCTAssertEqual(BuscarEnElVisor.otro(0, -1, de: 3), 2)
+        XCTAssertNil(BuscarEnElVisor.otro(0, 1, de: 0))
+        XCTAssertEqual(BuscarEnElTexto.sitios("jiron", en: "Jirón Áncash y jiron Lima").map(\.location), [0, 15])
+        XCTAssertTrue(BuscarEnElTexto.sitios("", en: "algo").isEmpty)
+    }
+
+    /// La rueda: el tono por el angulo y lo vivo por la distancia, ida y vuelta.
+    @MainActor
+    func testLaRuedaYLaPaletaDelLienzo() {
+        let c = RuedaDeColor.color(en: CGPoint(x: 0, y: 50), radio: 100)
+        XCTAssertEqual(c.tono, 90, accuracy: 0.01)
+        XCTAssertEqual(c.viveza, 0.5, accuracy: 0.01)
+        let p = RuedaDeColor.punto(tono: 210, viveza: 0.8, radio: 100)
+        XCTAssertEqual(RuedaDeColor.color(en: p, radio: 100).tono, 210, accuracy: 0.1)
+        XCTAssertEqual(RuedaDeColor.color(en: CGPoint(x: 500, y: 0), radio: 100).viveza, 1)
+        let guardado = UserDefaults(suiteName: "prueba-paleta")!
+        guardado.removePersistentDomain(forName: "prueba-paleta")
+        let paleta = PaletaDelLienzo(guardado), rojo = OpcionesEstiloLienzo.hex(0xff0000)
+        XCTAssertFalse(paleta.cambiada(fondo: false))
+        paleta.poner(rojo, en: 3, fondo: false)
+        paleta.alternarFavorito(rojo)
+        // Se recuerda.
+        let otra = PaletaDelLienzo(guardado)
+        XCTAssertTrue(OpcionesEstiloLienzo.igual(otra.trazos[3], rojo))
+        XCTAssertTrue(otra.esFavorito(rojo) && otra.cambiada(fondo: false))
+        otra.volver(fondo: false)
+        otra.alternarFavorito(rojo)
+        XCTAssertFalse(otra.cambiada(fondo: false) || otra.esFavorito(rojo))
+        XCTAssertEqual(PaletaDelLienzo.deTrazo.count, PaletaDelLienzo.deFondo.count)
+    }
+
     /// La letra en la isla: que linea va, cual viene y hasta cuando.
     func testLaLetraEnLaIsla() {
         let l = LetraEnVivo.conTiempo("[0:05] Uno\n\n[0:10] Dos\n\n[0:15] Tres")

@@ -157,7 +157,7 @@ impl EditorLienzo {
     pub fn hojas_para_exportar(&self, que: QueExportar) -> Vec<HojaExportada> {
         let st = self.tomar();
         let papel = st.papel.as_ref().map(|(t, _)| *t);
-        hojas(&st.escena, que, st.gesto.seleccion.ids(), papel)
+        hojas(&ex::para_exportar(&st.escena), que, st.gesto.seleccion.ids(), papel)
     }
 
     /// **El papel de fondo** del lienzo (un pin, una foto o una pagina de
@@ -201,9 +201,10 @@ impl EditorLienzo {
             }
             incrustada(id)
         };
-        let fondo = (!transparente).then_some(st.escena.fondo);
+        let escena = ex::para_exportar(&st.escena);
+        let fondo = (!transparente).then_some(escena.fondo);
         let papel = st.papel.as_ref().map(|(t, _)| *t);
-        ex::hojas(&st.escena, que.alcance(), st.gesto.seleccion.ids(), papel)
+        ex::hojas(&escena, que.alcance(), st.gesto.seleccion.ids(), papel)
             .iter()
             .map(|h| {
                 exportar_svg::svg(

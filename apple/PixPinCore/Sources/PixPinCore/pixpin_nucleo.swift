@@ -70244,6 +70244,12 @@ public struct TextoHallado: Equatable, Hashable {
     public var centroX: Double
     public var centroY: Double
     public var ancho: Double
+    /**
+     * Su recuadro, girado como el texto: x, y de cuatro esquinas (abajo a la
+     * izquierda, abajo a la derecha, arriba a la derecha y arriba a la
+     * izquierda segun se lee). Vacio si no se pudo medir.
+     */
+    public var recuadro: [Double]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -70259,7 +70265,12 @@ public struct TextoHallado: Equatable, Hashable {
          */alto: Double, 
         /**
          * Donde mirar para verlo (`vista_de`): el centro y el ancho que se ve.
-         */centroX: Double, centroY: Double, ancho: Double) {
+         */centroX: Double, centroY: Double, ancho: Double, 
+        /**
+         * Su recuadro, girado como el texto: x, y de cuatro esquinas (abajo a la
+         * izquierda, abajo a la derecha, arriba a la derecha y arriba a la
+         * izquierda segun se lee). Vacio si no se pudo medir.
+         */recuadro: [Double]) {
         self.texto = texto
         self.x = x
         self.y = y
@@ -70267,6 +70278,7 @@ public struct TextoHallado: Equatable, Hashable {
         self.centroX = centroX
         self.centroY = centroY
         self.ancho = ancho
+        self.recuadro = recuadro
     }
 
     
@@ -70291,7 +70303,8 @@ public struct FfiConverterTypeTextoHallado: FfiConverterRustBuffer {
                 alto: FfiConverterDouble.read(from: &buf), 
                 centroX: FfiConverterDouble.read(from: &buf), 
                 centroY: FfiConverterDouble.read(from: &buf), 
-                ancho: FfiConverterDouble.read(from: &buf)
+                ancho: FfiConverterDouble.read(from: &buf), 
+                recuadro: FfiConverterSequenceDouble.read(from: &buf)
         )
     }
 
@@ -70303,6 +70316,7 @@ public struct FfiConverterTypeTextoHallado: FfiConverterRustBuffer {
         FfiConverterDouble.write(value.centroX, into: &buf)
         FfiConverterDouble.write(value.centroY, into: &buf)
         FfiConverterDouble.write(value.ancho, into: &buf)
+        FfiConverterSequenceDouble.write(value.recuadro, into: &buf)
     }
 }
 

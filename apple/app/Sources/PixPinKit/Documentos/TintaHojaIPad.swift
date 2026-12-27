@@ -162,10 +162,10 @@ func lienzoEnLaRejilla(_ l: LienzoLeido, _ r: RejillaDeTintaHoja) -> LienzoLeido
             let k = r.escala(en: p.boundingBoxOfPath.origin)
             return .linea(caminoLlevado(p, f), c, grosor: grosor * k, estilo: estilo)
         case let .velo(p, c): return .velo(hueco: caminoLlevado(p, f), c)
-        case let .texto(t, o, tam, anchoMax, familia, negrita, cursiva, c):
+        case let .texto(t, o, tam, anchoMax, familia, negrita, cursiva, c, angulo, centro):
             let k = r.escala(en: o)
             return .texto(t, origen: f(o), tam: tam * k, anchoMax: anchoMax * k, familia: familia,
-                          negrita: negrita, cursiva: cursiva, c)
+                          negrita: negrita, cursiva: cursiva, c, angulo: angulo, centro: centro.map(f))
         case let .rotulo(t, o, tam, familia, c, halo, grosorHalo, centro, angulo):
             let k = r.escala(en: o)
             return .rotulo(t, origen: f(o), tam: tam * k, familia: familia, c, halo: halo,

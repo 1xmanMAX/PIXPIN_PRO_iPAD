@@ -45,7 +45,7 @@
 //! | 3 | `Polilinea` (linea abierta) | `r g b a, grosor, estilo, n, puntos` — estilo 0 solido, 1 discontinuo, 2 punteado |
 //! | 4 | `Relleno` (interior de una figura) | `r g b a, n, puntos` |
 //! | 5 | `Velo` (oscurecer todo menos el hueco) | `r g b a, n, puntos` |
-//! | 6 | `Texto` | `r g b a, x, y, tam, ancho_max, caras, texto, familia` — caras: bit 0 negrita, bit 1 cursiva; texto y familia son indices en `textos` |
+//! | 6 | `Texto` | `r g b a, x, y, tam, ancho_max, caras, texto, familia, angulo, centrado, cx, cy` — caras: bit 0 negrita, bit 1 cursiva; texto y familia son indices en `textos`; `angulo` gira alrededor de `x, y`; con `centrado` a 1, las letras se centran en `cx, cy` |
 //! | 7 | `Rotulo` (numero de una cota, girado y con halo) | `r g b a, halo r g b a, x, y, tam, grosor_halo, cx, cy, angulo, texto, familia` |
 //! | 8 | `Imagen` | `x, y, ancho, alto, opacidad, angulo, imagen, con_recorte, rx, ry, rancho, ralto, ancho_natural, alto_natural` — imagen es indice en `imagenes` (el `id_objeto`); el recorte solo vale si `con_recorte` es 1 |
 //!
@@ -379,7 +379,7 @@ fn largo_estimado(ordenes: &[Orden]) -> usize {
                 | Orden::Relleno { puntos, .. }
                 | Orden::Velo { hueco: puntos, .. } => 7 + puntos.len() * 2,
                 Orden::Polilinea { puntos, .. } => 9 + puntos.len() * 2,
-                Orden::Texto { .. } => 13,
+                Orden::Texto { .. } => 17,
                 Orden::Rotulo { .. } => 19,
                 Orden::Imagen { .. } => 16,
             })
@@ -457,6 +457,8 @@ pub fn empaquetar(
                 ancho_max,
                 negrita,
                 cursiva,
+                angulo,
+                centro,
             } => {
                 let i = w.abrir(TEXTO);
                 w.color(*color);
@@ -468,6 +470,11 @@ pub fn empaquetar(
                 w.numero(t);
                 let f = w.texto(familia);
                 w.numero(f);
+                w.numero(*angulo);
+                w.numero(if centro.is_some() { 1.0 } else { 0.0 });
+                let c = centro.unwrap_or(Punto2 { x: 0.0, y: 0.0 });
+                w.numero(c.x);
+                w.numero(c.y);
                 w.cerrar(i);
             }
             Orden::Rotulo {
@@ -658,6 +665,8 @@ pub fn decodificar(plano: &LienzoPlano) -> Result<(Cabecera, Vec<Orden>), String
                     ancho_max: n[p + 7],
                     negrita: caras & 1 != 0,
                     cursiva: caras & 2 != 0,
+                    angulo: n[p + 11],
+                    centro: (n[p + 12] == 1.0).then(|| Punto2 { x: n[p + 13], y: n[p + 14] }),
                     texto: texto(n[p + 9])?,
                     familia: texto(n[p + 10])?,
                 })
@@ -757,6 +766,8 @@ mod pruebas {
                 ancho_max: f32::MAX,
                 negrita: true,
                 cursiva: false,
+                angulo: 0.3,
+                centro: Some(p(4.0, 5.0)),
             },
             Orden::Rotulo {
                 texto: "5,00 cm".into(),

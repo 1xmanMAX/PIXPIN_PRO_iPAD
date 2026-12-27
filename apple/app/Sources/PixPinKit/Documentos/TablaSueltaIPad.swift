@@ -74,6 +74,7 @@ struct TablaSueltaIPad: View {
     @State private var filas: [[String]]?
     @State private var fallo = false
     @State private var buscando = ""
+    @StateObject private var buscador = BuscarEnElVisor()
     @StateObject private var quietud = QuietudDelVisor()
     @ObservedObject private var noche = ModoNoche.compartido
 
@@ -96,18 +97,26 @@ struct TablaSueltaIPad: View {
             // Exportar el original, que abre tambien con otra app.
             BarraVisorIPad(tipo: "Hoja de cálculo", icono: "tablecells", titulo: titulo,
                            archivo: url.lastPathComponent) {
+                Button { buscador.abrir() } label: { IconoDeBarra("magnifyingglass") }
+                    .keyboardShortcut("f", modifiers: .command)
+                    .accessibilityLabel("Buscar")
                 BotonCompartirArchivo(url: url)
             }
-            if let filas {
-                HStack {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Buscar en la tabla", text: $buscando).textFieldStyle(.plain)
-                    Text("\(visibles(filas).count) filas").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 12).frame(height: 36)
-                .background(Color(uiColor: .secondarySystemBackground))
-            }
+            .conBuscador(buscador)
         })
+        .onAppear {
+            buscador.invitacion = "Buscar en la tabla"
+            buscador.alAbrir = { quietud.buscando = true }
+            // Se ensenan solo las filas que lo tienen, y cuantas son.
+            buscador.alBuscar = { q in
+                buscando = q
+                if !q.isEmpty, let filas { buscador.decir(visibles(filas).count, 0) }
+            }
+            buscador.alCerrar = {
+                buscando = ""
+                quietud.buscando = false
+            }
+        }
         .task {
             let url = self.url
             let leidas = await Task.detached(priority: .userInitiated) { () -> [[String]]? in
@@ -127,7 +136,7 @@ struct TablaSueltaIPad: View {
         let q = buscando.trimmingCharacters(in: .whitespaces)
         let todas = filas.enumerated().map { ($0.offset, $0.element) }
         guard !q.isEmpty else { return todas }
-        return todas.filter { _, f in f.contains { $0.localizedCaseInsensitiveContains(q) } }
+        return todas.filter { _, f in f.contains { $0.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil } }
     }
 
     private func anchos(_ filas: [[String]]) -> [CGFloat] {

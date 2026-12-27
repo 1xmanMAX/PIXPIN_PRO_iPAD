@@ -105,6 +105,34 @@ impl Hoja {
     }
 }
 
+
+/// **La escena como sale al exportar.** Las hojas con papel (un cuaderno) salen
+/// siempre en blanco: con el lienzo de noche, su tinta clara no se leia encima.
+/// Entonces va adaptada al blanco, como cuando se mira de dia en pantalla. Lo
+/// demas, tal cual.
+pub fn para_exportar(escena: &Escena) -> std::borrow::Cow<'_, Escena> {
+    use std::borrow::Cow;
+    let con_hojas = escena
+        .elementos
+        .iter()
+        .any(|e| !e.borrado && marco::es_marco(e) && e.extras.papel.is_some());
+    if !con_hojas || !crate::escena::es_papel_de_noche(escena.fondo) {
+        return Cow::Borrowed(escena);
+    }
+    let blanco = ColorRgba::opaco(1.0, 1.0, 1.0);
+    let mapa = crate::papel_de_la_hoja::de(&escena.elementos);
+    let mut nueva = escena.clone();
+    nueva.fondo = blanco;
+    for e in &mut nueva.elementos {
+        if marco::es_marco(e) {
+            continue;
+        }
+        e.trazo = mapa.tinta(Some(e.id), e.trazo, blanco);
+        e.relleno = e.relleno.map(|c| mapa.tinta(Some(e.id), c, blanco));
+    }
+    Cow::Owned(nueva)
+}
+
 /// Las hojas que salen de exportar `alcance`.
 ///
 /// `seleccion` son los ids elegidos (solo cuentan con [`Alcance::Seleccion`]).
@@ -838,6 +866,29 @@ pub fn base64(datos: &[u8]) -> String {
 mod pruebas {
     use super::*;
     use crate::elemento::Figura;
+
+    #[test]
+    fn un_cuaderno_de_noche_sale_con_la_tinta_que_se_lee_en_el_papel_blanco() {
+        let mut hoja = rect(1, 0.0, 0.0, 400.0, 600.0);
+        hoja.figura = Figura::Marco { nombre: "Hoja 1".into() };
+        hoja.extras.papel = Some(crate::elemento::TamanoPapel::A4);
+        let mut raya = rect(2, 50.0, 50.0, 100.0, 40.0);
+        raya.trazo = ColorRgba::opaco(0.9, 0.9, 0.9);
+        let mut escena = Escena::default();
+        escena.elementos = vec![hoja, raya];
+        escena.fondo = ColorRgba::opaco(0.07, 0.07, 0.07);
+        let fuera = para_exportar(&escena);
+        assert!(fuera.elementos[1].trazo.r < 0.5, "{:?}", fuera.elementos[1].trazo);
+        assert_eq!(fuera.fondo, ColorRgba::opaco(1.0, 1.0, 1.0));
+        // Lo guardado no cambia, y un cuaderno de dia sale tal cual.
+        assert!(escena.elementos[1].trazo.r > 0.8);
+        escena.fondo = ColorRgba::opaco(1.0, 1.0, 1.0);
+        assert!(matches!(para_exportar(&escena), std::borrow::Cow::Borrowed(_)));
+        // Sin hojas con papel, el lienzo de noche sale de noche.
+        escena.fondo = ColorRgba::opaco(0.07, 0.07, 0.07);
+        escena.elementos.remove(0);
+        assert!(matches!(para_exportar(&escena), std::borrow::Cow::Borrowed(_)));
+    }
 
     fn rect(id: u64, x: f32, y: f32, w: f32, h: f32) -> Elemento {
         Elemento {

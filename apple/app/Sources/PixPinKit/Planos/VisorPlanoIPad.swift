@@ -162,6 +162,7 @@ final class VisorPlano: ObservableObject {
         self.ruta = ruta
         vistasDelModelo = VistasDelModelo.tomar(ruta)
         self.titulo = titulo
+        prepararElBuscador()
     }
 
     /// El fondo: el modo noche comun de los visores.
@@ -234,6 +235,7 @@ final class VisorPlano: ObservableObject {
                 self.modo = .medir
                 self.vista?.medirDePrueba([PuntoPlano(x: c.x0, y: c.y0), PuntoPlano(x: c.x0 + ancho / 2, y: c.y0)],
                                           mira: PuntoPlano(x: c.x0 + ancho / 2, y: c.y0 + alto / 2))
+            case "buscar": self.buscador.abrir("jirón")
             case "marcos":
                 self.modo = .marco
                 for i in 0 ..< 2 {
@@ -632,6 +634,23 @@ final class VisorPlano: ObservableObject {
 
     // MARK: Buscar en los textos
 
+    /// La barra del nombre, buscando.
+    let buscador = BuscarEnElVisor()
+
+    func prepararElBuscador() {
+        buscador.invitacion = "Buscar en el plano"
+        buscador.alAbrir = { [weak self] in
+            self?.buscando = true
+            self?.quietud.buscando = true
+        }
+        buscador.alBuscar = { [weak self] q in self?.buscar(q) }
+        buscador.alMover = { [weak self] p in self?.otroHallado(p) }
+        buscador.alCerrar = { [weak self] in
+            self?.cerrarBusqueda()
+            self?.quietud.buscando = false
+        }
+    }
+
     /// Busca `consulta` en los textos del plano (la primera vez los lee:
     /// fuera del hilo principal) y lleva al primero.
     func buscar(_ consulta: String) {
@@ -648,12 +667,15 @@ final class VisorPlano: ObservableObject {
             return
         }
         buscandoAhora = true
+        buscador.trabajando = true
         Task {
             let r = await Task.detached(priority: .userInitiated) { try? p.buscarTextos(consulta: q, max: 50) }.value
             guard turno == self.turnoBusqueda else { return }
             self.buscandoAhora = false
             self.hallados = r ?? []
             self.sinResultado = (r ?? []).isEmpty
+            self.buscador.trabajando = false
+            self.buscador.decir(self.hallados.count, self.hallados.isEmpty ? 0 : 1)
             if let h = self.hallados.first { self.mirar(h) } else { self.hallado = nil; self.vista?.repintar() }
         }
     }
@@ -661,6 +683,7 @@ final class VisorPlano: ObservableObject {
     /// Lleva la vista a un texto hallado y lo marca.
     func mirar(_ h: TextoHallado) {
         hallado = h
+        buscador.decir(hallados.count, posicionHallado)
         vista?.mirar(centroX: h.centroX, centroY: h.centroY, ancho: h.ancho)
     }
 
@@ -1843,17 +1866,27 @@ final class CapaEncimaPlano: UIView {
             return
         }
         if let t = visor.tinta, let e = visor.encaje { pintarCapa(t, e, v, ctx) }
-        // El texto hallado: un recuadro amarillo alrededor de su sitio.
+        // El texto hallado: un recuadro amarillo girado como el texto.
         if let h = visor.hallado {
-            let p = v.aVista(PuntoPlano(x: h.x, y: h.y))
-            let alto = max(CGFloat(h.alto / v.unidadesPorPunto), 6)
-            let ancho = max(alto * CGFloat(max(h.texto.count, 1)) * 0.6, 12)
-            let r = CGRect(x: p.x - 4, y: p.y - alto - 4, width: ancho + 8, height: alto + 8)
+            var esquinas = stride(from: 0, to: h.recuadro.count - 1, by: 2).map {
+                v.aVista(PuntoPlano(x: h.recuadro[$0], y: h.recuadro[$0 + 1]))
+            }
+            if esquinas.count != 4 {
+                let p = v.aVista(PuntoPlano(x: h.x, y: h.y))
+                let alto = CGFloat(h.alto / v.unidadesPorPunto), ancho = alto * CGFloat(max(h.texto.count, 1)) * 0.6
+                esquinas = [p, CGPoint(x: p.x + ancho, y: p.y), CGPoint(x: p.x + ancho, y: p.y - alto), CGPoint(x: p.x, y: p.y - alto)]
+            }
+            let marca = CGMutablePath()
+            marca.addLines(between: RecuadroDeTexto.conAire(esquinas))
+            marca.closeSubpath()
             ctx.setFillColor(UIColor.systemYellow.withAlphaComponent(0.25).cgColor)
-            ctx.fill(r)
+            ctx.addPath(marca)
+            ctx.fillPath()
             ctx.setStrokeColor(UIColor.systemOrange.cgColor)
             ctx.setLineWidth(2)
-            ctx.stroke(r)
+            ctx.setLineJoin(.round)
+            ctx.addPath(marca)
+            ctx.strokePath()
         }
         // Los marcos para imprimir, con su numero abajo a la izquierda.
         ctx.setLineWidth(1.2)
@@ -2031,8 +2064,6 @@ public struct VisorPlanoIPad: View {
     @StateObject private var visor: VisorPlano
     @ObservedObject private var noche = ModoNoche.compartido
     @ObservedObject private var medidas = MedidasDePlanos.compartidas
-    @State private var consulta = ""
-    @FocusState private var enBuscador: Bool
     /// La de esta ventana (en otra ventana, la suya).
     @EnvironmentObject private var nav: Navegacion
     /// «Abrir otro plano…»: el selector de Archivos.
@@ -2058,13 +2089,13 @@ public struct VisorPlanoIPad: View {
             VStack(spacing: 8) {
                 BarraVisorIPad(tipo: "Plano", icono: "square.grid.3x3", titulo: titulo, formato: url.lastPathComponent,
                                masOpciones: masDeLaBarra) { botones }
+                    .conBuscador(visor.buscador)
                     .seVaAlMoverse(!barrasVisibles)
                 if visor.anotando && clase != .compact {
                     // Las barras del lienzo van debajo (`BarrasLienzoEncima`;
                     // en el iPhone, abajo).
                     Color.clear.frame(height: 56)
                 }
-                if visor.buscando { buscador.seVaAlMoverse(visor.moviendo) }
                 Spacer(minLength: 0)
             }
             if visor.datos != nil {
@@ -2135,8 +2166,7 @@ public struct VisorPlanoIPad: View {
             },
             OpcionRapida(icono: "viewfinder", nombre: "Entero") { visor.encuadrar() },
             OpcionRapida(icono: "magnifyingglass", nombre: "Buscar") {
-                visor.buscando = true
-                enBuscador = true
+                visor.buscador.abrir()
             },
             .noche,
         ]
@@ -2195,7 +2225,7 @@ public struct VisorPlanoIPad: View {
         Group {
             Section {
                 Button {
-                    if visor.buscando { visor.cerrarBusqueda() } else { visor.buscando = true; enBuscador = true }
+                    visor.buscador.alternar()
                 } label: { Label("Buscar en los textos", systemImage: "magnifyingglass") }
                 Button { visor.verCapas = true } label: { Label("Capas", systemImage: "square.3.layers.3d") }
                 Button { visor.encuadrar() } label: { Label("Ver el plano entero", systemImage: "viewfinder") }
@@ -2366,7 +2396,7 @@ public struct VisorPlanoIPad: View {
                 .keyboardShortcut(tecla("f"))
                 .help("Ver el plano entero")
             Button {
-                if visor.buscando { visor.cerrarBusqueda() } else { visor.buscando = true; enBuscador = true }
+                visor.buscador.alternar()
             } label: { Image(systemName: "magnifyingglass") }
                 .foregroundStyle(visor.buscando ? Paleta.v2.acento : Color.primary)
                 .keyboardShortcut("f", modifiers: .command)
@@ -2428,51 +2458,6 @@ public struct VisorPlanoIPad: View {
     /// letras son del texto que se escribe.
     private func tecla(_ k: KeyEquivalent) -> KeyboardShortcut? {
         visor.anotando || visor.buscando ? nil : KeyboardShortcut(k, modifiers: [])
-    }
-
-    /// El buscador de textos: el campo, cuantos, anterior y siguiente.
-    private var buscador: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Buscar en el plano", text: $consulta)
-                .textFieldStyle(.plain)
-                .focused($enBuscador)
-                .submitLabel(.search)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-                .onSubmit { visor.buscar(consulta) }
-                .frame(minWidth: 180, maxWidth: 280)
-            resultadoDeBusqueda
-            Button { visor.cerrarBusqueda() } label: { Image(systemName: "xmark.circle.fill") }
-                .foregroundStyle(.secondary)
-        }
-        .buttonStyle(.borderless)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .cristal(Capsule())
-    }
-
-    /// Lo hallado: cuantos, anterior, siguiente y el texto.
-    @ViewBuilder private var resultadoDeBusqueda: some View {
-        if visor.buscandoAhora {
-            ProgressView().controlSize(.small)
-        } else if visor.sinResultado {
-            Text("No está").font(.callout).foregroundStyle(.secondary)
-        } else if !visor.hallados.isEmpty {
-            navegarHallados
-        }
-    }
-
-    private var navegarHallados: some View {
-        let texto: String = "\(visor.posicionHallado) de \(visor.hallados.count)"
-        return HStack(spacing: 10) {
-            Text(texto).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-            Button { visor.otroHallado(-1) } label: { Image(systemName: "chevron.up") }
-                .keyboardShortcut("g", modifiers: [.command, .shift])
-            Button { visor.otroHallado(1) } label: { Image(systemName: "chevron.down") }
-                .keyboardShortcut("g", modifiers: .command)
-            Text(visor.hallado?.texto ?? "").font(.callout).lineLimit(1).frame(maxWidth: 220, alignment: .leading)
-        }
     }
 
     @ViewBuilder private var contenido: some View {

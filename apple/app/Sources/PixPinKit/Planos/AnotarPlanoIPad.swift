@@ -308,15 +308,21 @@ enum PintorTintaPlano {
                 }
                 ctx.strokePath()
                 ctx.restoreGState()
-            case let .texto(texto, origen, tam, anchoMax, _, negrita, cursiva, color):
+            case let .texto(texto, origen, tam, anchoMax, _, negrita, cursiva, color, angulo, centro):
                 var f = UIFont.systemFont(ofSize: tam, weight: negrita ? .bold : .regular)
                 if cursiva, let d = f.fontDescriptor.withSymbolicTraits(.traitItalic) { f = UIFont(descriptor: d, size: tam) }
                 let atr: [NSAttributedString.Key: Any] = [.font: f, .foregroundColor: UIColor(cgColor: color.cg)]
+                let eje = centro ?? origen
+                ctx.saveGState()
+                ctx.translateBy(x: eje.x, y: eje.y)
+                ctx.rotate(by: angulo)
+                ctx.translateBy(x: -eje.x, y: -eje.y)
                 UIGraphicsPushContext(ctx)
                 let ancho = anchoMax > 0 ? anchoMax : .greatestFiniteMagnitude
                 (texto as NSString).draw(with: CGRect(x: origen.x, y: origen.y, width: ancho, height: .greatestFiniteMagnitude),
                                          options: [.usesLineFragmentOrigin], attributes: atr, context: nil)
                 UIGraphicsPopContext()
+                ctx.restoreGState()
             case let .rotulo(texto, origen, tam, _, color, halo, grosorHalo, centro, angulo):
                 ctx.saveGState()
                 ctx.translateBy(x: centro.x, y: centro.y)

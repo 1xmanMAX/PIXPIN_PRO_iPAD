@@ -242,6 +242,8 @@ pub fn ordenes_de_angulos(angulos: &[AnguloInterno], zoom: f32, color: ColorRgba
             ancho_max: ancho.max(1.0),
             negrita: false,
             cursiva: false,
+            angulo: 0.0,
+            centro: None,
         });
     }
     salida

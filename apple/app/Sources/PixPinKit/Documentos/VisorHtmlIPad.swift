@@ -39,6 +39,8 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
     private(set) lazy var tinta = HerramientasDeTinta(nucleo: nucleo)
     /// Si la pagina se esta moviendo (entonces, a pantalla completa).
     let quietud = QuietudDelVisor()
+    /// Buscar, en la barra del nombre.
+    let buscador = BuscarEnElVisor()
     private var enviado: String?
     private var ultimaHerramienta = "lapiz"
     private let alDia = AlDiaLector()
@@ -75,10 +77,11 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
         let mensajero = MensajeroMarcasHtml()
         config.userContentController.add(mensajero, name: "pixpinMarcas")
         web = WKWebView(frame: .zero, configuration: config)
-        web.isFindInteractionEnabled = true
         web.allowsBackForwardNavigationGestures = true
         web.isOpaque = false
         super.init()
+        BuscarEnLaWeb.enganchar(web, buscador)
+        buscador.invitacion = "Buscar en la página"
         ponerTono(noche: ModoNoche.compartido.activo)
         mensajero.controlador = self
         capa.controlador = self
@@ -122,7 +125,7 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
     }
 
     func buscar() {
-        web.findInteraction?.presentFindNavigator(showingReplace: false)
+        buscador.alternar()
     }
 
     /// El modo noche: un filtro sobre la pagina entera (las imagenes vuelven
@@ -702,9 +705,10 @@ enum SvgDeTintaIPad {
                     : estilo == 3 ? " stroke-dasharray='\(g * 6) \(g * 2.5) 0.01 \(g * 2.5)'" : ""
                 o += "<path d='\(d(p))' fill='none' stroke='\(color(c))' stroke-opacity='\(c.a)' stroke-width='\(g)'"
                     + " stroke-linecap='round' stroke-linejoin='round'\(raya)/>"
-            case let .texto(t, origen, tam, _, familia, negrita, cursiva, c):
+            case let .texto(t, origen, tam, _, familia, negrita, cursiva, c, angulo, _):
                 o += "<text x='\(origen.x)' y='\(origen.y + tam)' font-size='\(tam)' font-family='\(xml(familia))' fill='\(color(c))'"
-                    + (negrita ? " font-weight='bold'" : "") + (cursiva ? " font-style='italic'" : "") + ">\(xml(t))</text>"
+                    + (negrita ? " font-weight='bold'" : "") + (cursiva ? " font-style='italic'" : "")
+                    + (angulo == 0 ? "" : " transform='rotate(\(angulo * 180 / .pi) \(origen.x) \(origen.y))'") + ">\(xml(t))</text>"
             case let .rotulo(t, origen, tam, familia, c, _, _, centro, angulo):
                 o += "<text x='\(origen.x)' y='\(origen.y + tam)' font-size='\(tam)' font-family='\(xml(familia))' fill='\(color(c))'"
                     + " transform='rotate(\(angulo * 180 / .pi) \(centro.x) \(centro.y))'>\(xml(t))</text>"
@@ -896,6 +900,8 @@ private struct CuerpoHtmlIPad: View {
             } mas: {
                 Button { c.web.reload() } label: { Label("Volver a cargar", systemImage: "arrow.clockwise") }
             }
+            .conBuscador(c.buscador)
+            .onReceive(c.buscador.$abierto) { quietud.buscando = $0 }
             .background {
                 Button("") { c.buscar() }.keyboardShortcut("f", modifiers: .command)
                     .opacity(0).accessibilityHidden(true)

@@ -117,6 +117,7 @@ fn escena_de_dibujo(
 /// con algo dentro, cada marco (`anadir_lienzo` de Windows). Sin marcos,
 /// «cada marco» devuelve el lienzo entero otra vez, y no se repite.
 pub(crate) fn hojas_de_escena(escena: &Escena, fotos: &HashMap<u64, PathBuf>) -> Vec<HojaDeDibujo> {
+    let escena = &*ex::para_exportar(escena);
     let incrustada = |id: u64| -> Option<Incrustada> {
         let bytes = std::fs::read(fotos.get(&id)?).ok()?;
         Some(Incrustada {

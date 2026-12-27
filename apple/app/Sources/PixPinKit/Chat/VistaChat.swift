@@ -461,13 +461,6 @@ public struct VistaChat: View {
         }
     }
 
-    /// Unos pocos mensajes se colocan todos de una vez. La lista perezosa, si no
-    /// llenan la pantalla, descolocaba el primero al cambiar de alto, y a veces
-    /// una llamada recien puesta se quedaba pintada como nota.
-    private var esCorta: Bool {
-        filas.count <= 40 && !almacen.quedanAnteriores(chat: chat) && !almacen.quedanPosteriores(chat: chat)
-    }
-
     @ViewBuilder private var mensajesEnFila: some View {
         // Solo si se llega antes que la tanda. Con su `id`: si
         // sigue a la vista tras una, pide la otra (antes pedia
@@ -501,13 +494,7 @@ public struct VistaChat: View {
     private var conversacionDeslizable: some View {
         ScrollViewReader { lector in
             ScrollView {
-                Group {
-                    if esCorta {
-                        VStack(alignment: .leading, spacing: 6 * f) { mensajesEnFila }
-                    } else {
-                        LazyVStack(alignment: .leading, spacing: 6 * f) { mensajesEnFila }
-                    }
-                }
+                LazyVStack(alignment: .leading, spacing: 6 * f) { mensajesEnFila }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
                 .background { SujetarElChat(ancla: ancla) }

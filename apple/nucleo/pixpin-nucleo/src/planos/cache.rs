@@ -54,7 +54,7 @@ pub(crate) fn nombre_en_cache(clave: &str, huella: &str) -> String {
 }
 
 /// Deja los `EN_CACHE` de cada clase mas recientes: los planos leidos
-/// (`.pxcad`) y sus textos (`-textos.json`). Lo anotado no se toca.
+/// (`.pxcad`) y sus textos (`-textos2.json`; sin el 2, los de antes). Lo anotado no se toca.
 pub(crate) fn podar(carpeta: &Path) {
     let Ok(d) = std::fs::read_dir(carpeta) else {
         return;
@@ -68,7 +68,7 @@ pub(crate) fn podar(carpeta: &Path) {
         };
         if nombre.ends_with(".pxcad") {
             planos.push((fecha, e.path()));
-        } else if nombre.ends_with("-textos.json") {
+        } else if nombre.ends_with("-textos2.json") || nombre.ends_with("-textos.json") {
             textos.push((fecha, e.path()));
         }
     }

@@ -27,6 +27,10 @@ final class QuietudDelVisor: ObservableObject {
     /// Si ya salio su boton (desde el primer acercamiento).
     @Published private(set) var conBoton = false
     private var sePuedeLimpiar = false
+    /// Buscando, la barra se queda aunque se mueva (de un resultado a otro).
+    var buscando = false {
+        didSet { if buscando != oldValue { refrescar() } }
+    }
     /// Al empezar a moverse (`true`) y al quedarse quieto (`false`).
     var alCambiar: ((Bool) -> Void)?
 
@@ -117,7 +121,7 @@ final class QuietudDelVisor: ObservableObject {
     }
 
     private func refrescar() {
-        let v = seMueve || limpio
+        let v = (seMueve || limpio) && !buscando
         guard moviendo != v else { return }
         moviendo = v
         alCambiar?(v)

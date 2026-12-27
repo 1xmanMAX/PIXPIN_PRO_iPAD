@@ -125,6 +125,7 @@ final class ControladorNotaWebIPad: NSObject, ObservableObject, WKNavigationDele
         web.scrollView.keyboardDismissMode = .onDrag
         web.scrollView.contentInsetAdjustmentBehavior = .never
         super.init()
+        prepararElBuscador()
         dedos.poner(en: web, quietud)
         quietud.alCambiar = { [weak self] m in
             self?.web.evaluateJavaScript("document.body.classList.toggle('moviendo',\(m))", completionHandler: nil)
@@ -215,6 +216,44 @@ final class ControladorNotaWebIPad: NSObject, ObservableObject, WKNavigationDele
     /// `rehacer`, `buscar`, `comentarios`, `compartir`, `mas`, `titulo`).
     func orden(_ que: String) {
         mandar(#"{"tipo":"orden","que":"\#(que)"}"#)
+    }
+
+    /// **Buscar en la barra del nombre.** Busca el de la nota (su editor solo
+    /// tiene a mano lo que se ve), con su barra escondida.
+    let buscador = BuscarEnElVisor()
+
+    func prepararElBuscador() {
+        buscador.invitacion = "Buscar en la nota"
+        buscador.alAbrir = { [weak self] in
+            self?.quietud.buscando = true
+            self?.enElBuscador("")
+            self?.orden("buscar")
+        }
+        buscador.alBuscar = { [weak self] q in
+            self?.enElBuscador("if(i){i.value=q;i.dispatchEvent(new Event('input'));}", ["q": q])
+        }
+        buscador.alMover = { [weak self] p in
+            self?.enElBuscador("if(i)i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',shiftKey:p<0,bubbles:true,cancelable:true}));", ["p": p])
+        }
+        buscador.alCerrar = { [weak self] in
+            self?.quietud.buscando = false
+            self?.enElBuscador("var x=document.querySelector('.pp-buscador-cerrar');if(x)x.click();if(document.activeElement)document.activeElement.blur();")
+        }
+    }
+
+    private func enElBuscador(_ que: String, _ args: [String: Any] = [:]) {
+        let guion = """
+        if(!document.getElementById('pindesk-sin-barra')){var s=document.createElement('style');s.id='pindesk-sin-barra';
+          s.textContent='.cm-panels:has(.pp-buscador){position:fixed!important;top:-300px!important;opacity:0!important}';document.head.appendChild(s);}
+        var i=document.querySelector('.pp-buscador-texto');
+        \(que)
+        var c=document.querySelector('.pp-buscador-cuenta');return c?c.textContent:'';
+        """
+        web.callAsyncJavaScript(guion, arguments: args, in: nil, in: .page) { [weak self] r in
+            guard let self, !self.buscador.texto.isEmpty, case let .success(v) = r,
+                  let partes = (v as? String)?.split(separator: "/"), partes.count == 2, let n = Int(partes[1]) else { return }
+            self.buscador.decir(n, Int(partes[0]) ?? 0)
+        }
     }
 
     private func hacer(_ ordenes: [OrdenNota]) {
@@ -449,11 +488,12 @@ struct EditorNotaWebIPad: View {
                 Button { c.orden("compartir") } label: { IconoDeBarra("square.and.arrow.up") }
                     .accessibilityLabel("Compartir")
             } mas: {
-                Button { c.orden("buscar") } label: { Label("Buscar", systemImage: "magnifyingglass") }
+                Button { c.buscador.abrir() } label: { Label("Buscar", systemImage: "magnifyingglass") }
                 Button { c.orden("deshacer") } label: { Label("Deshacer", systemImage: "arrow.uturn.backward") }
                 Button { c.orden("rehacer") } label: { Label("Rehacer", systemImage: "arrow.uturn.forward") }
                 Button { c.orden("mas") } label: { Label("Más de la nota", systemImage: "ellipsis.circle") }
             }
+            .conBuscador(c.buscador)
             .modifier(SeVaCon(quietud: c.quietud, conElReloj: true))
         }
         .background(Color(uiColor: TonoDelVisor.papel).ignoresSafeArea())

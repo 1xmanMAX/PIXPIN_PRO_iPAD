@@ -102,6 +102,8 @@ fn texto(texto: String, x: f32, y: f32, k: f32, color: ColorRgba) -> Orden {
         ancho_max: pindesk_motor2d::texto::SIN_PARTIR,
         negrita: false,
         cursiva: false,
+        angulo: 0.0,
+        centro: None,
     }
 }
 

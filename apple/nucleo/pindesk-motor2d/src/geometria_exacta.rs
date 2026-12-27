@@ -617,6 +617,8 @@ pub(crate) fn ordenes_de_arco(e: &Elemento, color: ColorRgba) -> Option<Vec<Orde
                 ancho_max: crate::texto::SIN_PARTIR,
                 negrita: false,
                 cursiva: false,
+                angulo: 0.0,
+                centro: None,
             });
         }
         return Some(salida);

@@ -69,6 +69,13 @@ pub enum Orden {
         /// ir a buscarlas al elemento.
         negrita: bool,
         cursiva: bool,
+        /// Lo girado, en radianes, alrededor de (`x`, `y`): su esquina ya
+        /// viene girada.
+        angulo: f32,
+        /// **Con el centro puesto**, lo que se ve de las letras se centra ahi
+        /// (el numero dentro de su figura): el hueco que cada cifra trae a los
+        /// lados lo dejaba corrido.
+        centro: Option<Punto2>,
     },
     /// **El numero de una cota**: un renglon girado con la raya y con halo
     /// (`dibujarRotulo` de `Renderer.kt`).
@@ -302,13 +309,22 @@ fn girar_orden(o: &mut Orden, centro: Punto2, angulo: f32) {
             *y = c.y - *alto / 2.0;
             *suyo += angulo;
         }
-        Orden::Texto { x, y, .. } => {
-            // El texto gira por su esquina; quien pinta aplica el resto con
-            // su propia transformacion.
+        Orden::Texto {
+            x,
+            y,
+            angulo: suyo,
+            centro,
+            ..
+        } => {
+            // El texto gira por su esquina, y quien pinta le suma lo girado.
             let mut p = Punto2::nuevo(*x, *y);
             gira(&mut p);
             *x = p.x;
             *y = p.y;
+            *suyo += angulo;
+            if let Some(c) = centro {
+                gira(c);
+            }
         }
         // El rotulo, como la imagen: su centro gira y su caja se lleva con
         // el (sin girar, en su marco), y el angulo se suma.
@@ -1109,6 +1125,8 @@ pub fn ordenes(e: &Elemento) -> Vec<Orden> {
                         ancho_max,
                         negrita: estilo_texto.negrita,
                         cursiva: estilo_texto.cursiva,
+                        angulo: 0.0,
+                        centro: None,
                     });
                 }
             } else {
@@ -1122,6 +1140,8 @@ pub fn ordenes(e: &Elemento) -> Vec<Orden> {
                     ancho_max,
                     negrita: estilo_texto.negrita,
                     cursiva: estilo_texto.cursiva,
+                    angulo: 0.0,
+                    centro: None,
                 });
             }
             // **El tachado, renglon a renglon.** No es un adorno de la fuente
@@ -1163,6 +1183,8 @@ pub fn ordenes(e: &Elemento) -> Vec<Orden> {
             ancho_max: e.ancho.max(1.0),
             negrita: false,
             cursiva: false,
+            angulo: 0.0,
+            centro: None,
         }),
 
         // **El marco no es dibujo** (22-oct): es andamiaje para ordenar e
@@ -1262,6 +1284,8 @@ pub fn ordenes(e: &Elemento) -> Vec<Orden> {
                     ancho_max: ancho.max(1.0) * 1.05,
                     negrita: true,
                     cursiva: false,
+                    angulo: 0.0,
+                    centro: Some(Punto2::nuevo(cx, cy + baja * radio)),
                 });
             }
         }
@@ -1340,6 +1364,8 @@ pub fn ordenes(e: &Elemento) -> Vec<Orden> {
                     ancho_max: tam * letra.chars().count() as f32,
                     negrita: false,
                     cursiva: false,
+                    angulo: 0.0,
+                    centro: None,
                 });
             }
         }
@@ -1771,6 +1797,8 @@ fn barra(e: &Elemento, escala: Option<&Escala>, coma: char) -> Vec<Orden> {
             ancho_max: ancho_cuadro * 2.0,
             negrita: false,
             cursiva: false,
+            angulo: 0.0,
+            centro: None,
         });
     }
     fuera
