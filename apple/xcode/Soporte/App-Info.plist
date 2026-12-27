@@ -194,6 +194,11 @@
 	<string>PinDesk graba notas de voz, clases y reuniones, y te deja dictar.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>PinDesk pasa tu voz a texto en este mismo aparato, sin enviarla a internet.</string>
+	<!-- Los efectos de la camara del iPhone, tambien aqui. -->
+	<key>NSCameraPortraitEffectEnabled</key>
+	<true/>
+	<key>NSCameraStudioLightEnabled</key>
+	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>PinDesk hace fotos, graba mensajes de vídeo, escanea documentos y lee códigos QR para tus proyectos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

@@ -1,7 +1,6 @@
 // **Los mensajes de video cortos** (el usuario, 26-dic-2026, como los de
 // Telegram): hasta un minuto, cuadrados y recortados en una forma. Se guardan
-// como un MP4 corriente (H.264, 480 x 480, 850 kbit/s: unos 7 MB el minuto
-// entero), asi que en Windows y Android se ven como un video; que es de estos y
+// como un MP4 corriente (`GrabadorDeCamara`), asi que en Windows y Android se ven como un video; que es de estos y
 // su forma lo dice el nombre: `videomensaje-<forma>-<fecha>.mp4`.
 
 import AVFoundation
@@ -77,7 +76,7 @@ struct FormaDeHexagono: Shape {
 enum VideoCorto {
     static let prefijo = "videomensaje-"
     static let maximo: TimeInterval = 60
-    static let lado = 480
+    static let lado = 1080
 
     static func nombre(_ forma: FormaDeVideo, _ cuando: Date = Date()) -> String {
         let f = DateFormatter()
@@ -98,79 +97,6 @@ enum VideoCorto {
         return giro.concatenating(CGAffineTransform(translationX: -r.minX, y: -r.minY))
             .concatenating(CGAffineTransform(scaleX: k, y: k))
             .concatenating(CGAffineTransform(translationX: (lado - r.width * k) / 2, y: (lado - r.height * k) / 2))
-    }
-
-    /// Lo grabado, recortado al cuadrado y comprimido. Devuelve lo que dura.
-    static func comprimir(_ entrada: URL, a salida: URL) async throws -> Int64 {
-        let a = AVURLAsset(url: entrada)
-        guard let v = try await a.loadTracks(withMediaType: .video).first else { throw ErrorVoz.formato("sin imagen") }
-        let sonido = try await a.loadTracks(withMediaType: .audio).first
-        let dura = try await a.load(.duration)
-        let (natural, giro) = try await v.load(.naturalSize, .preferredTransform)
-        let capa = AVMutableVideoCompositionLayerInstruction(assetTrack: v)
-        capa.setTransform(encuadre(natural, giro, lado: CGFloat(lado)), at: .zero)
-        let tramo = AVMutableVideoCompositionInstruction()
-        tramo.timeRange = CMTimeRange(start: .zero, duration: dura)
-        tramo.layerInstructions = [capa]
-        let montaje = AVMutableVideoComposition()
-        montaje.renderSize = CGSize(width: lado, height: lado)
-        montaje.frameDuration = CMTime(value: 1, timescale: 30)
-        montaje.instructions = [tramo]
-
-        let lector = try AVAssetReader(asset: a)
-        let deVideo = AVAssetReaderVideoCompositionOutput(videoTracks: [v], videoSettings: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
-        ])
-        deVideo.videoComposition = montaje
-        lector.add(deVideo)
-        try? FileManager.default.removeItem(at: salida)
-        let escritor = try AVAssetWriter(outputURL: salida, fileType: .mp4)
-        escritor.shouldOptimizeForNetworkUse = true
-        let aVideo = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: lado, AVVideoHeightKey: lado,
-            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 850_000, AVVideoMaxKeyFrameIntervalKey: 60,
-                                              AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel],
-        ])
-        escritor.add(aVideo)
-        var pistas: [(AVAssetReaderOutput, AVAssetWriterInput)] = [(deVideo, aVideo)]
-        if let sonido {
-            let deAudio = AVAssetReaderTrackOutput(track: sonido, outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM])
-            let aAudio = AVAssetWriterInput(mediaType: .audio, outputSettings: [
-                AVFormatIDKey: kAudioFormatMPEG4AAC, AVNumberOfChannelsKey: 1, AVSampleRateKey: 44_100, AVEncoderBitRateKey: 64_000,
-            ])
-            if lector.canAdd(deAudio), escritor.canAdd(aAudio) {
-                lector.add(deAudio)
-                escritor.add(aAudio)
-                pistas.append((deAudio, aAudio))
-            }
-        }
-        guard lector.startReading(), escritor.startWriting() else {
-            throw lector.error ?? escritor.error ?? ErrorVoz.formato("no se pudo leer")
-        }
-        escritor.startSession(atSourceTime: .zero)
-        // Las dos pistas a la vez: el escritor las intercala y, de una en una,
-        // se quedaria esperando a la otra.
-        let grupo = DispatchGroup()
-        for (i, (de, a)) in pistas.enumerated() {
-            grupo.enter()
-            a.requestMediaDataWhenReady(on: DispatchQueue(label: "pindesk.videocorto.\(i)")) {
-                while a.isReadyForMoreMediaData {
-                    guard let b = de.copyNextSampleBuffer(), a.append(b) else {
-                        a.markAsFinished()
-                        grupo.leave()
-                        return
-                    }
-                }
-            }
-        }
-        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
-            grupo.notify(queue: .global()) { c.resume() }
-        }
-        await escritor.finishWriting()
-        guard escritor.status == .completed, lector.status != .failed else {
-            throw escritor.error ?? lector.error ?? ErrorVoz.formato("no se pudo guardar")
-        }
-        return Int64((dura.seconds * 1000).rounded())
     }
 
     /// Lo que se dice en un video, pasado a texto (vacio si nada o si no se
@@ -231,7 +157,7 @@ struct PrimerFotograma: View {
                 if let ya = Self.hechos.object(forKey: clave) { return foto = ya }
                 let g = AVAssetImageGenerator(asset: AVURLAsset(url: url))
                 g.appliesPreferredTrackTransform = true
-                g.maximumSize = CGSize(width: 480, height: 480)
+                g.maximumSize = CGSize(width: 720, height: 720)
                 guard let i = try? await g.image(at: CMTime(value: 1, timescale: 10)).image else { return }
                 Self.hechos.setObject(i, forKey: clave)
                 foto = i
@@ -246,6 +172,9 @@ struct VideoRedondo: View {
     let forma: FormaDeVideo
     let lado: CGFloat
     var empieza = false
+    /// En vez de sonar aqui (en el chat se abre en grande).
+    var alTocar: (() -> Void)?
+    var alAcabar: (() -> Void)?
     @State private var reproductor: AVPlayer?
     @State private var suena = false
     @State private var dura: Double = 0
@@ -294,6 +223,7 @@ struct VideoRedondo: View {
             guard let i = n.object as? AVPlayerItem, i === reproductor?.currentItem else { return }
             suena = false
             reproductor?.seek(to: .zero)
+            alAcabar?()
         }
         .onDisappear {
             reproductor?.pause()
@@ -307,6 +237,7 @@ struct VideoRedondo: View {
     }
 
     private func alternar() {
+        if let alTocar { return alTocar() }
         if suena {
             reproductor?.pause()
             suena = false
@@ -318,6 +249,40 @@ struct VideoRedondo: View {
         if reproductor == nil { reproductor = AVPlayer(url: url) }
         reproductor?.play()
         suena = true
+    }
+}
+
+/// **El mensaje en grande**, a lo ancho de la pantalla y encima del chat: suena
+/// al abrirse, un toque lo para, y se va al acabar, al tocar fuera o al
+/// deslizarlo hacia abajo.
+struct VideoCortoEnGrande: View {
+    let url: URL
+    let forma: FormaDeVideo
+    let cerrar: () -> Void
+    @State private var bajado: CGFloat = 0
+
+    var body: some View {
+        GeometryReader { g in
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial).overlay(Color.black.opacity(0.45)).ignoresSafeArea()
+                    .onTapGesture(perform: cerrar)
+                    .accessibilityLabel("Cerrar").accessibilityAddTraits(.isButton)
+                VideoRedondo(url: url, forma: forma, lado: min(g.size.width - 16, g.size.height - 120, 720), empieza: true, alAcabar: cerrar)
+                    .offset(y: bajado)
+            }
+            .frame(width: g.size.width, height: g.size.height)
+            .opacity(1 - min(Double(bajado) / 500, 0.6))
+            .simultaneousGesture(DragGesture(minimumDistance: 12)
+                .onChanged { bajado = max($0.translation.height, 0) }
+                .onEnded { v in
+                    if v.translation.height > 110 { cerrar() } else { withAnimation(.spring(duration: 0.3)) { bajado = 0 } }
+                })
+        }
+        .environment(\.colorScheme, .dark)
+    }
+
+    static func abrir(_ url: URL, _ forma: FormaDeVideo) {
+        ArribaUIKit.presentar(estilo: .overFullScreen) { cerrar in VideoCortoEnGrande(url: url, forma: forma, cerrar: cerrar) }
     }
 }
 
@@ -335,11 +300,11 @@ struct BurbujaVideoCorto<Pie: View>: View {
     @Environment(\.topeBurbujaChat) private var tope
 
     var body: some View {
-        let lado = min(236 * escala, max(tope, 160))
+        let lado = min(290 * escala, max(tope, 160))
         let forma = FormaDeVideo.de(mensaje.nombre)
         VStack(alignment: .leading, spacing: 6 * escala) {
             if let url {
-                VideoRedondo(url: url, forma: forma, lado: lado)
+                VideoRedondo(url: url, forma: forma, lado: lado, alTocar: { VideoCortoEnGrande.abrir(url, forma) })
             } else {
                 forma.forma.fill(.quaternary).frame(width: lado, height: lado)
                     .overlay { Image(systemName: "video.slash").foregroundStyle(.secondary) }

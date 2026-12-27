@@ -185,6 +185,14 @@ final class NavegacionTests: XCTestCase {
         XCTAssertEqual((q.y + p.y) / 2, o.y + p.y)
     }
 
+    /// Los aumentos que se ofrecen son los de cada iPhone, sin repetir.
+    func testLosAumentosDeLaCamara() {
+        XCTAssertEqual(CamaraDeVideoCorto.aumentos(desde: 0.5, hasta: 15, lentes: [1, 5]), [0.5, 1, 2, 5])
+        XCTAssertEqual(CamaraDeVideoCorto.aumentos(desde: 1, hasta: 10, lentes: []), [1, 2])
+        XCTAssertEqual(CamaraDeVideoCorto.aumentos(desde: 0.9, hasta: 4, lentes: [1]), [0.9, 2])
+        XCTAssertEqual(CamaraDeVideoCorto.aumentos(desde: 1, hasta: 1, lentes: []), [])
+    }
+
     /// Buscar en un visor: el siguiente da la vuelta, y sin tildes se encuentra.
     func testBuscarEnUnVisor() {
         XCTAssertEqual(BuscarEnElVisor.otro(nil, 1, de: 3), 0)
