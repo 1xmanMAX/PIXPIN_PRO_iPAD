@@ -17,6 +17,7 @@
 // 2.5.4). La de la tienda se queda con los segundos de iOS.
 
 import AVFoundation
+import PixPinCore
 import UIKit
 
 @MainActor

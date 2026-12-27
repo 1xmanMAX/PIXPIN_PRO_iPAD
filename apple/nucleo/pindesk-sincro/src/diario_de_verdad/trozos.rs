@@ -432,7 +432,10 @@ fn un_archivo_que_corta_se_aparta_y_llega_lo_demas() {
     };
     gancho::quitar("guardados/corta.jpg");
     fin.unwrap();
-    assert_eq!(conexiones, 3, "corta, corta otra vez y a la tercera va");
+    // Corta, corta otra vez y a la tercera va. El primer corte llega con
+    // varias peticiones por delante, y segun el sistema se le achaca a la de
+    // al lado: entonces hace falta una mas.
+    assert!((3..=4).contains(&conexiones), "{conexiones} conexiones");
     assert_eq!(std::fs::read(p.tel.raiz().join("guardados/pasa.jpg")).unwrap(), bueno);
     assert!(!p.tel.raiz().join("guardados/corta.jpg").exists());
     let aviso = cortes.aviso("Tableta", &|c| c.into()).unwrap();
