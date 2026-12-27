@@ -353,7 +353,7 @@ final class LienzoEditorTests: XCTestCase {
         ])
         var cache: [ColorLienzo: ColorLienzo] = [:]
         let colores = l.sobrePapel(ColorLienzo(r: 0, g: 0, b: 0, a: 1), cache: &cache).figuras.compactMap { f -> CGFloat? in
-            if case let .texto(_, _, _, _, _, _, _, c) = f { return c.r }
+            if case let .texto(_, _, _, _, _, _, _, c, _, _) = f { return c.r }
             return nil
         }
         XCTAssertEqual(colores.count, 2)

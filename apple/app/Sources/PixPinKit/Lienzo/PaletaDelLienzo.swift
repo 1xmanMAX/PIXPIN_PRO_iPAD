@@ -223,8 +223,9 @@ struct RuedaDeColor: View {
         ZStack {
             Circle().fill(AngularGradient(colors: Self.tonos, center: .center))
             Circle().fill(RadialGradient(colors: [.white, .white.opacity(0)], center: .center, startRadius: 0, endRadius: radio))
-            // Lo oscuro que esta puesto, tambien en la rueda.
-            Circle().fill(.black.opacity(1 - Double(hsv.v)))
+            // Lo oscuro que esta puesto, tambien en la rueda, pero que siempre se
+            // distingan los colores (y con negro, enteros: al elegir se aclara).
+            Circle().fill(.black.opacity(hsv.v < 0.15 ? 0 : min(1 - Double(hsv.v), 0.55)))
             Circle().fill(OpcionesEstiloLienzo.color(colorDeHsv(valor: hsv)))
                 .overlay(Circle().strokeBorder(.white, lineWidth: 3))
                 .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
