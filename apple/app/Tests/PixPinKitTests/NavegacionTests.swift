@@ -121,6 +121,28 @@ final class NavegacionTests: XCTestCase {
         XCTAssertEqual(g[1].x - g[0].x, -(g[1].y - g[0].y), accuracy: 0.01)
     }
 
+    /// Lo anotado en una pagina compartida se guarda en su mismo archivo; y una
+    /// que hizo la app no se toca.
+    @MainActor
+    func testLoAnotadoEnLaPaginaSeGuardaEnSuArchivo() async throws {
+        let f = FileManager.default.temporaryDirectory.appendingPathComponent("pagina-\(UUID().uuidString).html")
+        let antes = "<!DOCTYPE html><html><body><div id=\"lienzo\"></div></body></html>"
+        let despues = "<!DOCTYPE html><html><body><div id=\"lienzo\">raya</div></body></html>"
+        try Data(antes.utf8).write(to: f)
+        let c = ControladorHtmlIPad()
+        c.generada = true
+        c.cargar(f)
+        c.atenderGuardar(despues, pedido: false)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(try String(contentsOf: f, encoding: .utf8), antes)
+        c.generada = false
+        c.atenderGuardar("cualquier cosa", pedido: false)
+        c.atenderGuardar(despues, pedido: true)
+        for _ in 0 ..< 50 where c.aviso == nil { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertEqual(c.aviso, "Guardado en el chat")
+        XCTAssertEqual(try String(contentsOf: f, encoding: .utf8), despues)
+    }
+
     /// «Abrir con»: se trabaja con una copia, y el mismo archivo se reconoce.
     func testAbrirConTrabajaConUnaCopia() async throws {
         let f = FileManager.default.temporaryDirectory.appendingPathComponent("lienzo-\(UUID().uuidString).html")

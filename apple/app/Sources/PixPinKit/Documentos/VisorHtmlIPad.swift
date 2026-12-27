@@ -80,6 +80,7 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
                                                                 forMainFrameOnly: true))
         let mensajero = MensajeroMarcasHtml()
         config.userContentController.add(mensajero, name: "pixpinMarcas")
+        config.userContentController.add(mensajero, name: "pindeskGuardar")
         web = PaginaHtml(frame: .zero, configuration: config)
         web.allowsBackForwardNavigationGestures = true
         web.isOpaque = false
@@ -120,11 +121,15 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
             // Las marcas que lleguen con la sincronizacion, cada 2 s.
             mirarMarcas?.invalidate()
             mirarMarcas = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.mirarMarcasTexto() }
+                MainActor.assumeIsolated {
+                    self?.mirarMarcasTexto()
+                    self?.mirarSiCambio()
+                }
             }
         }
         marcos = MarcosDoc(documento: url, nucleo: nucleo)
         leerMarcadores()
+        fechaVista = Self.fecha(url)
         web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         abrirTinta(crear: false)
         actualizarGestos()
@@ -217,6 +222,7 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
 
     /// La pagina termino de cargar: la tinta otra vez dentro.
     func alCargar() {
+        if !generada { web.evaluateJavaScript(Self.guionDeGuardar, completionHandler: nil) }
         web.evaluateJavaScript(Self.mirarLaPantalla) { [weak self] r, _ in
             MainActor.assumeIsolated {
                 let si = (r as? Bool) == true
@@ -227,6 +233,96 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
         enviarALaPagina()
         enviarMarcos()
         mirarCronograma()
+    }
+
+    // MARK: Lo anotado con las herramientas de la propia pagina
+
+    /// La hizo la app para ensenar otro fichero (un cronograma): no se escribe.
+    var generada = false
+    private var fechaVista: Date?
+    private let colaPagina = DispatchQueue(label: "pinDesk.html.guardar", qos: .userInitiated)
+
+    /// Las paginas que comparte PinDesk saben volver a escribirse con lo anotado
+    /// (`paginaAnotada`). Aqui su «Guardar» no descarga una copia: actualiza este
+    /// archivo, el del chat. Y sin pulsarlo tambien, al rato de cada cambio.
+    private static let guionDeGuardar = """
+    (function(){if(typeof window.paginaAnotada!=='function'||window.__pindeskGuardar)return;
+    var base=window.paginaAnotada(),t=0;
+    function sacar(){clearTimeout(t);var h=window.paginaAnotada();if(h===base)return null;base=h;return h;}
+    function mirar(pedido){var h=sacar();if(h||pedido)window.webkit.messageHandlers.pindeskGuardar.postMessage({html:h||'',pedido:!!pedido});}
+    window.__pindeskGuardar={sacar:sacar,otraVez:function(){base='';}};
+    function luego(){clearTimeout(t);t=setTimeout(function(){mirar(false)},1200);}
+    ['pointerup','keyup','input','click'].forEach(function(e){addEventListener(e,luego,true)});
+    document.addEventListener('visibilitychange',function(){if(document.hidden)mirar(false)});
+    addEventListener('click',function(e){if(e.target.closest&&e.target.closest('#guardar')){e.preventDefault();e.stopImmediatePropagation();mirar(true);}},true);
+    addEventListener('keydown',function(e){if((e.metaKey||e.ctrlKey)&&(e.key||'').toLowerCase()==='s'){e.preventDefault();e.stopImmediatePropagation();mirar(true);}},true);
+    })()
+    """
+
+    private static func fecha(_ url: URL) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+    }
+
+    /// La pagina manda como ha quedado (vacia: no habia nada nuevo).
+    func atenderGuardar(_ html: String, pedido: Bool) {
+        guard !html.isEmpty else {
+            if pedido { decir("Ya estaba guardado") }
+            return
+        }
+        guard !generada, let url, html.hasPrefix("<!DOCTYPE html>"), html.contains("id=\"lienzo\"") else { return }
+        colaPagina.async { [weak self] in
+            var fallo: String?
+            do { try Data(html.utf8).write(to: url, options: .atomic) } catch { fallo = error.localizedDescription }
+            let como = fallo
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if como == nil {
+                        NotificationCenter.default.post(name: .pixpinDocumentoAnotado, object: url.path)
+                        NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
+                    }
+                    guard let self else { return }
+                    if let como {
+                        self.aviso = "No se pudo guardar: \(como)"
+                        self.web.evaluateJavaScript("window.__pindeskGuardar&&__pindeskGuardar.otraVez()", completionHandler: nil)
+                    } else {
+                        self.fechaVista = Self.fecha(url)
+                        if pedido { self.decir("Guardado en el chat") }
+                    }
+                }
+            }
+        }
+    }
+
+    private func decir(_ texto: String) {
+        aviso = texto
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { [weak self] in
+            if self?.aviso == texto { self?.aviso = nil }
+        }
+    }
+
+    /// Lo que quede sin guardar, al salir. Se queda con el controlador hasta que
+    /// la pagina conteste.
+    private func guardarPagina() {
+        guard !generada else { return }
+        web.evaluateJavaScript("window.__pindeskGuardar?__pindeskGuardar.sacar():null") { r, _ in
+            MainActor.assumeIsolated {
+                if let html = r as? String { self.atenderGuardar(html, pedido: false) }
+            }
+        }
+    }
+
+    /// Lo anotado en otro aparato llego con la sincronizacion: se vuelve a leer,
+    /// si aqui no hay nada a medias.
+    private func mirarSiCambio() {
+        guard aPantalla, let url, let ahora = Self.fecha(url), let antes = fechaVista, ahora != antes else { return }
+        web.evaluateJavaScript("window.__pindeskGuardar?__pindeskGuardar.sacar():null") { [weak self] r, _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if let html = r as? String { return self.atenderGuardar(html, pedido: false) }
+                self.fechaVista = ahora
+                self.web.reload()
+            }
+        }
     }
 
     // MARK: Cronograma (Windows 0.25.24, el Mac 81d09be7)
@@ -447,6 +543,7 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
     }
 
     func guardarYa() {
+        guardarPagina()
         mirarMarcas?.invalidate()
         mirarMarcas = nil
         guard guardado != nil else { return }
@@ -991,6 +1088,7 @@ private struct CuerpoHtmlIPad: View {
         }
         .onAppear {
             c.nucleo = nucleo
+            c.generada = original != nil
             c.cargar(url)
         }
         .onDisappear { c.guardarYa() }
@@ -1025,6 +1123,11 @@ private final class MensajeroMarcasHtml: NSObject, WKScriptMessageHandler {
 
     func userContentController(_ userContentController: WKUserContentController,
                                didReceive message: WKScriptMessage) {
+        if message.name == "pindeskGuardar", let d = message.body as? [String: Any], let html = d["html"] as? String {
+            let pedido = (d["pedido"] as? Bool) ?? false
+            MainActor.assumeIsolated { controlador?.atenderGuardar(html, pedido: pedido) }
+            return
+        }
         guard message.name == "pixpinMarcas", let texto = message.body as? String else { return }
         MainActor.assumeIsolated { controlador?.atenderMarcas(texto) }
     }
