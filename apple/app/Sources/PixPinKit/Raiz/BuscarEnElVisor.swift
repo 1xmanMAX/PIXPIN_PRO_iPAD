@@ -105,15 +105,61 @@ extension View {
 }
 
 extension View {
-    /// Buscando, el teclado sale encima y no mueve nada del visor.
-    func quietoAlBuscar(_ b: BuscarEnElVisor) -> some View { modifier(QuietoAlBuscar(b: b)) }
+    /// Buscando: las flechas de pasar de uno a otro, abajo, al alcance del pulgar
+    /// (y encima del teclado). Con `quieto`, el teclado no mueve nada del visor.
+    func alBuscar(_ b: BuscarEnElVisor, quieto: Bool = false) -> some View { modifier(AlBuscar(b: b, quieto: quieto)) }
 }
 
-private struct QuietoAlBuscar: ViewModifier {
+private struct AlBuscar: ViewModifier {
     @ObservedObject var b: BuscarEnElVisor
+    let quieto: Bool
+    /// La mano del boton de pantalla completa.
+    @AppStorage("pindesk.limpio.izquierda") private var izquierda = false
 
     func body(content: Content) -> some View {
-        content.ignoresSafeArea(b.abierto ? .keyboard : [], edges: .bottom)
+        content
+            .ignoresSafeArea(quieto && b.abierto ? .keyboard : [], edges: .bottom)
+            .overlay(alignment: izquierda ? .bottomLeading : .bottomTrailing) {
+                if b.abierto, let n = b.cuantos, n > 0, b.cual > 0 {
+                    FlechasDeBuscar(b: b, n: n).padding(.horizontal, 12).padding(.bottom, 10)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.easeOut(duration: 0.18), value: b.abierto && b.cual > 0)
+    }
+}
+
+/// La barrita de abajo: la anterior, por cual va y la siguiente.
+private struct FlechasDeBuscar: View {
+    @ObservedObject var b: BuscarEnElVisor
+    let n: Int
+    @ObservedObject private var noche = ModoNoche.compartido
+
+    var body: some View {
+        HStack(spacing: 0) {
+            flecha("chevron.up", "Anterior", -1)
+            Text("\(b.cual) de \(n)")
+                .font(.system(size: 15, weight: .medium).monospacedDigit()).foregroundStyle(.secondary)
+                .lineLimit(1).fixedSize()
+                .frame(minWidth: 64)
+            flecha("chevron.down", "Siguiente", 1)
+        }
+        .frame(height: 52)
+        .cristal(Capsule(), interactivo: true)
+        .modifier(NocheDelVisor(activo: noche.activo))
+    }
+
+    private func flecha(_ s: String, _ nombre: String, _ paso: Int) -> some View {
+        Button {
+            UISelectionFeedbackGenerator().selectionChanged()
+            b.mover(paso)
+        } label: {
+            Image(systemName: s).font(.system(size: 19, weight: .semibold)).frame(width: 58, height: 52).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(n < 2)
+        .opacity(n < 2 ? 0.35 : 1)
+        .accessibilityLabel(nombre)
     }
 }
 
@@ -139,28 +185,16 @@ private struct BarraDeBuscar: View {
             Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium)).foregroundStyle(.secondary)
             CampoDeUnaLinea(texto: $b.texto, invitacion: b.invitacion, tamano: 17, pedirFoco: b.foco) { t in tecla(t) }
             if b.trabajando { ProgressView().controlSize(.small) }
-            if let n = b.cuantos {
-                Text(n == 0 ? "No está" : b.cual > 0 ? "\(b.cual) de \(n)" : "\(n)")
+            // Por cual va y las flechas, abajo (`FlechasDeBuscar`).
+            if let n = b.cuantos, b.cual == 0 {
+                Text(n == 0 ? "No está" : "\(n)")
                     .font(.system(size: 14).monospacedDigit()).foregroundStyle(.secondary)
                     .lineLimit(1).fixedSize()
-                if n > 1, b.cual > 0 {
-                    flecha("chevron.up", "Anterior", -1)
-                    flecha("chevron.down", "Siguiente", 1)
-                }
             }
         }
-        .padding(.leading, 14)
-        .padding(.trailing, (b.cuantos ?? 0) > 1 && b.cual > 0 ? 4 : 14)
+        .padding(.horizontal, 14)
         .frame(height: 44)
         .cristal()
-    }
-
-    private func flecha(_ s: String, _ nombre: String, _ paso: Int) -> some View {
-        Button { b.mover(paso) } label: {
-            Image(systemName: s).font(.system(size: 16, weight: .semibold)).frame(width: 34, height: 40).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(nombre)
     }
 
     private func tecla(_ t: TeclaDeCampo) -> Bool {

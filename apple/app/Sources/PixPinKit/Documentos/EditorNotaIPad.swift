@@ -703,6 +703,7 @@ struct EditorTextoIPad: View {
             .seVaAlMoverse(quietud.moviendo)
         }
         .pantallaCompleta(quietud.moviendo)
+        .alBuscar(modelo.buscador)
         .sheet(isPresented: Binding(get: { clase == .compact && modelo.viendoComentarios && modelo.comentarios != nil },
                                     set: { if !$0 { modelo.viendoComentarios = false } })) {
             NavigationStack {

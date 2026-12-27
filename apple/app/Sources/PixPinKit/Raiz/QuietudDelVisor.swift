@@ -239,7 +239,7 @@ struct SeVaCon: ViewModifier {
 
     func body(content: Content) -> some View {
         if conElReloj {
-            content.modifier(SeVaAlMoverse(moviendo: quietud.moviendo)).pantallaCompleta(quietud.moviendo)
+            content.modifier(SeVaAlMoverse(moviendo: quietud.moviendo)).sinReloj(quietud.moviendo)
         } else {
             content.modifier(SeVaAlMoverse(moviendo: quietud.moviendo))
         }
@@ -314,7 +314,12 @@ extension View {
         // Sujeto por arriba: si con el teclado no cabe algo (un riel), lo que
         // sobra sale por abajo. Centrado, la barra se metia bajo la camara.
         frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
-            .statusBarHidden(true).persistentSystemOverlays(si ? .hidden : .automatic)
+            .sinReloj(si)
+    }
+
+    /// Solo eso, sin tocar lo que ocupa (va en una barra).
+    func sinReloj(_ si: Bool) -> some View {
+        statusBarHidden(true).persistentSystemOverlays(si ? .hidden : .automatic)
     }
 }
 

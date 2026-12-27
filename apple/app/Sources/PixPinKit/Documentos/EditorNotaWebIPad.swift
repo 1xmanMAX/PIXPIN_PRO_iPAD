@@ -496,7 +496,9 @@ struct EditorNotaWebIPad: View {
             .conBuscador(c.buscador)
             .modifier(SeVaCon(quietud: c.quietud, conElReloj: true))
         }
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
         .background(Color(uiColor: TonoDelVisor.papel).ignoresSafeArea())
+        .alBuscar(c.buscador)
         .overlay(alignment: .topLeading) {
             if conNube { BotonDeLaNube(modelo: c.enLinea).modifier(SeVaCon(quietud: c.quietud)) }
         }
