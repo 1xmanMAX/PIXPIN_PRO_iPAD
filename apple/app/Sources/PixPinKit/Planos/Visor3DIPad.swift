@@ -167,6 +167,9 @@ final class VisorModelo3D: ObservableObject {
         } else if MallasIPad.esMalla(URL(fileURLWithPath: ruta)) {
             // Un OBJ, STL, PLY o USDZ: lo lee iOS (`VisorMallaIPad.swift`).
             abrir = { try MallasIPad.modelo(URL(fileURLWithPath: ruta)) }
+        } else if esMallaDeEscaner(ruta: ruta) {
+            // glTF, GLB, 3MF y OFF, con nuestro lector (`lector-nubes`).
+            abrir = { try abrirMallaDeEscaner(ruta: ruta) }
         } else if let nucleo {
             abrir = { try nucleo.abrirModelo(ruta: ruta) }
         } else {

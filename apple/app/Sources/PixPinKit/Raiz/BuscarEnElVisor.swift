@@ -121,7 +121,8 @@ private struct AlBuscar: ViewModifier {
             .ignoresSafeArea(quieto && b.abierto ? .keyboard : [], edges: .bottom)
             .overlay(alignment: izquierda ? .bottomLeading : .bottomTrailing) {
                 if b.abierto, let n = b.cuantos, n > 0, b.cual > 0 {
-                    FlechasDeBuscar(b: b, n: n).padding(.horizontal, 12).padding(.bottom, 10)
+                    // Al lado del riel, que con el teclado quedaban encima.
+                    FlechasDeBuscar(b: b, n: n).padding(izquierda ? .leading : .trailing, izquierda ? 12 : 76).padding(.bottom, 10)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }

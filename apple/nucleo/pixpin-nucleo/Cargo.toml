@@ -68,6 +68,7 @@ pindesk-timeline = { version = "0.1.0", path = "../pindesk-timeline" }
 pindesk-cad = { version = "0.1.0", path = "../pindesk-cad" }
 pindesk-bim = { version = "0.1.0", path = "../pindesk-bim" }
 pindesk-replanteo = { path = "../pindesk-replanteo" }
+lector-nubes = { path = "../../librerias/lector-nubes" }
 # Medir una foto del chat (su lienzo propio, B9) y leer las de un croquis
 # 3D: el mismo crate que Windows (ya estaba en el arbol por `pindesk-ia`).
 pindesk-codec = { path = "../pindesk-codec" }

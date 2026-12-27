@@ -31,6 +31,7 @@ enum HojaCompartir {
     /// `almacen` hace falta para leer los mensajes y los proyectos.
     static func abrir(_ cosa: CosaCompartida, almacen: Almacen?) {
         let modelo = ModeloHojaCompartir()
+        modelo.origen = OrigenDeLoCompartido.de(cosa)
         let host = ArribaUIKit.presentar(estilo: .formSheet, tamano: CGSize(width: 580, height: 680)) { cerrar in
             VistaHojaCompartir(modelo: modelo, cerrar: cerrar)
         }
@@ -68,6 +69,43 @@ enum SalidaHoja {
     case imprimir
     /// «Enviar a un aparato cercano», con un QR.
     case cercano
+    /// A su mismo chat, como respuesta a lo que se comparte.
+    case pindesk
+}
+
+/// **De donde sale lo que se comparte**: su chat y, si es una sola cosa, su
+/// mensaje (a el se contesta).
+struct OrigenDeLoCompartido {
+    var chat: String?
+    var mensaje: String?
+    /// Un fichero abierto en un visor que no lleva su chat: se busca.
+    var fichero: URL?
+
+    @MainActor
+    static func de(_ cosa: CosaCompartida) -> OrigenDeLoCompartido {
+        switch cosa {
+        case let .mensajes(chat, _, ms): return .init(chat: chat, mensaje: ms.count == 1 ? ms[0].id : nil)
+        case let .proyectos(ps): return .init(chat: ps.count == 1 ? ps[0].id : nil)
+        case let .documento(url): return .init(fichero: url)
+        case .ficheros, .imagen, .preparado: break
+        }
+        switch Navegacion.compartida.visor {
+        case let .lienzo(chat, m, _): return .init(chat: chat, mensaje: m?.id)
+        case let .documento(url, _, chat, m): return .init(chat: chat, mensaje: m?.id, fichero: url)
+        case let .nota(chat, m), let .hoja(chat, m): return .init(chat: chat, mensaje: m.id)
+        case let .plano(url, _), let .modelo3d(url, _): return .init(fichero: url)
+        case let .medio(url, _), let .vistaRapida(url): return .init(fichero: url)
+        case nil: return .init()
+        }
+    }
+
+    /// El chat y el mensaje; sin chat, «Mensajes guardados». Lee disco.
+    static func buscar(_ o: OrigenDeLoCompartido, _ nucleo: Nucleo, guardados: String?) -> (chat: String, mensaje: String?)? {
+        if o.mensaje == nil || o.chat == nil, let f = o.fichero, let m = nucleo.mensajeDelArchivo(ruta: f.path) {
+            return (m.chat, m.mensaje)
+        }
+        return (o.chat ?? guardados).map { ($0, o.mensaje) }
+    }
 }
 
 @MainActor
@@ -88,6 +126,10 @@ final class ModeloHojaCompartir: ObservableObject {
     private let carpetaBase = FileManager.default.temporaryDirectory
         .appendingPathComponent("pixpin-compartir", isDirectory: true)
     var cerrar: () -> Void = {}
+    var origen = OrigenDeLoCompartido()
+    /// Lo que se acaba de guardar en el chat, para abrirlo, y de que ficheros.
+    @Published private(set) var enElChat: (chat: String, mensaje: MensajeChat, de: [URL])?
+    private var guardando = false
     /// La vista desde la que sale la hoja del sistema (la pone la vista).
     weak var anclaje: UIView?
 
@@ -212,8 +254,55 @@ final class ModeloHojaCompartir: ObservableObject {
             avisar("Copiado al portapapeles")
         case .cercano:
             EnviarConQR.enviar(hecho)
+        case .pindesk:
+            guardarEnElChat(hecho)
         case .imprimir:
             break
+        }
+    }
+
+    /// Si lo elegido ahora ya esta en el chat (entonces el boton lo abre).
+    var yaEnElChat: Bool { hecho != nil && enElChat?.de == hecho }
+
+    /// **A su chat, como respuesta** a aquello de lo que sale (el usuario,
+    /// 27-dic-2026): el PDF de un lienzo, debajo de su lienzo.
+    private func guardarEnElChat(_ urls: [URL]) {
+        if yaEnElChat, let e = enElChat { return abrirDelChat(e.chat, e.mensaje) }
+        guard !guardando, let almacen = HacerPedidos.compartidos.almacenDeLaApp else { return }
+        guardando = true
+        let nucleo = almacen.nucleo, origen = self.origen
+        Task {
+            defer { guardando = false }
+            if almacen.chats.isEmpty { await almacen.cargarChats() }
+            let guardados = almacen.chats.first(where: \.esGuardados)?.id
+            let r = await Task.detached(priority: .userInitiated) { () -> Result<(String, [MensajeChat]), Error> in
+                Result {
+                    guard let d = OrigenDeLoCompartido.buscar(origen, nucleo, guardados: guardados) else { throw ErrorCompartir.nada }
+                    return (d.chat, try urls.map {
+                        try nucleo.adjuntarEnRespuesta(chat: d.chat, rutaOrigen: $0.path, nombre: $0.lastPathComponent, respondeA: d.mensaje)
+                    })
+                }
+            }.value
+            switch r {
+            case let .success((chat, ms)):
+                guard let primero = ms.first else { return }
+                if almacen.mensajes[chat] != nil { almacen.anadir(ms, en: chat) }
+                NotificationCenter.default.post(name: .pixpinCambioLocal, object: nil)
+                enElChat = (chat, primero, urls)
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                avisar("Guardado en «\(almacen.chats.first { $0.id == chat }?.nombre ?? "PinDesk")»")
+            case let .failure(e):
+                avisar(e.localizedDescription)
+            }
+        }
+    }
+
+    private func abrirDelChat(_ chat: String, _ m: MensajeChat) {
+        guard let almacen = HacerPedidos.compartidos.almacenDeLaApp, let ruta = m.ruta else { return }
+        Task {
+            guard let url = await almacen.url(deRuta: ruta, en: chat) else { return }
+            cerrar()
+            Navegacion.compartida.abrirFichero(url, titulo: m.nombre, chat: chat, mensaje: m)
         }
     }
 
@@ -487,6 +576,9 @@ struct VistaHojaCompartir: View {
     private var pieDeHoja: some View {
         VStack(spacing: 14) {
             HStack(alignment: .top, spacing: 6) {
+                salida(modelo.yaEnElChat ? "Abrir" : "Chat de PinDesk", modelo.yaEnElChat ? "checkmark.message.fill" : "bubble.left.and.text.bubble.right",
+                       .pindesk)
+                    .accessibilityLabel(modelo.yaEnElChat ? "Abrir lo guardado en el chat" : "Guardar en el chat de PinDesk")
                 salida("Aparato cercano", "qrcode", .cercano)
                 salida(Lengua.t("chat-copiar"), "doc.on.doc", .copiar)
                 salida("Guardar", "folder", .guardar)

@@ -13759,6 +13759,197 @@ public func FfiConverterTypeNavegadorMac_lower(_ value: NavegadorMac) -> UInt64 
 
 
 
+public protocol NubeAppleProtocol: AnyObject, Sendable {
+    
+    /**
+     * 2 bytes por punto: la intensidad y la clase.
+     */
+    func atributos()  -> Data
+    
+    /**
+     * **El punto que se toca**: de los que caen a menos de `cerca` pixeles de
+     * `(x, y)`, el de delante (y no el de detras que se ve por un hueco).
+     */
+    func elegir(camara: Camara3d, x: Double, y: Double, ancho: UInt32, alto: UInt32, cerca: Double, radio: Double)  -> Punto3d?
+    
+    func resumen()  -> ResumenNube
+    
+    /**
+     * 16 bytes por punto: el sitio (3 `f32`) y el color (RGBA).
+     */
+    func vertices()  -> Data
+    
+}
+open class NubeApple: NubeAppleProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_pixpin_nucleo_fn_clone_nubeapple(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_pixpin_nucleo_fn_free_nubeapple(handle, $0) }
+    }
+
+    
+    /**
+     * **Lee la nube** con `tope` puntos como mucho. Bloquea (usa todos los
+     * nucleos): fuera del hilo principal.
+     */
+public static func abrir(ruta: String, tope: UInt32)throws  -> NubeApple  {
+    return try  FfiConverterTypeNubeApple_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_constructor_nubeapple_abrir(
+        FfiConverterString.lower(ruta),
+        FfiConverterUInt32.lower(tope),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+    /**
+     * 2 bytes por punto: la intensidad y la clase.
+     */
+open func atributos() -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nubeapple_atributos(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **El punto que se toca**: de los que caen a menos de `cerca` pixeles de
+     * `(x, y)`, el de delante (y no el de detras que se ve por un hueco).
+     */
+open func elegir(camara: Camara3d, x: Double, y: Double, ancho: UInt32, alto: UInt32, cerca: Double, radio: Double) -> Punto3d?  {
+    return try!  FfiConverterOptionTypePunto3d.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nubeapple_elegir(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCamara3d_lower(camara),
+        FfiConverterDouble.lower(x),
+        FfiConverterDouble.lower(y),
+        FfiConverterUInt32.lower(ancho),
+        FfiConverterUInt32.lower(alto),
+        FfiConverterDouble.lower(cerca),
+        FfiConverterDouble.lower(radio),uniffiCallStatus
+    )
+})
+}
+    
+open func resumen() -> ResumenNube  {
+    return try!  FfiConverterTypeResumenNube_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nubeapple_resumen(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * 16 bytes por punto: el sitio (3 `f32`) y el color (RGBA).
+     */
+open func vertices() -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nubeapple_vertices(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNubeApple: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = NubeApple
+
+    public static func lift(_ handle: UInt64) throws -> NubeApple {
+        return NubeApple(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: NubeApple) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NubeApple {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: NubeApple, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNubeApple_lift(_ handle: UInt64) throws -> NubeApple {
+    return try FfiConverterTypeNubeApple.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNubeApple_lower(_ value: NubeApple) -> UInt64 {
+    return FfiConverterTypeNubeApple.lower(value)
+}
+
+
+
+
+
+
 /**
  * **Una carpeta de datos de PixPin abierta**: el objeto con el que trabaja
  * Swift. Es barato de crear y se puede usar desde varios hilos.
@@ -13793,6 +13984,13 @@ public protocol NucleoProtocol: AnyObject, Sendable {
      * fuera del hilo principal.
      */
     func adjuntar(chat: String, rutaOrigen: String, nombre: String?) throws  -> MensajeChat
+    
+    /**
+     * **Lo exportado de un mensaje, de vuelta a su chat**: como
+     * [`Nucleo::adjuntar`], contestando a `responde_a` (el lienzo del que
+     * sale un PDF). Sin el, o si ya no esta en el chat, un adjunto normal.
+     */
+    func adjuntarEnRespuesta(chat: String, rutaOrigen: String, nombre: String?, respondeA: String?) throws  -> MensajeChat
     
     /**
      * **Adjunta un proyecto entero** al chat `chat` (la hoja «+» de
@@ -17051,6 +17249,24 @@ open func adjuntar(chat: String, rutaOrigen: String, nombre: String?)throws  -> 
         FfiConverterString.lower(chat),
         FfiConverterString.lower(rutaOrigen),
         FfiConverterOptionString.lower(nombre),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Lo exportado de un mensaje, de vuelta a su chat**: como
+     * [`Nucleo::adjuntar`], contestando a `responde_a` (el lienzo del que
+     * sale un PDF). Sin el, o si ya no esta en el chat, un adjunto normal.
+     */
+open func adjuntarEnRespuesta(chat: String, rutaOrigen: String, nombre: String?, respondeA: String?)throws  -> MensajeChat  {
+    return try  FfiConverterTypeMensajeChat_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_adjuntar_en_respuesta(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chat),
+        FfiConverterString.lower(rutaOrigen),
+        FfiConverterOptionString.lower(nombre),
+        FfiConverterOptionString.lower(respondeA),uniffiCallStatus
     )
 })
 }
@@ -67293,6 +67509,93 @@ public func FfiConverterTypeResumenModelo3d_lower(_ value: ResumenModelo3d) -> R
 
 
 /**
+ * Lo que se sabe de la nube al abrirla.
+ */
+public struct ResumenNube: Equatable, Hashable {
+    public var formato: String
+    /**
+     * Los puntos del fichero, y los que se ensenan.
+     */
+    public var total: UInt64
+    public var cuantos: UInt64
+    public var origen: Punto3d
+    public var caja: Caja3d
+    public var conColor: Bool
+    public var conIntensidad: Bool
+    public var conClases: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(formato: String, 
+        /**
+         * Los puntos del fichero, y los que se ensenan.
+         */total: UInt64, cuantos: UInt64, origen: Punto3d, caja: Caja3d, conColor: Bool, conIntensidad: Bool, conClases: Bool) {
+        self.formato = formato
+        self.total = total
+        self.cuantos = cuantos
+        self.origen = origen
+        self.caja = caja
+        self.conColor = conColor
+        self.conIntensidad = conIntensidad
+        self.conClases = conClases
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ResumenNube: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeResumenNube: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ResumenNube {
+        return
+            try ResumenNube(
+                formato: FfiConverterString.read(from: &buf), 
+                total: FfiConverterUInt64.read(from: &buf), 
+                cuantos: FfiConverterUInt64.read(from: &buf), 
+                origen: FfiConverterTypePunto3d.read(from: &buf), 
+                caja: FfiConverterTypeCaja3d.read(from: &buf), 
+                conColor: FfiConverterBool.read(from: &buf), 
+                conIntensidad: FfiConverterBool.read(from: &buf), 
+                conClases: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ResumenNube, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.formato, into: &buf)
+        FfiConverterUInt64.write(value.total, into: &buf)
+        FfiConverterUInt64.write(value.cuantos, into: &buf)
+        FfiConverterTypePunto3d.write(value.origen, into: &buf)
+        FfiConverterTypeCaja3d.write(value.caja, into: &buf)
+        FfiConverterBool.write(value.conColor, into: &buf)
+        FfiConverterBool.write(value.conIntensidad, into: &buf)
+        FfiConverterBool.write(value.conClases, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeResumenNube_lift(_ buf: RustBuffer) throws -> ResumenNube {
+    return try FfiConverterTypeResumenNube.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeResumenNube_lower(_ value: ResumenNube) -> RustBuffer {
+    return FfiConverterTypeResumenNube.lower(value)
+}
+
+
+/**
  * Lo que paso en una vuelta con una persona.
  */
 public struct ResumenPersona: Equatable, Hashable {
@@ -87087,6 +87390,30 @@ fileprivate struct FfiConverterOptionTypePropuestaIaMac: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypePunto3d: FfiConverterRustBuffer {
+    typealias SwiftType = Punto3d?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePunto3d.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePunto3d.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypePuntoPlano: FfiConverterRustBuffer {
     typealias SwiftType = PuntoPlano?
 
@@ -100284,6 +100611,39 @@ public func nubeLlaveValida(llave: String) -> Bool  {
 })
 }
 /**
+ * Una de ellas, como los demas modelos 3D. Bloquea.
+ */
+public func abrirMallaDeEscaner(ruta: String)throws  -> Modelo3dApple  {
+    return try  FfiConverterTypeModelo3dApple_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_abrir_malla_de_escaner(
+        FfiConverterString.lower(ruta),uniffiCallStatus
+    )
+})
+}
+/**
+ * Si `ruta` es una malla de las que lee `lector-nubes` (glTF, GLB, 3MF, OFF).
+ */
+public func esMallaDeEscaner(ruta: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_es_malla_de_escaner(
+        FfiConverterString.lower(ruta),uniffiCallStatus
+    )
+})
+}
+/**
+ * Si `ruta` se abre como nube de puntos (un PLY, solo si no trae caras).
+ */
+public func esNubeDePuntos(ruta: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_es_nube_de_puntos(
+        FfiConverterString.lower(ruta),uniffiCallStatus
+    )
+})
+}
+/**
  * **Si el fichero de `ruta` se abre como pagina de obra**: un `.xer`, un
  * `.bc3`, un original de MS Project o su `.xml`.
  */
@@ -102382,6 +102742,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_nube_llave_valida() != 50376) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_func_abrir_malla_de_escaner() != 37246) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_es_malla_de_escaner() != 61295) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_es_nube_de_puntos() != 28932) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_func_es_de_obra() != 36212) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -102608,6 +102977,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_adjuntar() != 27442) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_adjuntar_en_respuesta() != 17653) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_adjuntar_proyecto() != 22098) {
@@ -105391,6 +105763,18 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_sesionnota_titulo() != 36375) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nubeapple_atributos() != 15043) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nubeapple_elegir() != 41619) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nubeapple_resumen() != 20052) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nubeapple_vertices() != 17884) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_documentooffice_bytes_de_medio() != 40772) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -105920,6 +106304,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_constructor_ritmodelvideo_nuevo() != 40571) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_constructor_nubeapple_abrir() != 65402) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_constructor_documentooffice_abrir() != 54506) {

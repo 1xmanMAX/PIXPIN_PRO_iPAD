@@ -201,6 +201,7 @@ pub mod mudanza;
 pub mod nota_rica;
 pub mod notas;
 pub mod nube;
+pub mod nubes;
 pub mod office;
 pub mod opciones_del_mensaje;
 pub mod paginas;

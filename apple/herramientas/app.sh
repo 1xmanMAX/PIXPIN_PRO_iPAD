@@ -269,6 +269,25 @@ capturas)
             xcrun simctl io "$udid" screenshot "$DIST/capturas/plano-$de$modo.png" >/dev/null 2>&1 || true
         done
         # Textos girados: uno en un plano (buscarlo) y dos en un lienzo.
+        # Un terreno con una casa, como nube con su color; y un GLB con su foto.
+        python3 - > "$datos/Documents/terreno.xyz" <<'FIN'
+import math, random
+random.seed(4)
+def p(x, y, z, c): print(f"{500000+x:.3f} {8000000+y:.3f} {z:.3f} {c[0]} {c[1]} {c[2]}")
+for _ in range(160000):
+    x, y = random.uniform(0, 60), random.uniform(0, 40)
+    z = 100 + 3 * math.sin(x / 9) + 2 * math.cos(y / 7)
+    k = random.randint(-12, 12)
+    p(x, y, z, (110 + k, 140 + k, 80 + k) if abs(y - 20) > 3 else (120 + k, 118 + k, 115 + k))
+for _ in range(60000):
+    a, b, h = random.uniform(0, 12), random.uniform(0, 9), random.uniform(0, 6)
+    x, y = [(a, 0), (a, 9), (0, b), (12, b)][random.randrange(4)]
+    p(20 + x, 26 + y, 101 + h, (205, 190, 165))
+for _ in range(30000):
+    a, b = random.uniform(0, 12), random.uniform(0, 9)
+    p(20 + a, 26 + b, 107 + 2.4 * (1 - abs(b - 4.5) / 4.5), (170, 80, 60))
+FIN
+        cp "$APPLE/librerias/lector-nubes/tests/muestras/BoxTextured.glb" "$datos/Documents/caja.glb"
         cp "$APPLE/herramientas/lienzo-web-de-muestra.html" "$datos/Documents/lienzo-web.html"
         printf '0\nSECTION\n2\nENTITIES\n0\nTEXT\n8\n0\n10\n5\n20\n7\n30\n0\n40\n2.5\n1\nJIRON HUASCAR\n50\n20\n0\nTEXT\n8\n0\n10\n25\n20\n-12\n30\n0\n40\n2.5\n1\nJIRON MAMA OCLLO\n50\n48\n0\nLINE\n8\n0\n10\n0\n20\n-15\n30\n0\n11\n50\n21\n25\n31\n0\n0\nENDSEC\n0\nEOF\n' > "$datos/Documents/girado.dxf"
         python3 - "$datos/Documents/girado.excalidraw" <<'FIN'
@@ -282,7 +301,7 @@ json.dump(dict(type="excalidraw", version=2, source="muestra", elements=v, appSt
 FIN
         # Un PDF a media lectura (sin barras), anotando, y un levantamiento con sus simbolos.
         python3 "$APPLE/herramientas/levantamiento-de-muestra.py" > "$datos/Documents/levantamiento.csv"
-        for foto in "muestra.pdf leyendo" "muestra.pdf tintas" "muestra.pdf estilo" "muestra.ifc paseo" "muestra.xlsx leyendo-xlsx" "muestra.md elegido" "muestra.pdf hojas" "muestra.pdf limpio" "muestra.pdf dejado" "muestra.pdf limpio-cerrado" "letras-cad.dxf limpio-dwg" "muestra.pdf compartir" "muestra.pdf buscar" "girado.dxf buscar-dwg" "girado.excalidraw girado" "lienzo-web.html web" "lienzo-web.html limpio-web" "muestra.html limpio-html" "muestra.docx espacios" "muestra.epub leyendo-epub" "levantamiento.csv puntos" "levantamiento.csv puntos-lista" "letras-cad.dxf letras"; do
+        for foto in "muestra.pdf leyendo" "muestra.pdf tintas" "muestra.pdf estilo" "muestra.ifc paseo" "muestra.xlsx leyendo-xlsx" "muestra.md elegido" "muestra.pdf hojas" "muestra.pdf limpio" "muestra.pdf dejado" "muestra.pdf limpio-cerrado" "letras-cad.dxf limpio-dwg" "muestra.pdf compartir" "muestra.pdf buscar" "girado.dxf buscar-dwg" "girado.excalidraw girado" "terreno.xyz nube" "terreno.xyz nube-altura" "caja.glb glb" "lienzo-web.html web" "lienzo-web.html limpio-web" "muestra.html limpio-html" "muestra.docx espacios" "muestra.epub leyendo-epub" "levantamiento.csv puntos" "levantamiento.csv puntos-lista" "letras-cad.dxf letras"; do
             read -r nombre modo <<< "$foto"
             xcrun simctl terminate "$udid" $ID 2>/dev/null || true
             xcrun simctl launch "$udid" $ID -PixPinAbrir "$nombre" -PixPinModo "$(sed "s/-xlsx$//;s/-dwg$//;s/^limpio-.*tml$/limpio/;s/^limpio-web$/limpio/" <<< "$modo")" \

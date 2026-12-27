@@ -86,6 +86,24 @@ impl Nucleo {
         self.adjuntar_con(chat, ruta_origen, nombre, |_| {})
     }
 
+    /// **Lo exportado de un mensaje, de vuelta a su chat**: como
+    /// [`Nucleo::adjuntar`], contestando a `responde_a` (el lienzo del que
+    /// sale un PDF). Sin el, o si ya no esta en el chat, un adjunto normal.
+    pub fn adjuntar_en_respuesta(
+        &self,
+        chat: String,
+        ruta_origen: String,
+        nombre: Option<String>,
+        responde_a: Option<String>,
+    ) -> Result<MensajeChat, ErrorNucleo> {
+        let citado = responde_a.filter(|id| {
+            validar_chat(&chat).is_ok()
+                && cuaderno::Cuaderno::leer_de(&almacen::carpeta(self.ruta(), &chat))
+                    .is_ok_and(|c| c.mensajes.iter().any(|m| m.id == *id))
+        });
+        self.adjuntar_con(chat, ruta_origen, nombre, |m| m.responde_a = citado)
+    }
+
     /// **Adjunta un proyecto entero** al chat `chat` (la hoja «+» de
     /// Windows, `AdjProyecto`): no se copia, es la puerta a lo que ya existe
     /// (un mensaje `PROYECTO` con `referencia` = el id del otro chat).
@@ -304,5 +322,25 @@ mod pruebas {
         assert!(!ruta_valida("archivos/../../x"));
         assert!(!ruta_valida("archivos\\..\\x"));
         assert!(!ruta_valida("a\0b"));
+    }
+
+    #[test]
+    fn lo_exportado_vuelve_como_respuesta() {
+        let raiz = std::env::temp_dir().join(format!("pindesk-respuesta-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&raiz);
+        std::fs::create_dir_all(&raiz).unwrap();
+        let n = Nucleo::abrir(raiz.display().to_string(), "Prueba".into()).unwrap();
+        let chat = n.crear_chat("Obra".into()).unwrap().id;
+        let de = n.escribir_nota(chat.clone(), "El plano".into(), None).unwrap();
+        let pdf = raiz.join("plano.pdf");
+        std::fs::write(&pdf, b"%PDF-1.4").unwrap();
+        let ruta = pdf.display().to_string();
+        let m = n.adjuntar_en_respuesta(chat.clone(), ruta.clone(), None, Some(de.id.clone())).unwrap();
+        assert_eq!(m.responde_a.as_deref(), Some(de.id.as_str()));
+        assert_eq!(m.nombre, "plano.pdf");
+        // A uno que ya no esta: entra igual, sin cita rota.
+        let m = n.adjuntar_en_respuesta(chat, ruta, None, Some("no-esta".into())).unwrap();
+        assert_eq!(m.responde_a, None);
+        let _ = std::fs::remove_dir_all(&raiz);
     }
 }
