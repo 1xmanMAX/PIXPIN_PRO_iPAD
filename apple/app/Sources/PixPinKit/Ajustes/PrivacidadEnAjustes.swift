@@ -5,10 +5,11 @@
 import SwiftUI
 import UIKit
 
-/// Lo publicado por quien hace la app. Sin direccion no sale su fila.
+/// Lo publicado por quien hace la app (repositorio `1xmanMAX.github.io`). Si
+/// la app manda algo nuevo fuera, hay que decirlo tambien alli.
 enum PaginasLegales {
-    static let privacidad: URL? = nil
-    static let condiciones: URL? = nil
+    static let privacidad = URL(string: "https://mairumax.me/pindesk-ios-privacidad.html")
+    static let condiciones = URL(string: "https://mairumax.me/pindesk-ios-condiciones.html")
 }
 
 struct SeccionPrivacidad: View {

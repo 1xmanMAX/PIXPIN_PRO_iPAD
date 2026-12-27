@@ -24,6 +24,8 @@ El primero, **PinDesk**, lleva marcadas además estas tres casillas: **Time Sens
 
 1. **Apps › «+» › Nueva app**: iOS, idioma Español, el Bundle ID `io.github.1xmanmax.pindesk` y un SKU
    cualquiera (`pindesk`). El identificador no se puede cambiar después de publicar.
+   En su ficha, la política de privacidad es `https://mairumax.me/pindesk-ios-privacidad.html` y la página de
+   ayuda (*Support URL*), `https://mairumax.me/pindesk-ios-condiciones.html`.
 2. **Usuarios y acceso › Integraciones › Team Keys › Generar clave**, con acceso **Admin** (con uno menor
    puede no dejar firmar en la nube). Se descarga un `.p8`: guárdalo, puede que solo deje bajarlo una vez.
 
