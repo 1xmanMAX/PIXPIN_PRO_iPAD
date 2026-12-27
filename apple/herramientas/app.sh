@@ -269,6 +269,7 @@ capturas)
             xcrun simctl io "$udid" screenshot "$DIST/capturas/plano-$de$modo.png" >/dev/null 2>&1 || true
         done
         # Textos girados: uno en un plano (buscarlo) y dos en un lienzo.
+        cp "$APPLE/herramientas/lienzo-web-de-muestra.html" "$datos/Documents/lienzo-web.html"
         printf '0\nSECTION\n2\nENTITIES\n0\nTEXT\n8\n0\n10\n5\n20\n7\n30\n0\n40\n2.5\n1\nJIRON HUASCAR\n50\n20\n0\nTEXT\n8\n0\n10\n25\n20\n-12\n30\n0\n40\n2.5\n1\nJIRON MAMA OCLLO\n50\n48\n0\nLINE\n8\n0\n10\n0\n20\n-15\n30\n0\n11\n50\n21\n25\n31\n0\n0\nENDSEC\n0\nEOF\n' > "$datos/Documents/girado.dxf"
         python3 - "$datos/Documents/girado.excalidraw" <<'FIN'
 import json, sys
@@ -281,10 +282,10 @@ json.dump(dict(type="excalidraw", version=2, source="muestra", elements=v, appSt
 FIN
         # Un PDF a media lectura (sin barras), anotando, y un levantamiento con sus simbolos.
         python3 "$APPLE/herramientas/levantamiento-de-muestra.py" > "$datos/Documents/levantamiento.csv"
-        for foto in "muestra.pdf leyendo" "muestra.pdf tintas" "muestra.pdf estilo" "muestra.ifc paseo" "muestra.xlsx leyendo-xlsx" "muestra.md elegido" "muestra.pdf hojas" "muestra.pdf limpio" "muestra.pdf dejado" "muestra.pdf limpio-cerrado" "letras-cad.dxf limpio-dwg" "muestra.pdf compartir" "muestra.pdf buscar" "girado.dxf buscar-dwg" "girado.excalidraw girado" "muestra.docx espacios" "muestra.epub leyendo-epub" "levantamiento.csv puntos" "levantamiento.csv puntos-lista" "letras-cad.dxf letras"; do
+        for foto in "muestra.pdf leyendo" "muestra.pdf tintas" "muestra.pdf estilo" "muestra.ifc paseo" "muestra.xlsx leyendo-xlsx" "muestra.md elegido" "muestra.pdf hojas" "muestra.pdf limpio" "muestra.pdf dejado" "muestra.pdf limpio-cerrado" "letras-cad.dxf limpio-dwg" "muestra.pdf compartir" "muestra.pdf buscar" "girado.dxf buscar-dwg" "girado.excalidraw girado" "lienzo-web.html web" "lienzo-web.html limpio-web" "muestra.html limpio-html" "muestra.docx espacios" "muestra.epub leyendo-epub" "levantamiento.csv puntos" "levantamiento.csv puntos-lista" "letras-cad.dxf letras"; do
             read -r nombre modo <<< "$foto"
             xcrun simctl terminate "$udid" $ID 2>/dev/null || true
-            xcrun simctl launch "$udid" $ID -PixPinAbrir "$nombre" -PixPinModo "$(sed "s/-xlsx$//;s/-dwg$//" <<< "$modo")" \
+            xcrun simctl launch "$udid" $ID -PixPinAbrir "$nombre" -PixPinModo "$(sed "s/-xlsx$//;s/-dwg$//;s/^limpio-.*tml$/limpio/;s/^limpio-web$/limpio/" <<< "$modo")" \
                 -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
             sleep 9
             xcrun simctl io "$udid" screenshot "$DIST/capturas/visor-$de$modo.png" >/dev/null 2>&1 || true

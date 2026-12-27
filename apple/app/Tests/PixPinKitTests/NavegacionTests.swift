@@ -121,6 +121,19 @@ final class NavegacionTests: XCTestCase {
         XCTAssertEqual(g[1].x - g[0].x, -(g[1].y - g[0].y), accuracy: 0.01)
     }
 
+    /// «Abrir con»: se trabaja con una copia, y el mismo archivo se reconoce.
+    func testAbrirConTrabajaConUnaCopia() async throws {
+        let f = FileManager.default.temporaryDirectory.appendingPathComponent("lienzo-\(UUID().uuidString).html")
+        try Data("<p>hola</p>".utf8).write(to: f)
+        let c = await AbrirFicheroDeFuera.copia(de: f)
+        XCTAssertNotEqual(c, f)
+        XCTAssertEqual(c.lastPathComponent, f.lastPathComponent)
+        XCTAssertNotNil(AbrirFicheroDeFuera.huella(f))
+        XCTAssertEqual(AbrirFicheroDeFuera.huella(c), AbrirFicheroDeFuera.huella(f))
+        try Data("<p>otra</p>".utf8).write(to: c)
+        XCTAssertNotEqual(AbrirFicheroDeFuera.huella(c), AbrirFicheroDeFuera.huella(f))
+    }
+
     /// Buscar en un visor: el siguiente da la vuelta, y sin tildes se encuentra.
     func testBuscarEnUnVisor() {
         XCTAssertEqual(BuscarEnElVisor.otro(nil, 1, de: 3), 0)

@@ -20,7 +20,11 @@ import WebKit
 
 @MainActor
 final class ControladorHtmlIPad: NSObject, ObservableObject {
-    let web: WKWebView
+    let web: PaginaHtml
+    /// La pagina ocupa la pantalla y no se desplaza (un lienzo compartido, un
+    /// juego): va de borde a borde, y sus barras saben lo que tapa la nuestra.
+    @Published private(set) var aPantalla = false
+    private let dedos = DedosQueMueven()
     let modelo = ModeloLectorIPad()
     /// El fichero y el nucleo (sin nucleo, no hay tinta).
     private(set) var url: URL?
@@ -76,11 +80,13 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
                                                                 forMainFrameOnly: true))
         let mensajero = MensajeroMarcasHtml()
         config.userContentController.add(mensajero, name: "pixpinMarcas")
-        web = WKWebView(frame: .zero, configuration: config)
+        web = PaginaHtml(frame: .zero, configuration: config)
         web.allowsBackForwardNavigationGestures = true
         web.isOpaque = false
         super.init()
         BuscarEnLaWeb.enganchar(web, buscador)
+        dedos.seMueveSolo = { [weak self] in self?.aPantalla == true }
+        dedos.poner(en: web, quietud)
         buscador.invitacion = "Buscar en la página"
         ponerTono(noche: ModoNoche.compartido.activo)
         mensajero.controlador = self
@@ -191,8 +197,32 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
         web.evaluateJavaScript(js, completionHandler: nil)
     }
 
+    /// Si la pagina es de las que ocupan la pantalla. A las compartidas desde
+    /// PinDesk se les dice ademas donde empezar lo que va arriba.
+    private static let mirarLaPantalla = """
+    (function(){var e=document.documentElement,b=document.body;if(!b)return false;
+    var m=document.querySelector('meta[name=viewport]'),cubre=!!m&&/viewport-fit\\s*=\\s*cover/.test(m.content);
+    var fija=getComputedStyle(e).overflowY==='hidden'||getComputedStyle(b).overflowY==='hidden';
+    if(Math.max(e.scrollHeight,b.scrollHeight)>innerHeight+4||!(fija||cubre))return false;
+    if(!m){m=document.createElement('meta');m.name='viewport';m.content='width=device-width,initial-scale=1';document.head.appendChild(m);}
+    if(!cubre)m.content+=',viewport-fit=cover';
+    if(document.getElementById('lienzo')&&document.getElementById('pizarra')&&!document.getElementById('pindesk-huecos')){
+      var s=document.createElement('style');s.id='pindesk-huecos';var h='env(safe-area-inset-top)';
+      s.textContent='@media screen{.hoja[data-tipo=nota]{padding-top:'+h+';box-sizing:border-box}.hoja[data-tipo=nota]>.tinta{top:'+h+'}'
+        +'.hoja[data-tipo=tabla]{top:'+h+'}#aviso{top:calc(18px + '+h+')}#indice-fijo{top:calc(12px + '+h+')}'
+        +'@media (min-width:601px){#cajon{top:calc(12px + '+h+')}}}';
+      document.head.appendChild(s);dispatchEvent(new Event('resize'));}
+    return true;})()
+    """
+
     /// La pagina termino de cargar: la tinta otra vez dentro.
     func alCargar() {
+        web.evaluateJavaScript(Self.mirarLaPantalla) { [weak self] r, _ in
+            MainActor.assumeIsolated {
+                let si = (r as? Bool) == true
+                if self?.aPantalla != si { self?.aPantalla = si }
+            }
+        }
         enviado = nil
         enviarALaPagina()
         enviarMarcos()
@@ -806,6 +836,9 @@ private struct WebHtmlIPad: UIViewRepresentable {
     /// Lo que tapan la barra y el reloj, y la barra de casa.
     let arriba: CGFloat
     let abajo: CGFloat
+    /// De borde a borde, y lo que tapa nuestra barra encima del reloj.
+    let aPantalla: Bool
+    let barra: CGFloat
 
     func makeCoordinator() -> Delegado { Delegado(controlador: controlador, noche: noche, negro: negro) }
 
@@ -815,7 +848,8 @@ private struct WebHtmlIPad: UIViewRepresentable {
     }
 
     func updateUIView(_ v: WKWebView, context: Context) {
-        v.scrollView.ponerHueco(arriba: arriba, abajo: abajo)
+        v.scrollView.ponerHueco(arriba: aPantalla ? 0 : arriba, abajo: aPantalla ? 0 : abajo)
+        controlador.web.barra = aPantalla ? barra : 0
         if context.coordinator.noche != noche || context.coordinator.negro != negro {
             context.coordinator.negro = negro
             context.coordinator.noche = noche
@@ -853,6 +887,24 @@ private struct WebHtmlIPad: UIViewRepresentable {
     }
 }
 
+/// La pagina, que cuenta nuestra barra como parte de lo que tapa el telefono:
+/// las que ocupan la pantalla ponen lo suyo dentro de ese borde.
+final class PaginaHtml: WKWebView {
+    var barra: CGFloat = 0 {
+        didSet {
+            guard barra != oldValue else { return }
+            safeAreaInsetsDidChange()
+            setNeedsLayout()
+        }
+    }
+
+    override var safeAreaInsets: UIEdgeInsets {
+        var s = super.safeAreaInsets
+        s.top += barra
+        return s
+    }
+}
+
 struct VisorHtmlIPad: View {
     let url: URL
     let titulo: String
@@ -883,9 +935,11 @@ private struct CuerpoHtmlIPad: View {
             // De borde a borde: la barra y el reloj van encima.
             GeometryReader { geo in
                 WebHtmlIPad(controlador: c, noche: noche.activo, negro: noche.negro,
-                            arriba: AltoPastillaLector.bajo(clase)
+                            // A pantalla completa, sin guardar sitio a la barra.
+                            arriba: (quietud.limpio ? 0 : AltoPastillaLector.bajo(clase))
                                 + MargenDelReloj.arriba(geo.safeAreaInsets.top, ancho: geo.size.width),
-                            abajo: geo.safeAreaInsets.bottom)
+                            abajo: geo.safeAreaInsets.bottom,
+                            aPantalla: c.aPantalla, barra: quietud.limpio ? 0 : AltoPastillaLector.bajo(clase))
                     .overlay { CapaTintaWebVista(controlador: c).allowsHitTesting(false) }
                     .ignoresSafeArea(edges: .vertical)
             }
@@ -898,6 +952,9 @@ private struct CuerpoHtmlIPad: View {
                     .help("Exportar")
                     .accessibilityLabel("Compartir")
             } mas: {
+                Button { quietud.limpiar() } label: {
+                    Label("Pantalla completa", systemImage: "arrow.up.left.and.arrow.down.right")
+                }
                 Button { c.web.reload() } label: { Label("Volver a cargar", systemImage: "arrow.clockwise") }
             }
             .conBuscador(c.buscador)
@@ -914,9 +971,13 @@ private struct CuerpoHtmlIPad: View {
             }
             .modifier(SobreLasTintas(modelo: c.modelo))
             .seVaAlMoverse(quietud.moviendo)
-            RielHojaIPad(c: c, modelo: c.modelo, marcos: c.marcos)
-                .rielCentrado(margen: AltoPastillaLector.bajo(clase) + 8)
-                .seVaAlMoverse(quietud.moviendo)
+            // Las que ocupan la pantalla traen sus herramientas, y lo pintado
+            // encima no seguiria a lo que ellas mueven.
+            if !c.aPantalla {
+                RielHojaIPad(c: c, modelo: c.modelo, marcos: c.marcos)
+                    .rielCentrado(margen: AltoPastillaLector.bajo(clase) + 8)
+                    .seVaAlMoverse(quietud.moviendo)
+            }
             TintasDeHoja(c: c, modelo: c.modelo, arriba: AltoPastillaLector.bajo(clase))
                 .seVaAlMoverse(quietud.moviendo)
             if let aviso = c.aviso {

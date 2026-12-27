@@ -365,3 +365,16 @@ mod pruebas {
         ));
     }
 }
+
+#[cfg(test)]
+mod muestra_web {
+    #[test]
+    fn un_lienzo_de_muestra_como_web() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 700"><rect x="30" y="30" width="340" height="640" rx="20" fill="none" stroke="#1971c2" stroke-width="4"/><circle cx="200" cy="240" r="90" fill="#ffd8a8" stroke="#e8590c" stroke-width="4"/><text x="200" y="480" text-anchor="middle" font-size="36" fill="#1e1e1e">Lienzo</text></svg>"##;
+        let h = super::pagina_web_compartida("Lienzo de muestra".into(), vec![super::HojaParaWeb { nombre: "Hoja 1".into(), svg: svg.into(), fondo: "#ffffff".into() }], None).unwrap();
+        assert!(h.contains("viewport-fit=cover") && h.contains("id=\"pizarra\""));
+        if let Ok(d) = std::env::var("PINDESK_WEB_EN") {
+            std::fs::write(std::path::Path::new(&d).join("lienzo-web.html"), h).unwrap();
+        }
+    }
+}

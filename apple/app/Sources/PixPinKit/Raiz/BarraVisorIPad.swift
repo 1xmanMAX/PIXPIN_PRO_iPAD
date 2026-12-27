@@ -823,11 +823,15 @@ public enum AbrirDesdeFuera {
         let accedido = url.startAccessingSecurityScopedResource()
         Task {
             defer { if accedido { url.stopAccessingSecurityScopedResource() } }
+            // «Abrir con» desde Archivos da el original, que puede estar en iCloud
+            // sin bajar: se trabaja con una copia y no se toca.
+            let suyo = await AbrirFicheroDeFuera.copia(de: url)
+            defer { if suyo != url { try? FileManager.default.removeItem(at: suyo.deletingLastPathComponent()) } }
             await almacen.cargarChats()
             guard let guardados = almacen.chats.first(where: \.esGuardados)?.id else { return }
             // Cada tipo a su sitio (`.excalidraw` como lienzo, LandXML al
             // 3D, `.pindesk`/`.pixpin`...): `Sistema/AbrirFicheroDeFuera.swift`.
-            await AbrirFicheroDeFuera.abrir(url, en: guardados, almacen: almacen)
+            await AbrirFicheroDeFuera.abrir(suyo, en: guardados, almacen: almacen)
         }
     }
 }

@@ -184,6 +184,9 @@ final class QuietudDelVisor: ObservableObject {
 final class DedosQueMueven: NSObject, UIGestureRecognizerDelegate {
     private weak var quietud: QuietudDelVisor?
     private weak var vista: UIView?
+    /// Si lo de dentro se mueve solo (una pagina a pantalla entera), sin que lo
+    /// diga ningun desplazador.
+    var seMueveSolo: (() -> Bool)?
 
     func poner(en vista: UIView, _ quietud: QuietudDelVisor) {
         self.quietud = quietud
@@ -199,6 +202,7 @@ final class DedosQueMueven: NSObject, UIGestureRecognizerDelegate {
 
     @objc private func seMueve(_ g: UIGestureRecognizer) {
         guard let vista, let quietud else { return }
+        if seMueveSolo?() == true { return quietud.mueve(g) }
         var hay = false
         var porMirar: [UIView] = [vista]
         while let v = porMirar.popLast() {
