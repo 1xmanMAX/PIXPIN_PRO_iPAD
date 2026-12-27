@@ -226,6 +226,7 @@ private struct CuerpoDeNube: View {
             }
             if let m = visor.modeloAnotar {
                 BarrasLienzoEncima(modelo: m, arriba: AltoBarraVisor.bajo(clase)) { visor.vista?.tinta.setNeedsDisplay() }
+                    .environment(\.colorScheme, .dark)
                     .seVaAlMoverse(quietud.moviendo)
                 ImagenAlAnotar(modelo: m) { visor.vista?.tinta.meterImagen($0) }
             }
@@ -240,7 +241,7 @@ private struct CuerpoDeNube: View {
             }
             .seVaAlMoverse(quietud.moviendo)
             if visor.datos != nil {
-                RielDeMarcas3D(visor: visor, visible: !quietud.moviendo)
+                RielDeMarcas3D(visor: visor, visible: !quietud.moviendo).environment(\.colorScheme, .dark)
                 if visor.modeloAnotar == nil {
                     // El fondo es oscuro de dia y de noche: lo de encima, tambien.
                     abajo.environment(\.colorScheme, .dark)

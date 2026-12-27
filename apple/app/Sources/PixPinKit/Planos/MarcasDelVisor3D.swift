@@ -31,7 +31,8 @@ protocol VisorConMarcas3D: ObservableObject where ObjectWillChangePublisher == O
     var preparando: Bool { get set }
     var hayModelo: Bool { get }
     var vistaDeMarcas: (any VistaConMarcas3D)? { get }
-    /// Con que color se empieza a anotar; `nil`, el de siempre.
+    /// Sobre un fondo siempre oscuro, con que color se empieza a anotar; `nil`,
+    /// el de siempre.
     var colorDeAnotar: ColorEstilo? { get }
     func estado3d() -> [String: Any]?
     func aplicar(estado e: [String: Any])
@@ -125,7 +126,10 @@ extension VisorConMarcas3D {
         modelo.elegir("lapiz")
         // Trazo limpio: sobre un modelo se senala, no se boceta.
         modelo.cambiarEstilo(.rugosidad(valor: 0))
-        if let color = colorDeAnotar { modelo.cambiarEstilo(.trazo(color: color)) }
+        if let color = colorDeAnotar {
+            modelo.cambiarEstilo(.trazo(color: color))
+            modelo.sobreOscuro = true
+        }
         modelo.alCerrar = { [weak self] in self?.terminarAnotar() }
         modelo.alDeshacer = { [weak v, weak ed] in
             _ = ed?.deshacer()
