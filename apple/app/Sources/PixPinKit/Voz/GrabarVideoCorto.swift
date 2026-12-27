@@ -450,7 +450,7 @@ struct GrabarVideoCorto: View {
         .frame(height: 40)
     }
 
-    private func n(_ z: CGFloat) -> String { z.formatted(.number.precision(.fractionLength(0 ... 1))) }
+    private func n(_ z: CGFloat) -> String { Double(z).formatted(.number.precision(.fractionLength(0 ... 1))) }
 
     private var formas: some View {
         HStack(spacing: 10) {
