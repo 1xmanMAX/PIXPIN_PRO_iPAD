@@ -11,9 +11,25 @@ struct SeccionSinAbrirLaApp: View {
     @AppStorage(SincroDeFondo.claveConQuien) private var conQuien = ""
     @State private var permitido = UIApplication.shared.backgroundRefreshStatus == .available
     @State private var guia = false
+    @AppStorage(SeguirAlSalir.clave) private var minutos = SeguirAlSalir.deEntrada
 
     var body: some View {
         Section {
+            if SeguirAlSalir.sePuede {
+                Picker(selection: $minutos) {
+                    ForEach(SeguirAlSalir.opciones, id: \.self) { m in
+                        Text(m == 0 ? "No" : "\(m) min").tag(m)
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Seguir al salir")
+                        Text("Sale de la pantalla, pero sigue sincronizando. Si la quitas del selector de apps, se para.")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .pickerStyle(.menu)
+            }
             if permitido {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {

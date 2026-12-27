@@ -17,7 +17,8 @@ use crate::mensajes::{Aparato, Chat, LapidaDeChat};
 use crate::mezcla::Mando;
 use crate::prioridad;
 use crate::protocolo::{
-    Hecho, Preparado, PreparadoArchivos, Resultado, Sesion, ahora_de_verdad, muestra_de_fondo,
+    ErrorSincro, Hecho, Hito, Preparado, PreparadoArchivos, Resultado, Sesion, ahora_de_verdad,
+    muestra_de_fondo,
 };
 
 /// Un chat en la lista de elegir: donde esta y cuando se toco en cada lado.
@@ -427,6 +428,188 @@ fn con_alcance<D: Disco + ?Sized, F: Read + Write>(
     v
 }
 
+/// Lo que hace falta para un [pasar_chats].
+struct Pase<'p> {
+    orden: &'p [String],
+    con_tareas: &'p BTreeSet<String>,
+    compartidos: &'p BTreeSet<String>,
+    nombre: &'p dyn Fn(&str) -> String,
+    rotulo: &'p str,
+    ahora: &'p dyn Fn() -> i64,
+}
+
+/// Con ese chat el otro no pudo: se dice y se sigue con los demas.
+fn no_pudo(hecho: &mut Hecho, nombre: &str, e: &ErrorSincro) {
+    if !hecho.chats_que_no.iter().any(|(n, _)| n == nombre) {
+        hecho.chats_que_no.push((nombre.to_string(), e.to_string()));
+    }
+}
+
+/// Los chats de una vuelta: los mensajes de todos, y luego sus archivos.
+fn pasar_chats<D: Disco + ?Sized, F: Read + Write>(
+    s: &mut Sesion<'_, D, F>,
+    pase: &Pase<'_>,
+    hecho: &mut Hecho,
+    progreso: &mut dyn FnMut(Trabajo),
+) -> Resultado<()> {
+    let Pase {
+        orden,
+        con_tareas,
+        compartidos,
+        nombre,
+        rotulo,
+        ahora,
+    } = *pase;
+    let nombre_del_chat = nombre;
+    let otro = s.otro.clone();
+    // 1. **Los mensajes de todos los chats** (con ellos, las tareas: son
+    // mensajes). Lo que sigue como quedo en los dos lados ni se mira (el
+    // diario: `Sesion::preparar`).
+    let mut preps: Vec<(Preparado, String)> = Vec::new();
+    // **Las tareas, lo primero** (el usuario, 27-dic-2026: «el punto número 1
+    // es sincronizar las tareas»): sus chats van delante y, en cuanto estan,
+    // se avisa para que se vean sin esperar al resto.
+    // Solo si trajo o llevo algo.
+    let mut algo = false;
+    let mut faltan_tareas = orden.iter().filter(|c| con_tareas.contains(*c)).count();
+    let hito = |s: &Sesion<'_, D, F>, h: Hito| {
+        if let Some(f) = &s.al_hito {
+            f(h);
+        }
+    };
+    for chat in orden {
+        let es_de_tareas = con_tareas.contains(chat);
+        // **Un punto seguro** (Android 0.236, `turno`): la automatica cede
+        // aqui a un envio o a una manual; lo de los chats ya juntados queda
+        // bien en los dos lados.
+        s.ceder_si_toca()?;
+        let nombre = nombre_del_chat(chat);
+        progreso(Trabajo::solo(format!(
+            "{rotulo}Comparando «{nombre}» con {}…",
+            otro.nombre
+        )));
+        // Un chat que el otro tiene archivado y no lo dijo (lo archivo
+        // durante la vuelta) contesta `NO_VIAJA`: se salta ese chat y se
+        // sigue con los demas (Android 0.286, `docs/archivar-chats.md` §4).
+        s.medidas.pasar(Some(Fase::Diferencias));
+        let prep = match s.preparar(chat) {
+            Err(e) if e.archivado_alli() => continue,
+            Err(e) if e.no_pudo().is_some() => {
+                no_pudo(hecho, &nombre, &e);
+                continue;
+            }
+            otro => otro?,
+        };
+        s.medidas.pasar(Some(Fase::Aplicar));
+        if !prep.quieto {
+            progreso(Trabajo::solo(format!("{rotulo}Juntando «{nombre}»…")));
+        }
+        match s.aplicar(&prep, hecho) {
+            Err(e) if e.archivado_alli() => continue,
+            Err(e) if e.no_pudo().is_some() => {
+                no_pudo(hecho, &nombre, &e);
+                continue;
+            }
+            otro => otro?,
+        }
+        algo |= !prep.pasos.is_empty();
+        preps.push((prep, nombre));
+        if es_de_tareas {
+            faltan_tareas -= 1;
+            if faltan_tareas == 0 && std::mem::take(&mut algo) {
+                hito(s, Hito::Tareas);
+            }
+        }
+    }
+    if algo {
+        hito(s, Hito::Mensajes);
+    }
+    s.medidas.pasar(Some(Fase::Archivos));
+    // Cada chat sin archivos que mover se cierra ya; los demas tambien, con
+    // lo que queda igual: si la vuelta se corta despues en un video, lo
+    // acordado de los mensajes no se pierde y la vuelta siguiente no tiene
+    // que adivinar lo borrado.
+    let mut pendientes: Vec<(Preparado, PreparadoArchivos, String)> = Vec::new();
+    for (prep, nombre) in preps.into_iter().filter(|(p, _)| !p.quieto) {
+        let archivos = match s.preparar_archivos(&prep) {
+            Err(e) if e.archivado_alli() => continue,
+            Err(e) if e.no_pudo().is_some() => {
+                no_pudo(hecho, &nombre, &e);
+                continue;
+            }
+            otro => otro?,
+        };
+        progreso(Trabajo::solo(format!("{rotulo}Terminando «{nombre}»…")));
+        match s.cerrar_con(&prep, Some(&archivos), ahora()) {
+            Err(e) if e.archivado_alli() => continue,
+            Err(e) if e.no_pudo().is_some() => {
+                no_pudo(hecho, &nombre, &e);
+                continue;
+            }
+            otro => otro?,
+        }
+        if !archivos.pasos.is_empty() {
+            pendientes.push((prep, archivos, nombre));
+        }
+    }
+    // 2. **Los archivos de todos, por prioridad** (`Prioridad.ordenar`): lo
+    // de las listas de tareas, lo de los chats compartidos, documentos,
+    // lienzos y notas, y al final video y audio; por grupos (una clase
+    // grabada va junta, con lo que pesa entera) y dentro, lo mas ligero
+    // primero. El orden no cambia lo que queda, solo lo que ya esta si la
+    // vuelta se corta.
+    if !pendientes.is_empty() {
+        let mut todos: Vec<(usize, &Paso)> = Vec::new();
+        for (i, (_, a, _)) in pendientes.iter().enumerate() {
+            for p in &a.pasos {
+                todos.push((i, p));
+            }
+        }
+        let orden = prioridad::ordenar(todos, |(i, p)| {
+            let a = &pendientes[*i].1;
+            a.pieza(p, compartidos.contains(&a.chat))
+        });
+        let total: u64 = pendientes.iter().map(|(_, a, _)| a.bytes()).sum();
+        let mut hechos = 0u64;
+        let t0 = std::time::Instant::now();
+        let mut ultimo = std::time::Instant::now() - std::time::Duration::from_secs(1);
+        // Entre archivo y archivo (y, por trozos, entre ventana y ventana)
+        // hay un punto seguro: lo acordado de los mensajes ya se cerro
+        // arriba; lo que falte sale en la vuelta siguiente.
+        let lote: Vec<(&PreparadoArchivos, &Paso)> = orden
+            .into_iter()
+            .map(|(i, paso)| (&pendientes[i].1, paso))
+            .collect();
+        s.aplicar_lote(&lote, hecho, true, &mut |chat, n| {
+            hechos += n;
+            if ultimo.elapsed().as_millis() > 150 {
+                ultimo = std::time::Instant::now();
+                let seg = t0.elapsed().as_secs_f64().max(0.001);
+                let nombre = pendientes
+                    .iter()
+                    .find(|(_, a, _)| a.chat == chat)
+                    .map(|(_, _, n)| n.as_str())
+                    .unwrap_or_default();
+                progreso(Trabajo {
+                    texto: format!("{rotulo}Pasando archivos de «{nombre}»"),
+                    hechos,
+                    total,
+                    velocidad: format!("{}/s", tamano_legible((hechos as f64 / seg) as i64)),
+                });
+            }
+        })?;
+        // 3. Y otra vez cada chat, ya con sus archivos.
+        for (prep, _, nombre) in &pendientes {
+            progreso(Trabajo::solo(format!("{rotulo}Terminando «{nombre}»…")));
+            match s.cerrar(prep, ahora()) {
+                Err(e) if e.no_pudo().is_some() => no_pudo(hecho, nombre, &e),
+                otro => otro?,
+            }
+        }
+    }
+    Ok(())
+}
+
 /// La vuelta en si: con `solo` se recorta a esos chats (y entonces nunca se
 /// pregunta).
 fn por_dentro<D: Disco + ?Sized, F: Read + Write>(
@@ -619,6 +802,8 @@ fn por_dentro<D: Disco + ?Sized, F: Read + Write>(
         .iter()
         .filter(|c| elegidos.contains(*c) && !decision.fuera.contains(*c))
         .filter(|c| solo.is_none_or(|x| x.contains(*c)))
+        // Con estos el otro corto la conexion ([`crate::tras_corte`]).
+        .filter(|c| !s.apartado.chats.contains(*c))
         .cloned()
         .collect();
     // **Por prioridad** (27-oct-2026, `Prioridad.ordenarChats` de Android):
@@ -631,6 +816,8 @@ fn por_dentro<D: Disco + ?Sized, F: Read + Write>(
             .map_or(0, |x| i64::from(x.mensajes))
     };
     let orden = prioridad::ordenar_chats(&van, &con_tareas, &compartidos, peso);
+    // Mirarlo todo de vez en cuando va al final, no delante de las tareas.
+    s.aplazar_verificacion = true;
     let nombre_de_fila = |chat: &str| {
         filas
             .iter()
@@ -638,110 +825,15 @@ fn por_dentro<D: Disco + ?Sized, F: Read + Write>(
             .map(|f| f.nombre.clone())
             .unwrap_or_default()
     };
-    // 1. **Los mensajes de todos los chats** (con ellos, las tareas: son
-    // mensajes). Lo que sigue como quedo en los dos lados ni se mira (el
-    // diario: `Sesion::preparar`).
-    let mut preps: Vec<(Preparado, String)> = Vec::new();
-    for chat in &orden {
-        // **Un punto seguro** (Android 0.236, `turno`): la automatica cede
-        // aqui a un envio o a una manual; lo de los chats ya juntados queda
-        // bien en los dos lados.
-        s.ceder_si_toca()?;
-        let nombre = nombre_de_fila(chat);
-        progreso(Trabajo::solo(format!(
-            "{rotulo}Comparando «{nombre}» con {}…",
-            otro.nombre
-        )));
-        // Un chat que el otro tiene archivado y no lo dijo (lo archivo
-        // durante la vuelta) contesta `NO_VIAJA`: se salta ese chat y se
-        // sigue con los demas (Android 0.286, `docs/archivar-chats.md` §4).
-        s.medidas.pasar(Some(Fase::Diferencias));
-        let prep = match s.preparar(chat) {
-            Err(e) if e.archivado_alli() => continue,
-            otro => otro?,
-        };
-        s.medidas.pasar(Some(Fase::Aplicar));
-        if !prep.quieto {
-            progreso(Trabajo::solo(format!("{rotulo}Juntando «{nombre}»…")));
-        }
-        match s.aplicar(&prep, hecho) {
-            Err(e) if e.archivado_alli() => continue,
-            otro => otro?,
-        }
-        preps.push((prep, nombre));
-    }
-    s.medidas.pasar(Some(Fase::Archivos));
-    // Cada chat sin archivos que mover se cierra ya; los demas tambien, con
-    // lo que queda igual: si la vuelta se corta despues en un video, lo
-    // acordado de los mensajes no se pierde y la vuelta siguiente no tiene
-    // que adivinar lo borrado.
-    let mut pendientes: Vec<(Preparado, PreparadoArchivos, String)> = Vec::new();
-    for (prep, nombre) in preps.into_iter().filter(|(p, _)| !p.quieto) {
-        let archivos = match s.preparar_archivos(&prep) {
-            Err(e) if e.archivado_alli() => continue,
-            otro => otro?,
-        };
-        progreso(Trabajo::solo(format!("{rotulo}Terminando «{nombre}»…")));
-        match s.cerrar(&prep, ahora()) {
-            Err(e) if e.archivado_alli() => continue,
-            otro => otro?,
-        }
-        if !archivos.pasos.is_empty() {
-            pendientes.push((prep, archivos, nombre));
-        }
-    }
-    // 2. **Los archivos de todos, por prioridad** (`Prioridad.ordenar`): lo
-    // de las listas de tareas, lo de los chats compartidos, documentos,
-    // lienzos y notas, y al final video y audio; por grupos (una clase
-    // grabada va junta, con lo que pesa entera) y dentro, lo mas ligero
-    // primero. El orden no cambia lo que queda, solo lo que ya esta si la
-    // vuelta se corta.
-    if !pendientes.is_empty() {
-        let mut todos: Vec<(usize, &Paso)> = Vec::new();
-        for (i, (_, a, _)) in pendientes.iter().enumerate() {
-            for p in &a.pasos {
-                todos.push((i, p));
-            }
-        }
-        let orden = prioridad::ordenar(todos, |(i, p)| {
-            let a = &pendientes[*i].1;
-            a.pieza(p, compartidos.contains(&a.chat))
-        });
-        let total: u64 = pendientes.iter().map(|(_, a, _)| a.bytes()).sum();
-        let mut hechos = 0u64;
-        let t0 = std::time::Instant::now();
-        let mut ultimo = std::time::Instant::now() - std::time::Duration::from_secs(1);
-        // Entre archivo y archivo (y, por trozos, entre ventana y ventana)
-        // hay un punto seguro: lo acordado de los mensajes ya se cerro
-        // arriba; lo que falte sale en la vuelta siguiente.
-        let lote: Vec<(&PreparadoArchivos, &Paso)> = orden
-            .into_iter()
-            .map(|(i, paso)| (&pendientes[i].1, paso))
-            .collect();
-        s.aplicar_lote(&lote, hecho, true, &mut |chat, n| {
-            hechos += n;
-            if ultimo.elapsed().as_millis() > 150 {
-                ultimo = std::time::Instant::now();
-                let seg = t0.elapsed().as_secs_f64().max(0.001);
-                let nombre = pendientes
-                    .iter()
-                    .find(|(_, a, _)| a.chat == chat)
-                    .map(|(_, _, n)| n.as_str())
-                    .unwrap_or_default();
-                progreso(Trabajo {
-                    texto: format!("{rotulo}Pasando archivos de «{nombre}»"),
-                    hechos,
-                    total,
-                    velocidad: format!("{}/s", tamano_legible((hechos as f64 / seg) as i64)),
-                });
-            }
-        })?;
-        // 3. Y otra vez cada chat, ya con sus archivos.
-        for (prep, _, nombre) in &pendientes {
-            progreso(Trabajo::solo(format!("{rotulo}Terminando «{nombre}»…")));
-            s.cerrar(prep, ahora())?;
-        }
-    }
+    let pase = Pase {
+        orden: &orden,
+        con_tareas: &con_tareas,
+        compartidos: &compartidos,
+        nombre: &nombre_de_fila,
+        rotulo,
+        ahora,
+    };
+    pasar_chats(s, &pase, hecho, progreso)?;
     s.medidas.pasar(None);
     // **Se cuenta la vuelta** para la verificacion entera del diario: las
     // recortadas de tareas no cuentan.
@@ -750,7 +842,7 @@ fn por_dentro<D: Disco + ?Sized, F: Read + Write>(
     }
     // **La galeria de capturas**, con sus fechas de irse (Android v0.107.0).
     // Si el otro no sabe de galerias, no pasa nada.
-    if solo.is_none() && s.tiene_galeria() {
+    if solo.is_none() && s.tiene_galeria() && !s.apartado.partes.contains("galeria") {
         s.ceder_si_toca()?;
         progreso(Trabajo::solo(format!(
             "{rotulo}Juntando la galería con {}…",
@@ -775,7 +867,7 @@ fn por_dentro<D: Disco + ?Sized, F: Read + Write>(
     // **Las figuras propias de «Mias»** (Android 5-dic-2026), con altas y
     // bajas. Un aparato de antes contesta «No sé» y no pasa nada. Ver
     // `figuras`.
-    if solo.is_none() {
+    if solo.is_none() && !s.apartado.partes.contains("figuras") {
         s.ceder_si_toca()?;
         progreso(Trabajo::solo(format!(
             "{rotulo}Juntando tus figuras con {}…",
@@ -786,8 +878,20 @@ fn por_dentro<D: Disco + ?Sized, F: Read + Write>(
     // **Las listas de los chats compartidos** (Android 13-oct-2026): mi otro
     // aparato entra en los que comparto con otras personas. Un aparato de
     // antes contesta «No sé» y no pasa nada.
-    if solo.is_none() {
+    if solo.is_none() && !s.apartado.partes.contains("compartidos") {
         s.compartidos_del_grupo(ahora())?;
+    }
+    // **Y al final, mirarlo todo** si toca (una vez al dia): ya esta todo
+    // pasado, y si se corta o cede el paso no se pierde nada. Quien pregunto
+    // esta esperando delante: esa la deja para la automatica.
+    if solo.is_none() && !preguntado && s.empezar_la_verificacion() {
+        s.ceder_si_toca()?;
+        progreso(Trabajo::solo(format!(
+            "{rotulo}Comprobando que todo sigue igual en {}…",
+            otro.nombre
+        )));
+        pasar_chats(s, &pase, hecho, progreso)?;
+        s.contar_vuelta();
     }
     s.adios();
     if !hecho.saltados.is_empty() {
@@ -800,6 +904,14 @@ fn por_dentro<D: Disco + ?Sized, F: Read + Write>(
         let lista: Vec<String> = vistos.iter().map(|n| format!("«{n}»")).collect();
         avisos.push(format!(
             "No se pasó {} porque se estaba guardando en ese momento. Vuelve a sincronizar.",
+            lista.join(", ")
+        ));
+    }
+    if let Some((_, que)) = hecho.chats_que_no.first() {
+        let lista: Vec<String> = hecho.chats_que_no.iter().map(|(n, _)| format!("«{n}»")).collect();
+        avisos.push(format!(
+            "{} no pudo con {} ({que}). Lo demás sí se pasó.",
+            otro.nombre,
             lista.join(", ")
         ));
     }

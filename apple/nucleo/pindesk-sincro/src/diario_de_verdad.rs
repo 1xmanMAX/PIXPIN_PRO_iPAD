@@ -588,8 +588,22 @@ fn cada_dia_y_no_por_dar_vueltas_se_mira_todo_aunque_nada_cambie() {
         c.verificado -= diario::VERIFICAR_CADA_MS;
         c
     });
-    assert_eq!(p.vuelta().hecho.quietos, 0, "la de verificar mira todo");
-    assert_eq!(p.vuelta().hecho.quietos, 3);
+    // Toca verificar: primero la vuelta corta (los tres, quietos) y al final
+    // se mira todo; con eso ya no toca hasta otro dia.
+    let verificado = || p.tel.diario().cursores("id-tab").verificado;
+    let antes = verificado();
+    let (r, oido) = conectado_oyendo(&p.tel, &p.tab, false, None, &p.reloj, Como::default(), |s| {
+        let mut hecho = Hecho::default();
+        crate::vuelta::una(s, None, &mut hecho, "", &|| p.reloj.ahora(), &mut |_| {})?;
+        Ok(hecho)
+    });
+    assert_eq!(r.unwrap().quietos, 3);
+    let primero = |t: &str| oido.iter().position(|o| o.starts_with(t)).unwrap();
+    assert!(primero("inventario") > primero("compartidos"), "al final: {oido:?}");
+    assert_eq!(oido.iter().filter(|o| o.starts_with("inventario")).count(), 3, "{oido:?}");
+    assert!(verificado() > antes);
+    let v = p.vuelta().hecho;
+    assert_eq!(v.quietos, 3);
 }
 
 #[test]
@@ -1496,4 +1510,5 @@ fn vector_7_5_reanudar_al_mandar_dice_desde_donde_y_comprueba_el_entero() {
 mod por_diferencias;
 #[cfg(test)]
 mod tres_aparatos;
+mod medir;
 mod trozos;

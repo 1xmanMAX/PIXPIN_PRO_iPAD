@@ -99,6 +99,7 @@ pub mod quitar_aparatos;
 pub mod registros;
 pub mod reintentos;
 pub mod resumenes;
+pub mod tras_corte;
 pub mod trozos;
 pub mod turno;
 pub mod urgencias;

@@ -185,6 +185,7 @@ final class ConversacionIa: NSObject, ObservableObject, AVSpeechSynthesizerDeleg
     private func empezarAOir() {
         // iOS: oir y hablar a la vez por el altavoz, con el procesado de voz.
         let sesion = AVAudioSession.sharedInstance()
+        SeguirAlSalir.conversando = true
         try? sesion.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth])
         try? sesion.setActive(true)
         let entrada = motor.inputNode
@@ -266,6 +267,7 @@ final class ConversacionIa: NSObject, ObservableObject, AVSpeechSynthesizerDeleg
     func colgar() {
         guard !colgada else { return }
         colgada = true
+        SeguirAlSalir.conversando = false
         voz.stopSpeaking(at: .immediate)
         motor.inputNode.removeTap(onBus: 0)
         motor.stop()
