@@ -461,38 +461,51 @@ public struct VistaChat: View {
         }
     }
 
+    /// Unos pocos mensajes se colocan todos de una vez. La lista perezosa, si no
+    /// llenan la pantalla, descolocaba el primero al cambiar de alto, y a veces
+    /// una llamada recien puesta se quedaba pintada como nota.
+    private var esCorta: Bool {
+        filas.count <= 40 && !almacen.quedanAnteriores(chat: chat) && !almacen.quedanPosteriores(chat: chat)
+    }
+
+    @ViewBuilder private var mensajesEnFila: some View {
+        // Solo si se llega antes que la tanda. Con su `id`: si
+        // sigue a la vista tras una, pide la otra (antes pedia
+        // una sola vez y se quedaba girando).
+        if !buscador.enLista, almacen.quedanAnteriores(chat: chat) {
+            ProgressView().frame(maxWidth: .infinity)
+                .task(id: almacen.inicioCargado(chat)) { await almacen.cargarAnteriores(chat: chat) }
+        }
+        let lista = filas
+        ForEach(hechas.sitios(lista)) { sitio in
+            let i = sitio.indice, m = lista[i]
+            // El dia y su primer mensaje, en una pieza.
+            VStack(alignment: .leading, spacing: 6 * f) {
+                if !buscador.enLista, SeparadorDeDia.cambia(lista[safe: i - 1], m) {
+                    SeparadorDeDia(cuando: m.cuando)
+                }
+                fila(m)
+                    // Deslizar a la izquierda para responder, como
+                    // Telegram (Windows 9b09dccf, Mac 6366624).
+                    .modifier(DeslizarParaResponder(id: m.id, filas: dosDedos.filas) { menu.responder(m) })
+            }
+            .id(m.id)
+            .onAppear { asoma(i, de: lista) }
+        }
+        if !buscador.enLista, almacen.quedanPosteriores(chat: chat) {
+            ProgressView().frame(maxWidth: .infinity)
+                .task(id: lista.count) { await almacen.cargarPosteriores(chat: chat) }
+        }
+    }
+
     private var conversacionDeslizable: some View {
         ScrollViewReader { lector in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 6 * f) {
-                    // Solo si se llega antes que la tanda. Con su `id`: si
-                    // sigue a la vista tras una, pide la otra (antes pedia
-                    // una sola vez y se quedaba girando).
-                    if !buscador.enLista, almacen.quedanAnteriores(chat: chat) {
-                        ProgressView().frame(maxWidth: .infinity)
-                            .task(id: almacen.inicioCargado(chat)) { await almacen.cargarAnteriores(chat: chat) }
-                    }
-                    let lista = filas
-                    ForEach(hechas.sitios(lista)) { sitio in
-                        let i = sitio.indice, m = lista[i]
-                        // El dia y su primer mensaje, en una pieza: sueltos, la
-                        // lista perezosa los descolocaba al cambiar de alto (una
-                        // llamada recien puesta se quedaba pintada como nota).
-                        VStack(alignment: .leading, spacing: 6 * f) {
-                            if !buscador.enLista, SeparadorDeDia.cambia(lista[safe: i - 1], m) {
-                                SeparadorDeDia(cuando: m.cuando)
-                            }
-                            fila(m)
-                                // Deslizar a la izquierda para responder, como
-                                // Telegram (Windows 9b09dccf, Mac 6366624).
-                                .modifier(DeslizarParaResponder(id: m.id, filas: dosDedos.filas) { menu.responder(m) })
-                        }
-                        .id(m.id)
-                        .onAppear { asoma(i, de: lista) }
-                    }
-                    if !buscador.enLista, almacen.quedanPosteriores(chat: chat) {
-                        ProgressView().frame(maxWidth: .infinity)
-                            .task(id: lista.count) { await almacen.cargarPosteriores(chat: chat) }
+                Group {
+                    if esCorta {
+                        VStack(alignment: .leading, spacing: 6 * f) { mensajesEnFila }
+                    } else {
+                        LazyVStack(alignment: .leading, spacing: 6 * f) { mensajesEnFila }
                     }
                 }
                 .padding(.horizontal, 12)

@@ -179,7 +179,7 @@ guia)
     done
     foto abiertos 16 -PixPinSeccion proyectos -PixPinGuia abiertos
     # Lo escrito nada mas abrir un chat, que no se quede a medio pintar.
-    for i in 1 2 3 4; do
+    for i in 1 2 3 4 5 6 7 8; do
         foto "prueba-rapido$i" 9 -PixPinSeccion proyectos -PixPinGuia "rapido$i"
     done
     # Y de noche.
