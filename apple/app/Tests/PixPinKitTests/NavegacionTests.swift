@@ -1,3 +1,4 @@
+import PixPinCore
 import XCTest
 @testable import PixPinKit
 

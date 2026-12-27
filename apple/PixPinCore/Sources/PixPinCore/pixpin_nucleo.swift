@@ -100633,7 +100633,8 @@ public func esMallaDeEscaner(ruta: String) -> Bool  {
 })
 }
 /**
- * Si `ruta` se abre como nube de puntos (un PLY, solo si no trae caras).
+ * Si `ruta` se abre como nube de puntos (un PLY sin caras, un texto
+ * que no es un levantamiento).
  */
 public func esNubeDePuntos(ruta: String) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
@@ -102748,7 +102749,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_es_malla_de_escaner() != 61295) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_func_es_nube_de_puntos() != 28932) {
+    if (uniffi_pixpin_nucleo_checksum_func_es_nube_de_puntos() != 22963) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_es_de_obra() != 36212) {

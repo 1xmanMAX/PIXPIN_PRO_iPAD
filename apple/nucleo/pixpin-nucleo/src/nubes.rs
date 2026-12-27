@@ -30,12 +30,11 @@ pub struct NubeApple {
     n: lector_nubes::Nube,
 }
 
-/// Si `ruta` se abre como nube de puntos (un PLY, solo si no trae caras).
+/// Si `ruta` se abre como nube de puntos (un PLY sin caras, un texto
+/// que no es un levantamiento).
 #[uniffi::export]
 pub fn es_nube_de_puntos(ruta: String) -> bool {
-    let r = Path::new(&ruta);
-    let ext = extension(r);
-    lector_nubes::se_abre(&ext) && (ext != "ply" || !lector_nubes::ply_es_malla(r))
+    lector_nubes::es_nube(Path::new(&ruta))
 }
 
 fn extension(r: &Path) -> String {

@@ -334,6 +334,9 @@ public final class Navegacion: ObservableObject {
     public func abrirFichero(_ url: URL, titulo: String? = nil, chat: String? = nil, mensaje: MensajeChat? = nil,
                              sinReplanteo: Bool = false) {
         let nombre = titulo ?? url.lastPathComponent
+        // Un escaneo escrito como texto (XYZ, PTS, TXT) tiene las columnas de
+        // un levantamiento: antes, que el replanteo se atasca con tantos.
+        if url.isFileURL, esNubeDePuntos(ruta: url.path) { return abrir(.modelo3d(url: url, titulo: nombre)) }
         // Unos puntos de replanteo (un `.csv` o `.txt` de Civil 3D, mirando
         // dentro), a su pantalla (Windows 0.24.4, Android 0.238). Una tabla
         // normal no pasa.

@@ -34,6 +34,24 @@ pub fn se_abre(ext: &str) -> bool {
     EXTENSIONES.contains(&ext.to_ascii_lowercase().as_str())
 }
 
+/// **Si `ruta` se abre como nube**, mirando dentro cuando el nombre no basta:
+/// un PLY puede ser una malla, y un XYZ, un PTS o un TXT, el levantamiento de
+/// una estacion total.
+pub fn es_nube(ruta: &Path) -> bool {
+    let ext = extension(ruta);
+    match ext.as_str() {
+        "ply" => !ply_es_malla(ruta),
+        "xyz" | "xyzrgb" | "xyzn" | "asc" | "pts" | "txt" => {
+            use std::io::Read;
+            let Ok(f) = std::fs::File::open(ruta) else { return false };
+            let bytes = f.metadata().map(|m| m.len()).unwrap_or(0);
+            let mut cabeza = Vec::new();
+            f.take(64 * 1024).read_to_end(&mut cabeza).is_ok() && texto::es_escaneo(&cabeza, ext == "pts", bytes)
+        }
+        _ => se_abre(&ext),
+    }
+}
+
 fn extension(ruta: &Path) -> String {
     ruta.extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())

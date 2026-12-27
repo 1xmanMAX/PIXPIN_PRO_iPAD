@@ -74,6 +74,45 @@ fn llega(v: &[f64], c: Columnas) -> Llega {
     }
 }
 
+/// **Si un texto de puntos es un escaneo** y no el levantamiento de una
+/// estacion total, que son las mismas columnas: solo numeros y, ademas, un
+/// color por punto, la cuenta arriba (PTS) o muchisimos puntos sin numerar.
+pub fn es_escaneo(cabeza: &[u8], pts: bool, bytes: u64) -> bool {
+    let (mut q, mut v) = (cabeza, Vec::new());
+    let (mut filas, mut malas, mut seguidos, mut cuenta, mut antes) = (0u32, 0u32, 0u32, false, None);
+    while !q.is_empty() && filas < 500 {
+        let (l, sigue) = linea(q);
+        q = sigue;
+        // La ultima puede estar cortada.
+        if q.is_empty() && bytes > cabeza.len() as u64 {
+            break;
+        }
+        let t = l.trim_ascii();
+        if t.is_empty() || t.starts_with(b"#") || t.starts_with(b"//") {
+            continue;
+        }
+        if numeros(t, &mut v) {
+            filas += 1;
+            seguidos += u32::from(antes.is_some_and(|a: f64| v[0] == a + 1.0));
+            antes = Some(v[0]);
+        } else if filas == 0 && t.iter().all(u8::is_ascii_digit) {
+            cuenta = true;
+        } else if filas == 0 && malas == 0 {
+            // Un titulo.
+            malas = 1;
+        } else {
+            return false;
+        }
+    }
+    if filas < 2 {
+        return false;
+    }
+    // La primera columna de uno en uno es el numero del punto; con solo tres,
+    // es la X de una cuadricula.
+    let numerados = v.len() > 3 && seguidos * 10 >= filas * 9;
+    (pts && cuenta) || mirar(cabeza, pts).color.is_some() || (bytes > 300_000 && !numerados)
+}
+
 pub fn leer(b: &[u8], r: &mut Recoger, pts: bool) -> Result<(), String> {
     let c = mirar(b, pts);
     r.blanco = 255;

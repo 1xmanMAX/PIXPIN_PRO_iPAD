@@ -287,3 +287,22 @@ fn los_rotos_no_cierran_la_app() {
         }
     }
 }
+
+/// Un levantamiento no es una nube, aunque sean las mismas columnas.
+#[test]
+fn un_escaneo_no_es_un_levantamiento() {
+    use crate::texto::es_escaneo;
+    let filas = |f: &dyn Fn(usize) -> String| (0..60).map(f).collect::<Vec<_>>().join("\n");
+    let color = filas(&|i| format!("{}.5 2.1 3.2 {} 20 30", i * 7 % 13, i));
+    let numerado = filas(&|i| format!("{} 8000000.12 500000.5 {}.25", i + 1, 100 + i % 3));
+    let con_codigo = filas(&|i| format!("{},8000000.12,500000.5,101.3,BUZON", i + 1));
+    let pelado = filas(&|i| format!("{}.5 2.1 3.2", i * 7 % 13));
+    assert!(es_escaneo(color.as_bytes(), false, 1_000));
+    assert!(es_escaneo(format!("60\n{pelado}").as_bytes(), true, 1_000));
+    assert!(!es_escaneo(numerado.as_bytes(), false, 9_000_000));
+    assert!(!es_escaneo(con_codigo.as_bytes(), false, 9_000_000));
+    assert!(!es_escaneo(pelado.as_bytes(), false, 1_000));
+    assert!(es_escaneo(pelado.as_bytes(), false, 9_000_000));
+    let cuadricula = filas(&|i| format!("{} 8000000 {}.25", 500_000 + i, i % 3));
+    assert!(es_escaneo(cuadricula.as_bytes(), false, 9_000_000));
+}
