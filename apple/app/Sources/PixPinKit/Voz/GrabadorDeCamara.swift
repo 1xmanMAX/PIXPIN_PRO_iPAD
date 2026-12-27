@@ -14,6 +14,10 @@ final class GrabadorDeCamara: NSObject, @unchecked Sendable, AVCaptureVideoDataO
     /// Donde llegan los fotogramas y el sonido; todo lo de aqui va en ella.
     let cola = DispatchQueue(label: "pindesk.videocorto.muestras", qos: .userInitiated)
     let video = AVCaptureVideoDataOutput()
+    /// La de detras, cuando van las dos camaras a la vez.
+    let detras = AVCaptureVideoDataOutput()
+    /// De cual se graba; de la otra llega la imagen y no se usa.
+    private var deDetras = false
     let audio = AVCaptureAudioDataOutput()
     /// Se llego al minuto.
     var alTope: (@Sendable () -> Void)?
@@ -31,11 +35,16 @@ final class GrabadorDeCamara: NSObject, @unchecked Sendable, AVCaptureVideoDataO
 
     override init() {
         super.init()
-        video.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange]
-        video.alwaysDiscardsLateVideoFrames = true
-        video.setSampleBufferDelegate(self, queue: cola)
+        for v in [video, detras] {
+            v.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange]
+            v.alwaysDiscardsLateVideoFrames = true
+            v.setSampleBufferDelegate(self, queue: cola)
+        }
         audio.setSampleBufferDelegate(self, queue: cola)
     }
+
+    /// Con las dos en marcha, de cual se graba desde el siguiente fotograma.
+    func usar(deDetras si: Bool) { cola.async { self.deDetras = si } }
 
     func saltar(_ si: Bool) { cola.async { self.saltando = si } }
 
@@ -117,7 +126,7 @@ final class GrabadorDeCamara: NSObject, @unchecked Sendable, AVCaptureVideoDataO
             a.append(b)
             return
         }
-        guard !saltando, let foto = CMSampleBufferGetImageBuffer(b), let v = aVideo else { return }
+        guard !saltando, output === (deDetras ? detras : video), let foto = CMSampleBufferGetImageBuffer(b), let v = aVideo else { return }
         if inicio == nil {
             e.startSession(atSourceTime: t)
             inicio = t

@@ -5,6 +5,7 @@
 #     herramientas/app.sh pruebas     # las pruebas en el simulador de un iPad
 #     herramientas/app.sh capturas    # fotos de cada seccion en iPhone y iPad, y de cada
 #                                     # formato abierto en el iPhone -> dist/capturas
+#     FOTOS="terreno.xyz:nube" herramientas/app.sh fotos   # solo esas, en iPhone y iPad
 #     herramientas/app.sh arranque    # la version final (Release) se abre en el simulador
 #                                     # sin nada de la carpeta de compilar, como en un iPhone
 #     herramientas/app.sh ipa         # la app para el iPad, sin firmar -> dist/PinDesk-sin-firmar.ipa
@@ -167,7 +168,7 @@ guia)
     foto vacia 14 -PixPinSeccion proyectos
     rm -f "$DIST/guia/vacia.png"
     foto envivo 5 -PixPinSeccion envivo
-    for que in avisos proximos hora hora-llamada arco arco-llamada pendientes video-corto video-corto-2 stickers stickers-panel karaoke llamada-texto llamada-video grabar-video; do
+    for que in avisos proximos hora hora-llamada arco arco-llamada pendientes video-corto video-corto-2 stickers stickers-panel karaoke ventanita-letra llamada-texto llamada-video grabar-video; do
         foto "$que" 10 -PixPinSeccion proyectos -PixPinGuia "$que"
         # Otra vez, un poco despues: si cambia, algo se repinta tarde.
         if [[ "$que" == avisos ]]; then
@@ -191,6 +192,39 @@ guia)
     xcrun simctl io "$udid" screenshot "$DIST/guia/isla.png" >/dev/null 2>&1 || true
     xcrun simctl shutdown "$udid" || true
     ls "$DIST/guia"
+    ;;
+fotos)
+    # Solo lo pedido en FOTOS (fichero:modo …), para mirar una cosa sin
+    # esperar a todas -> dist/capturas/visor-[iPad-]<fichero-modo>.png
+    app="$DERIVADOS/Build/Products/Debug-iphonesimulator/PixPin.app"
+    mkdir -p "$DIST/capturas"
+    for tipo in iPhone iPad; do
+        udid="$(simulador "$tipo")"
+        de=""; [[ "$tipo" == iPad ]] && de="iPad-"
+        xcrun simctl boot "$udid" 2>/dev/null || true
+        xcrun simctl bootstatus "$udid" -b >/dev/null
+        xcrun simctl install "$udid" "$app"
+        datos="$(xcrun simctl get_app_container "$udid" $ID data)"
+        mkdir -p "$datos/Documents"
+        cp "$APPLE/app/Tests/PixPinKitTests/Muestras/"* "$APPLE/librerias/lector-nubes/tests/muestras/"* "$datos/Documents/"
+        cp "$APPLE/librerias/lector-nubes/tests/muestras/BoxTextured.glb" "$datos/Documents/caja.glb"
+        python3 "$APPLE/herramientas/terreno-de-muestra.py" > "$datos/Documents/terreno.xyz"
+        # En vacio: tras encender el simulador la primera tarda mas.
+        xcrun simctl launch "$udid" $ID -PixPinSeccion proyectos -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+        sleep 15
+        for foto in $FOTOS; do
+            xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+            que=(-PixPinAbrir "${foto%%:*}" -PixPinModo "${foto##*:}")
+            # «guia:karaoke»: lo que ensena la guia de funciones.
+            [[ "$foto" == guia:* ]] && que=(-PixPinSeccion proyectos -PixPinGuia "${foto##*:}")
+            xcrun simctl launch "$udid" $ID "${que[@]}" \
+                -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+            sleep 16
+            xcrun simctl io "$udid" screenshot "$DIST/capturas/visor-$de$(tr -c 'A-Za-z0-9\n' - <<< "$foto").png" >/dev/null 2>&1 || true
+        done
+        xcrun simctl shutdown "$udid" || true
+    done
+    ls "$DIST/capturas"
     ;;
 capturas)
     # Fotos de cada seccion en un iPhone y en un iPad del simulador, para ver
@@ -269,6 +303,9 @@ capturas)
             xcrun simctl io "$udid" screenshot "$DIST/capturas/plano-$de$modo.png" >/dev/null 2>&1 || true
         done
         # Textos girados: uno en un plano (buscarlo) y dos en un lienzo.
+        # Un terreno con una casa, como nube con su color; y un GLB con su foto.
+        python3 "$APPLE/herramientas/terreno-de-muestra.py" > "$datos/Documents/terreno.xyz"
+        cp "$APPLE/librerias/lector-nubes/tests/muestras/BoxTextured.glb" "$datos/Documents/caja.glb"
         cp "$APPLE/herramientas/lienzo-web-de-muestra.html" "$datos/Documents/lienzo-web.html"
         printf '0\nSECTION\n2\nENTITIES\n0\nTEXT\n8\n0\n10\n5\n20\n7\n30\n0\n40\n2.5\n1\nJIRON HUASCAR\n50\n20\n0\nTEXT\n8\n0\n10\n25\n20\n-12\n30\n0\n40\n2.5\n1\nJIRON MAMA OCLLO\n50\n48\n0\nLINE\n8\n0\n10\n0\n20\n-15\n30\n0\n11\n50\n21\n25\n31\n0\n0\nENDSEC\n0\nEOF\n' > "$datos/Documents/girado.dxf"
         python3 - "$datos/Documents/girado.excalidraw" <<'FIN'
@@ -282,7 +319,7 @@ json.dump(dict(type="excalidraw", version=2, source="muestra", elements=v, appSt
 FIN
         # Un PDF a media lectura (sin barras), anotando, y un levantamiento con sus simbolos.
         python3 "$APPLE/herramientas/levantamiento-de-muestra.py" > "$datos/Documents/levantamiento.csv"
-        for foto in "muestra.pdf leyendo" "muestra.pdf tintas" "muestra.pdf estilo" "muestra.ifc paseo" "muestra.xlsx leyendo-xlsx" "muestra.md elegido" "muestra.pdf hojas" "muestra.pdf limpio" "muestra.pdf dejado" "muestra.pdf limpio-cerrado" "letras-cad.dxf limpio-dwg" "muestra.pdf compartir" "muestra.pdf buscar" "girado.dxf buscar-dwg" "girado.excalidraw girado" "lienzo-web.html web" "lienzo-web.html limpio-web" "muestra.html limpio-html" "muestra.docx espacios" "muestra.epub leyendo-epub" "levantamiento.csv puntos" "levantamiento.csv puntos-lista" "letras-cad.dxf letras"; do
+        for foto in "muestra.pdf leyendo" "muestra.pdf tintas" "muestra.pdf estilo" "muestra.ifc paseo" "muestra.xlsx leyendo-xlsx" "muestra.md elegido" "muestra.pdf hojas" "muestra.pdf limpio" "muestra.pdf dejado" "muestra.pdf limpio-cerrado" "letras-cad.dxf limpio-dwg" "muestra.pdf compartir" "muestra.pdf buscar" "girado.dxf buscar-dwg" "girado.excalidraw girado" "terreno.xyz nube" "terreno.xyz nube-altura" "caja.glb glb" "lienzo-web.html web" "lienzo-web.html limpio-web" "muestra.html limpio-html" "muestra.docx espacios" "muestra.epub leyendo-epub" "levantamiento.csv puntos" "levantamiento.csv puntos-lista" "letras-cad.dxf letras"; do
             read -r nombre modo <<< "$foto"
             xcrun simctl terminate "$udid" $ID 2>/dev/null || true
             xcrun simctl launch "$udid" $ID -PixPinAbrir "$nombre" -PixPinModo "$(sed "s/-xlsx$//;s/-dwg$//;s/^limpio-.*tml$/limpio/;s/^limpio-web$/limpio/" <<< "$modo")" \

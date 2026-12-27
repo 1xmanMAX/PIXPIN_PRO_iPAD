@@ -17,7 +17,7 @@ enum OtroPlanoIPad {
     /// Planos y modelos que se dejan elegir.
     static let tipos: [UTType] = {
         let ext = ["dwg", "dxf", "dwf", "dgn", "ifc", "ifczip", "rvt", "rfa", "landxml", "las", "laz", "e57",
-                   "ply", "obj", "stl", "gltf", "glb"]
+                   "ply", "obj", "stl", "gltf", "glb", "pcd", "xyz", "pts", "ptx", "splat", "spz", "3mf", "off"]
         let t = ext.compactMap { UTType(filenameExtension: $0) }
         return t.isEmpty ? [.data] : t
     }()

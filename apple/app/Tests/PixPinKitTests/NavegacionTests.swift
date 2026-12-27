@@ -1,3 +1,4 @@
+import PixPinCore
 import XCTest
 @testable import PixPinKit
 
@@ -191,6 +192,36 @@ final class NavegacionTests: XCTestCase {
         XCTAssertEqual(CamaraDeVideoCorto.aumentos(desde: 1, hasta: 10, lentes: []), [1, 2])
         XCTAssertEqual(CamaraDeVideoCorto.aumentos(desde: 0.9, hasta: 4, lentes: [1]), [0.9, 2])
         XCTAssertEqual(CamaraDeVideoCorto.aumentos(desde: 1, hasta: 1, lentes: []), [])
+    }
+
+    /// Una nube de puntos de verdad: se lee, se sube a la tarjeta, sus
+    /// sombreadores compilan y se mide.
+    func testUnaNubeDePuntos() throws {
+        let f = FileManager.default.temporaryDirectory.appendingPathComponent("nube-\(UUID().uuidString).xyz")
+        let t = (0 ..< 500).map { "\($0 % 25) \($0 / 25) \(Double($0 % 7) * 0.5) 200 \($0 % 256) 40" }.joined(separator: "\n")
+        try Data(t.utf8).write(to: f)
+        XCTAssertTrue(esNubeDePuntos(ruta: f.path))
+        XCTAssertEqual(TipoDeFichero(f), .modelo3d)
+        let nube = try NubeApple.abrir(ruta: f.path, tope: 300)
+        let r = nube.resumen()
+        XCTAssertEqual([r.total, r.cuantos], [500, 300])
+        XCTAssertEqual(ColorDeNube.de(r), [.foto, .altura])
+        XCTAssertEqual(nube.vertices().count, 300 * 16)
+        let m = VisorNube.medir(Punto3d(x: 0, y: 0, z: 0), Punto3d(x: 3, y: 4, z: 12))
+        XCTAssertEqual([m.largo, m.planta, m.sube], [13, 5, 12])
+        guard let motor = MotorMetal.compartido else { throw XCTSkip("sin tarjeta") }
+        XCTAssertNotNil(NubeEnTarjeta(nube, motor: motor))
+        let b = try motor.biblioteca(SombreadorNube.fuente, clave: "nube")
+        for n in ["vs_nube", "ps_nube", "vs_relieve", "ps_relieve"] { XCTAssertNotNil(b.makeFunction(name: n), n) }
+    }
+
+    /// Lo que se comparte sabe de que mensaje sale.
+    @MainActor
+    func testDeDondeSaleLoQueSeComparte() {
+        XCTAssertEqual(OrigenDeLoCompartido.de(.mensajes(chat: "obra", titulo: "", [])).chat, "obra")
+        XCTAssertNil(OrigenDeLoCompartido.de(.mensajes(chat: "obra", titulo: "", [])).mensaje)
+        let u = URL(fileURLWithPath: "/tmp/plano.pdf")
+        XCTAssertEqual(OrigenDeLoCompartido.de(.documento(u)).fichero, u)
     }
 
     /// Buscar en un visor: el siguiente da la vuelta, y sin tildes se encuentra.

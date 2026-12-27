@@ -782,6 +782,13 @@ Copyright (c) 2026 Max Anthony Mamani Maquera. Todos los derechos reservados.
 Licencia: la propietaria de PinDesk (ver LICENSE en la raiz del repositorio),
 salvo los archivos marcados abajo, que conservan la Apache License 2.0.
 
+LASzip y laz-rs (Apache-2.0)
+
+El lector de nubes de puntos LAZ (lector-nubes) reescribe el algoritmo de
+LASzip, (c) 2007-2014 Martin Isenburg, rapidlasso GmbH, a partir de LASzip y de
+laz-rs, (c) 2019 Thomas Montaigu. Licencia Apache 2.0 (el texto, mas abajo).
+https://github.com/LASzip/LASzip · https://github.com/laz-rs/laz-rs
+
 ==============================================================================
 rvt-rs (Apache-2.0)
 ==============================================================================

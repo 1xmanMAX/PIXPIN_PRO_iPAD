@@ -29,12 +29,16 @@ on:
         description: "Solo las capturas de la guia de funciones (sin .ipa ni pruebas)"
         type: boolean
         default: false
+      fotos:
+        description: "Solo estas fotos, sin .ipa ni pruebas: fichero:modo separados por espacios (terreno.xyz:nube)"
+        type: string
+        default: ""
 
 # Solo se compila la ultima version: una subida nueva corta la que este en
 # marcha en su rama. (El nucleo se guarda en la cache nada mas compilarse.)
 concurrency:
   # La general y la de la tienda no se cortan entre si.
-  group: ipad-${{ github.ref }}-${{ inputs.version || 'general' }}${{ inputs.guia && '-guia' || '' }}
+  group: ipad-${{ github.ref }}-${{ inputs.version || 'general' }}${{ inputs.guia && '-guia' || '' }}${{ inputs.fotos && '-fotos' || '' }}
   cancel-in-progress: true
 
 env:
@@ -52,7 +56,7 @@ env:
 jobs:
   nucleo:
     name: Nucleo de Rust (pruebas)
-    if: ${{ !inputs.guia }}
+    if: ${{ !inputs.guia && !inputs.fotos }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     defaults:
@@ -71,7 +75,7 @@ jobs:
 
   ipad:
     runs-on: macos-15
-    timeout-minutes: 120
+    timeout-minutes: 170
     defaults:
       run:
         working-directory: apple
@@ -112,7 +116,7 @@ jobs:
         with:
           path: apple/PixPinCore/PixPinCoreFFI.xcframework
           # La edicion va dentro del nucleo: cada una con el suyo.
-          key: xcframework-ios${{ env.SUFIJO_NUCLEO }}-${{ hashFiles('apple/nucleo/**', 'apple/Cargo.lock', 'apple/Cargo.toml', 'apple/rust-toolchain.toml', 'apple/.cargo/config.toml', 'apple/herramientas/xcframework.sh') }}
+          key: xcframework-ios${{ env.SUFIJO_NUCLEO }}-${{ hashFiles('apple/nucleo/**', 'apple/librerias/**', 'apple/Cargo.lock', 'apple/Cargo.toml', 'apple/rust-toolchain.toml', 'apple/.cargo/config.toml', 'apple/herramientas/xcframework.sh') }}
       - name: Nucleo de Rust -> PixPinCoreFFI.xcframework (iPad + simulador)
         if: steps.nucleo.outputs.cache-hit != 'true'
         env:
@@ -141,7 +145,7 @@ jobs:
       # Lo primero, lo que se instala en el iPhone: sale antes que las pruebas.
       - name: Compilar para el iPad (sin firmar) y montar el .ipa
         id: ipa
-        if: ${{ !inputs.guia }}
+        if: ${{ !inputs.guia && !inputs.fotos }}
         run: herramientas/app.sh ipa
       - name: Subir el .ipa sin firmar
         if: ${{ !cancelled() && hashFiles('apple/dist/PinDesk*-sin-firmar.ipa') != '' }}
@@ -157,15 +161,23 @@ jobs:
       - name: Compilar para el simulador del iPad
         id: simulador
         # Si no compila para el iPhone, tampoco aqui: se acaba ya y se ve el error.
-        if: ${{ !cancelled() && (steps.ipa.outcome == 'success' || inputs.guia) }}
+        if: ${{ !cancelled() && (steps.ipa.outcome == 'success' || inputs.guia || inputs.fotos) }}
         run: herramientas/app.sh simulador
       - name: Pruebas en el simulador del iPad
-        if: ${{ !cancelled() && steps.simulador.outcome == 'success' && !inputs.guia }}
+        if: ${{ !cancelled() && steps.simulador.outcome == 'success' && !inputs.guia && !inputs.fotos }}
         run: herramientas/app.sh pruebas
       - name: Capturas de cada seccion en iPhone y iPad (simulador)
-        if: ${{ !cancelled() && steps.simulador.outcome == 'success' && !inputs.guia }}
+        if: ${{ !cancelled() && steps.simulador.outcome == 'success' && !inputs.guia && !inputs.fotos }}
         continue-on-error: true
+        # Con su tope: si el simulador va lento, se suben las que haya.
+        timeout-minutes: 75
         run: herramientas/app.sh capturas
+      - name: Solo las fotos pedidas
+        if: ${{ !cancelled() && steps.simulador.outcome == 'success' && inputs.fotos }}
+        timeout-minutes: 30
+        env:
+          FOTOS: ${{ inputs.fotos }}
+        run: herramientas/app.sh fotos
       - name: Capturas de la guia de funciones
         if: ${{ !cancelled() && steps.simulador.outcome == 'success' && inputs.guia }}
         run: herramientas/app.sh guia

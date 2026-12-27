@@ -334,6 +334,9 @@ public final class Navegacion: ObservableObject {
     public func abrirFichero(_ url: URL, titulo: String? = nil, chat: String? = nil, mensaje: MensajeChat? = nil,
                              sinReplanteo: Bool = false) {
         let nombre = titulo ?? url.lastPathComponent
+        // Un escaneo escrito como texto (XYZ, PTS, TXT) tiene las columnas de
+        // un levantamiento: antes, que el replanteo se atasca con tantos.
+        if url.isFileURL, esNubeDePuntos(ruta: url.path) { return abrir(.modelo3d(url: url, titulo: nombre)) }
         // Unos puntos de replanteo (un `.csv` o `.txt` de Civil 3D, mirando
         // dentro), a su pantalla (Windows 0.24.4, Android 0.238). Una tabla
         // normal no pasa.
@@ -402,7 +405,8 @@ public enum TipoDeFichero: Equatable, Sendable {
     public init(extension e: String) {
         switch e.lowercased() {
         case "dwg", "dxf", "dwf", "dgn": self = .plano
-        case "ifc", "ifczip", "rvt", "rfa", "landxml", "las", "laz", "e57", "ply", "obj", "stl", "usdz", "gltf", "glb": self = .modelo3d
+        case "ifc", "ifczip", "rvt", "rfa", "landxml", "las", "laz", "e57", "ply", "obj", "stl", "usdz", "gltf", "glb",
+             "pcd", "xyz", "xyzrgb", "xyzn", "asc", "pts", "ptx", "splat", "spz", "3mf", "off": self = .modelo3d
         // Los modelos de calculo de estructuras (SAP2000, ETABS, SAFE,
         // CSiBridge, STAAD.Pro y Robot; Windows 0.24.5, Android 0.240).
         case "s2k", "$2k", "e2k", "$et", "f2k", "b2k", "$br", "std", "sdb", "edb", "fdb", "bdb", "rtd": self = .modelo3d

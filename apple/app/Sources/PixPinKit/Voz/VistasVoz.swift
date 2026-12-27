@@ -283,7 +283,7 @@ struct BarraReproductor: View {
                     if letra.hay {
                         // Una cancion con su letra: en el sitio de la velocidad,
                         // que sigue en «⋯».
-                        Button { letra.abrir() } label: {
+                        Button { VentanitaDeLetra.compartida.alternar() } label: {
                             Image(systemName: "music.note.list").font(.system(size: 18, weight: .medium)).foregroundStyle(Color.accentColor)
                                 .frame(width: 44, height: 34).contentShape(Rectangle())
                         }

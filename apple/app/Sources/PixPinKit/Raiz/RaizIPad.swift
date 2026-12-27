@@ -204,7 +204,11 @@ public struct VistaDelVisor: View {
         case let .plano(url, titulo):
             VisorPlanoIPad(url: url, titulo: titulo, nucleo: almacen.nucleo)
         case let .modelo3d(url, titulo):
-            Visor3DIPad(url: url, titulo: titulo, nucleo: almacen.nucleo)
+            if esNubeDePuntos(ruta: url.path) {
+                VisorNubeIPad(url: url, titulo: titulo, nucleo: almacen.nucleo)
+            } else {
+                Visor3DIPad(url: url, titulo: titulo, nucleo: almacen.nucleo)
+            }
         case let .medio(url, titulo):
             VisorMedio(url: url, titulo: titulo)
         case let .vistaRapida(url):

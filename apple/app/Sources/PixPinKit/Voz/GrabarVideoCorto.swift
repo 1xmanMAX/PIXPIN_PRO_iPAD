@@ -22,26 +22,29 @@ final class CamaraDeVideoCorto: NSObject, ObservableObject {
     @Published private(set) var zooms: [CGFloat] = []
     /// De lo que se dice a lo que se le pide a la camara.
     private var porUno: CGFloat = 1
-    let sesion = AVCaptureSession()
+    private var sesion = AVCaptureSession()
+    /// **Las dos camaras encendidas a la vez** (iPhone XS y posteriores): cambiar
+    /// es solo ensenar y grabar la otra, sin parar la imagen. `nil`, de una en una.
+    private var dobles: (delante: AVCaptureDevice, detras: AVCaptureDevice)?
+    /// Lo que se ve de cada una; de una en una, siempre la primera.
+    let capaDelante = AVCaptureVideoPreviewLayer(), capaDetras = AVCaptureVideoPreviewLayer()
     private let grabador = GrabadorDeCamara()
     private let cola = DispatchQueue(label: "pindesk.videocorto.camara")
     private var cerrada = false
     private var destino: URL?
 
-    /// Lo que se ve; con ella se sabe como hay que girar la imagen.
-    weak var previa: AVCaptureVideoPreviewLayer? {
-        didSet { if previa !== oldValue { enderezar() } }
-    }
     private var aparato: AVCaptureDevice?
     /// **Cuanto hay que girar, segun la camara y como se sujeta el telefono.** No
     /// es siempre 90: el sensor cuadrado de delante de los iPhone nuevos va
     /// montado de otra forma, y con 90 el video salia echado.
-    private var giro: AVCaptureDevice.RotationCoordinator?
+    private var giros: [(AVCaptureDevice.RotationCoordinator, AVCaptureVideoDataOutput)] = []
     private var ojos: [NSKeyValueObservation] = []
 
     override init() {
         super.init()
         grabador.alTope = { [weak self] in Task { @MainActor in self?.parar() } }
+        for c in [capaDelante, capaDetras] { c.videoGravity = .resizeAspectFill }
+        capaDetras.opacity = 0
     }
 
     func preparar() async {
@@ -55,10 +58,158 @@ final class CamaraDeVideoCorto: NSObject, ObservableObject {
             return
         }
         ReproductorVoz.compartido.parar()
-        let bien = await poner(delante: true, primera: true)
+        var bien = await encenderLasDos()
+        if !bien {
+            capaDelante.session = sesion
+            bien = await poner(delante: true, primera: true)
+        }
         guard !cerrada else { return apagar() }
         estado = bien ? .lista : .fallo("No hay ninguna cámara.")
     }
+
+    // MARK: Las dos a la vez
+
+    /// `false` si este aparato no puede: se sigue de una en una.
+    private func encenderLasDos() async -> Bool {
+        guard AVCaptureMultiCamSession.isMultiCamSupported else { return false }
+        let s = AVCaptureMultiCamSession()
+        capaDelante.setSessionWithNoConnection(s)
+        capaDetras.setSessionWithNoConnection(s)
+        let (grabador, cola, a, b) = (self.grabador, self.cola, capaDelante, capaDetras)
+        let par: (delante: AVCaptureDevice, detras: AVCaptureDevice)? = await withCheckedContinuation { c in
+            cola.async {
+                let par = Self.montar(s, grabador, a, b)
+                if par != nil { s.startRunning() }
+                c.resume(returning: s.isRunning ? par : nil)
+            }
+        }
+        guard let par else {
+            // Fuera del todo, que las salidas se usan en la otra sesion.
+            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+                cola.async {
+                    s.stopRunning()
+                    s.beginConfiguration()
+                    s.connections.forEach(s.removeConnection)
+                    s.inputs.forEach(s.removeInput)
+                    s.outputs.forEach(s.removeOutput)
+                    s.commitConfiguration()
+                    c.resume()
+                }
+            }
+            capaDelante.session = nil
+            capaDetras.session = nil
+            return false
+        }
+        sesion = s
+        dobles = par
+        laQueSeVe(par.delante)
+        enderezar()
+        return true
+    }
+
+    /// La que manda ahora: su aumento y sus efectos.
+    private func laQueSeVe(_ d: AVCaptureDevice) {
+        aparato = d
+        delante = d.position != .back
+        conEfectos = d.activeFormat.isPortraitEffectSupported || d.activeFormat.isStudioLightSupported
+        mirarElZoom(d)
+    }
+
+    private nonisolated static func montar(_ s: AVCaptureMultiCamSession, _ grabador: GrabadorDeCamara, _ a: AVCaptureVideoPreviewLayer,
+                                           _ b: AVCaptureVideoPreviewLayer) -> (delante: AVCaptureDevice, detras: AVCaptureDevice)? {
+        let tipos: [AVCaptureDevice.DeviceType] = [.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera,
+                                                   .builtInUltraWideCamera]
+        let juntas = AVCaptureDevice.DiscoverySession(deviceTypes: tipos, mediaType: .video, position: .unspecified).supportedMultiCamDeviceSets
+        let traseras = tipos.dropLast().compactMap { AVCaptureDevice.default($0, for: .video, position: .back) }
+        var delanteras: [AVCaptureDevice] = []
+        if let d = AVCaptureDevice.default(.builtInUltraWideCamera, for: .video, position: .front), formatoCuadrado(d, doble: true) != nil {
+            delanteras.append(d)
+        }
+        if let d = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front) { delanteras.append(d) }
+        // La mejor de detras con la mejor de delante que se dejen encender juntas.
+        for t in traseras {
+            for d in delanteras where juntas.contains(where: { $0.isSuperset(of: [d, t]) }) {
+                if conectar(s, grabador, (d, a, grabador.video), (t, b, grabador.detras)) { return (d, t) }
+            }
+        }
+        return nil
+    }
+
+    private typealias Puesto = (d: AVCaptureDevice, capa: AVCaptureVideoPreviewLayer, salida: AVCaptureVideoDataOutput)
+
+    /// Enchufa las dos y el microfono, y busca el tamano que la tarjeta aguanta.
+    private nonisolated static func conectar(_ s: AVCaptureMultiCamSession, _ grabador: GrabadorDeCamara, _ uno: Puesto, _ otro: Puesto) -> Bool {
+        s.beginConfiguration()
+        s.connections.forEach(s.removeConnection)
+        s.inputs.forEach(s.removeInput)
+        s.outputs.forEach(s.removeOutput)
+        var bien = true
+        for x in [uno, otro] {
+            guard bien, let e = try? AVCaptureDeviceInput(device: x.d), s.canAddInput(e), s.canAddOutput(x.salida) else { bien = false; break }
+            s.addInputWithNoConnections(e)
+            s.addOutputWithNoConnections(x.salida)
+            guard let puerto = e.ports(for: .video, sourceDeviceType: x.d.deviceType, sourceDevicePosition: x.d.position).first else { bien = false; break }
+            let graba = AVCaptureConnection(inputPorts: [puerto], output: x.salida)
+            let ve = AVCaptureConnection(inputPort: puerto, videoPreviewLayer: x.capa)
+            guard s.canAddConnection(graba) else { bien = false; break }
+            s.addConnection(graba)
+            guard s.canAddConnection(ve) else { bien = false; break }
+            s.addConnection(ve)
+            for c in [graba, ve] {
+                if c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 }
+                if c.isVideoMirroringSupported {
+                    c.automaticallyAdjustsVideoMirroring = false
+                    c.isVideoMirrored = x.d.position == .front
+                }
+            }
+            // La corriente: las otras guardan un rato de imagen, y al cambiar a
+            // media grabacion se notaria.
+            if graba.isVideoStabilizationSupported { graba.preferredVideoStabilizationMode = .standard }
+            // A 30 por segundo la tarjeta puede con las dos.
+            e.videoMinFrameDurationOverride = CMTime(value: 1, timescale: 30)
+        }
+        if bien, let m = AVCaptureDevice.default(for: .audio), let e = try? AVCaptureDeviceInput(device: m), s.canAddInput(e),
+           s.canAddOutput(grabador.audio) {
+            s.addInputWithNoConnections(e)
+            s.addOutputWithNoConnections(grabador.audio)
+            let puertos = e.ports.filter { $0.mediaType == .audio }
+            if let p = puertos.first(where: { $0.sourceDevicePosition == .unspecified }) ?? puertos.first {
+                let c = AVCaptureConnection(inputPorts: [p], output: grabador.audio)
+                if s.canAddConnection(c) { s.addConnection(c) }
+            }
+        }
+        s.commitConfiguration()
+        guard bien else { return false }
+        for alto in [Int32(1080), 720] {
+            s.beginConfiguration()
+            let puestos = [uno.d, otro.d].allSatisfy { formatoDoble($0, alto: alto) }
+            s.commitConfiguration()
+            if puestos, s.hardwareCost <= 1 { return true }
+        }
+        return false
+    }
+
+    /// Un formato de los que valen con otra camara encendida.
+    private nonisolated static func formatoDoble(_ d: AVCaptureDevice, alto: Int32) -> Bool {
+        let cuadrado = d.position == .front && alto == 1080 ? formatoCuadrado(d, doble: true) : nil
+        func efectos(_ f: AVCaptureDevice.Format) -> Int { (f.isPortraitEffectSupported ? 1 : 0) + (f.isStudioLightSupported ? 1 : 0) }
+        func deprisa(_ f: AVCaptureDevice.Format) -> Double { f.videoSupportedFrameRateRanges.map(\.maxFrameRate).max() ?? 0 }
+        let normal = d.formats.filter { f in
+            let m = CMVideoFormatDescriptionGetDimensions(f.formatDescription)
+            return f.isMultiCamSupported && m.height == alto && m.width == alto * 16 / 9 && deprisa(f) >= 30
+                && CMFormatDescriptionGetMediaSubType(f.formatDescription) == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+        }.min { (-efectos($0), deprisa($0)) < (-efectos($1), deprisa($1)) }
+        guard let f = cuadrado ?? normal, (try? d.lockForConfiguration()) != nil else { return false }
+        d.activeFormat = f
+        d.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 30)
+        if #available(iOS 26.0, *), cuadrado != nil { d.setDynamicAspectRatio(.ratio1x1, completionHandler: nil) }
+        d.videoZoomFactor = min(max(1 / d.displayVideoZoomFactorMultiplier, d.minAvailableVideoZoomFactor), d.maxAvailableVideoZoomFactor)
+        d.unlockForConfiguration()
+        afinar(d)
+        return true
+    }
+
+    // MARK: De una en una
 
     private func poner(delante: Bool, primera: Bool) async -> Bool {
         let (sesion, grabador, cola) = (self.sesion, self.grabador, self.cola)
@@ -71,11 +222,8 @@ final class CamaraDeVideoCorto: NSObject, ObservableObject {
             }
         }
         if let d {
-            aparato = d
-            self.delante = d.position != .back
-            conEfectos = d.activeFormat.isPortraitEffectSupported || d.activeFormat.isStudioLightSupported
+            laQueSeVe(d)
             enderezar()
-            mirarElZoom(d)
         }
         // Los que ya venian con el giro de antes, fuera.
         cola.async { grabador.saltar(false) }
@@ -145,14 +293,14 @@ final class CamaraDeVideoCorto: NSObject, ObservableObject {
 
     /// El formato que usa el sensor cuadrado entero: el mas pequeno que da 1080
     /// de lado a 30 por segundo.
-    private nonisolated static func formatoCuadrado(_ d: AVCaptureDevice) -> AVCaptureDevice.Format? {
+    private nonisolated static func formatoCuadrado(_ d: AVCaptureDevice, doble: Bool = false) -> AVCaptureDevice.Format? {
         guard #available(iOS 26.0, *) else { return nil }
         func menor(_ f: AVCaptureDevice.Format) -> Int32 {
             let m = CMVideoFormatDescriptionGetDimensions(f.formatDescription)
             return min(m.width, m.height)
         }
         return d.formats.filter { f in
-            f.supportedDynamicAspectRatios.contains(.ratio1x1) && menor(f) >= 1080
+            f.supportedDynamicAspectRatios.contains(.ratio1x1) && menor(f) >= 1080 && (!doble || f.isMultiCamSupported)
                 && f.videoSupportedFrameRateRanges.contains { $0.minFrameRate <= 30 && $0.maxFrameRate >= 30 }
         }.min { menor($0) < menor($1) }
     }
@@ -210,37 +358,43 @@ final class CamaraDeVideoCorto: NSObject, ObservableObject {
         d.isSubjectAreaChangeMonitoringEnabled = true
     }
 
-    /// La imagen derecha, en lo que se ve y en lo que se graba.
-    private func enderezar() {
+    /// La imagen derecha, en lo que se ve y en lo que se graba (de las dos, si
+    /// van las dos). Se llama con la vista ya en su ventana, que es cuando se
+    /// sabe como esta la pantalla.
+    func enderezar() {
         ojos = []
+        giros = []
         guard let d = aparato else { return }
-        let g = AVCaptureDevice.RotationCoordinator(device: d, previewLayer: previa)
-        giro = g
-        girarPrevia(g.videoRotationAngleForHorizonLevelPreview)
-        girarGrabacion(g.videoRotationAngleForHorizonLevelCapture)
-        ojos = [
-            g.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.new]) { [weak self] g, _ in
-                let a = g.videoRotationAngleForHorizonLevelPreview
-                Task { @MainActor in self?.girarPrevia(a) }
-            },
-            g.observe(\.videoRotationAngleForHorizonLevelCapture, options: [.new]) { [weak self] g, _ in
-                let a = g.videoRotationAngleForHorizonLevelCapture
-                Task { @MainActor in
-                    // Grabando, como se empezo.
-                    guard let self, case .lista = self.estado else { return }
-                    self.girarGrabacion(a)
-                }
-            },
-        ]
+        let camaras = dobles.map { [($0.delante, capaDelante, grabador.video), ($0.detras, capaDetras, grabador.detras)] }
+            ?? [(d, capaDelante, grabador.video)]
+        for (d, capa, salida) in camaras {
+            let g = AVCaptureDevice.RotationCoordinator(device: d, previewLayer: capa)
+            giros.append((g, salida))
+            girarPrevia(g.videoRotationAngleForHorizonLevelPreview, capa)
+            girarGrabacion(g.videoRotationAngleForHorizonLevelCapture, salida)
+            ojos += [
+                g.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.new]) { [weak self, weak capa] g, _ in
+                    let a = g.videoRotationAngleForHorizonLevelPreview
+                    Task { @MainActor in if let capa { self?.girarPrevia(a, capa) } }
+                },
+                g.observe(\.videoRotationAngleForHorizonLevelCapture, options: [.new]) { [weak self] g, _ in
+                    let a = g.videoRotationAngleForHorizonLevelCapture
+                    Task { @MainActor in
+                        // Grabando, como se empezo.
+                        guard let self, case .lista = self.estado else { return }
+                        self.girarGrabacion(a, salida)
+                    }
+                },
+            ]
+        }
     }
 
-    private func girarPrevia(_ a: CGFloat) {
-        guard let x = previa?.connection, x.isVideoRotationAngleSupported(a) else { return }
+    private func girarPrevia(_ a: CGFloat, _ capa: AVCaptureVideoPreviewLayer) {
+        guard let x = capa.connection, x.isVideoRotationAngleSupported(a) else { return }
         x.videoRotationAngle = a
     }
 
-    private func girarGrabacion(_ a: CGFloat) {
-        let v = grabador.video
+    private func girarGrabacion(_ a: CGFloat, _ v: AVCaptureVideoDataOutput) {
         cola.async {
             guard let x = v.connection(with: .video), x.isVideoRotationAngleSupported(a), x.videoRotationAngle != a else { return }
             x.videoRotationAngle = a
@@ -250,8 +404,19 @@ final class CamaraDeVideoCorto: NSObject, ObservableObject {
     /// La otra camara, tambien a media grabacion.
     func girar() {
         guard !girando, estado == .lista || grabando else { return }
-        girando = true
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        if let dobles {
+            // Las dos estan en marcha: se cambia en el siguiente fotograma.
+            let aDetras = delante
+            grabador.usar(deDetras: aDetras)
+            CATransaction.begin()
+            CATransaction.setAnimationDuration(0.12)
+            capaDetras.opacity = aDetras ? 1 : 0
+            CATransaction.commit()
+            laQueSeVe(aDetras ? dobles.detras : dobles.delante)
+            return
+        }
+        girando = true
         Task {
             _ = await poner(delante: !delante, primera: false)
             girando = false
@@ -268,7 +433,7 @@ final class CamaraDeVideoCorto: NSObject, ObservableObject {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("corto-\(UUID().uuidString).mp4")
         destino = url
-        if let g = giro { girarGrabacion(g.videoRotationAngleForHorizonLevelCapture) }
+        for (g, salida) in giros { girarGrabacion(g.videoRotationAngleForHorizonLevelCapture, salida) }
         estado = .grabando(Date())
         grabador.empezar(en: url) { bien in
             if !bien { Task { @MainActor in self.estado = .fallo("No se pudo grabar el vídeo.") } }
@@ -317,16 +482,28 @@ private struct VistaDeCamara: UIViewRepresentable {
     let camara: CamaraDeVideoCorto
 
     final class Vista: UIView {
-        override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
-        var capa: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+        var capas: [CALayer] = []
+        var alEntrar: () -> Void = {}
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            for c in capas { c.frame = bounds }
+            CATransaction.commit()
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window != nil { alEntrar() }
+        }
     }
 
     func makeUIView(context: Context) -> Vista {
         let v = Vista()
-        v.capa.session = camara.sesion
-        v.capa.videoGravity = .resizeAspectFill
-        // Ya con ventana, que es cuando se sabe como esta la pantalla.
-        DispatchQueue.main.async { [camara, weak v] in camara.previa = v?.capa }
+        v.capas = [camara.capaDelante, camara.capaDetras]
+        for c in v.capas { v.layer.addSublayer(c) }
+        v.alEntrar = { [weak camara] in DispatchQueue.main.async { camara?.enderezar() } }
         return v
     }
 

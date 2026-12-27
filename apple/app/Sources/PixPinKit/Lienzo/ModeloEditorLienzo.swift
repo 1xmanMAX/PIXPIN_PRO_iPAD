@@ -101,6 +101,8 @@ public final class ModeloEditorLienzo: ObservableObject {
     /// **Se ve de noche** (la barra va con el tema oscuro): su papel o, si se
     /// toco el ☀/☾, lo elegido.
     @Published public private(set) var verOscuro: Bool
+    /// Encima de algo que es oscuro de dia y de noche (una nube de puntos).
+    var sobreOscuro = false { didSet { if sobreOscuro { verOscuro = true } } }
     /// El fondo fijo (una foto, una pagina de PDF), si lo hay.
     public let fondo: FondoLienzo?
     /// El chat del lienzo, si es de un chat (el `.pixpin` de compartir).
@@ -191,7 +193,7 @@ public final class ModeloEditorLienzo: ObservableObject {
         if nocheDeLaApp {
             nocheDelVisor = ModoNoche.compartido.$activo.dropFirst().sink { [weak self] activo in
                 guard let self else { return }
-                self.verOscuro = self.papelOscuro || activo
+                self.verOscuro = self.papelOscuro || self.sobreOscuro || activo
             }
         }
         vigilarAjustes()
@@ -424,7 +426,7 @@ public final class ModeloEditorLienzo: ObservableObject {
         let n = editor.papelDeNoche()
         guard n != papelOscuro else { return }
         papelOscuro = n
-        let ver = vistaElegida ?? (n || nocheDeLaApp && ModoNoche.compartido.activo)
+        let ver = vistaElegida ?? (n || sobreOscuro || nocheDeLaApp && ModoNoche.compartido.activo)
         if ver != verOscuro { verOscuro = ver }
     }
 

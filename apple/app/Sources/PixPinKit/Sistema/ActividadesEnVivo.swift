@@ -51,6 +51,14 @@ public enum ActividadesEnVivo {
         }
     }
 
+    /// La isla se abre sola unos segundos, sin sonido (el fichero es silencio).
+    static func desplegar(_ id: String, titulo: String) {
+        enCola {
+            guard let hay = Activity<ActividadDePinDesk>.activities.first(where: { $0.attributes.id == id && $0.activityState == .active }) else { return }
+            await hay.update(hay.content, alertConfiguration: .init(title: "\(titulo)", body: "Letra", sound: .named("silencio.wav")))
+        }
+    }
+
     static func quitar(_ id: String) {
         enCola {
             for a in Activity<ActividadDePinDesk>.activities where a.attributes.id == id {
