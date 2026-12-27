@@ -2,7 +2,7 @@
 // graba (con pausar y terminar), el temporizador en marcha, los recordatorios y
 // las llamadas que vienen y la letra de lo que suena. Los datos los pone la app
 // (`Sistema/ActividadesEnVivo.swift`); el reloj corre solo. Tocarla abre la app
-// en la lista o en el karaoke; mantenerla, los ensena sin salir de donde se este.
+// en la lista o con la letra; mantenerla, los ensena sin salir de donde se este.
 
 import ActivityKit
 import SwiftUI

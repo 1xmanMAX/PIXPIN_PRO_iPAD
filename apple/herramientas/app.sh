@@ -168,7 +168,7 @@ guia)
     foto vacia 14 -PixPinSeccion proyectos
     rm -f "$DIST/guia/vacia.png"
     foto envivo 5 -PixPinSeccion envivo
-    for que in avisos proximos hora hora-llamada arco arco-llamada pendientes video-corto video-corto-2 stickers stickers-panel karaoke llamada-texto llamada-video grabar-video; do
+    for que in avisos proximos hora hora-llamada arco arco-llamada pendientes video-corto video-corto-2 stickers stickers-panel karaoke ventanita-letra llamada-texto llamada-video grabar-video; do
         foto "$que" 10 -PixPinSeccion proyectos -PixPinGuia "$que"
         # Otra vez, un poco despues: si cambia, algo se repinta tarde.
         if [[ "$que" == avisos ]]; then
@@ -214,7 +214,10 @@ fotos)
         sleep 15
         for foto in $FOTOS; do
             xcrun simctl terminate "$udid" $ID 2>/dev/null || true
-            xcrun simctl launch "$udid" $ID -PixPinAbrir "${foto%%:*}" -PixPinModo "${foto##*:}" \
+            que=(-PixPinAbrir "${foto%%:*}" -PixPinModo "${foto##*:}")
+            # «guia:karaoke»: lo que ensena la guia de funciones.
+            [[ "$foto" == guia:* ]] && que=(-PixPinSeccion proyectos -PixPinGuia "${foto##*:}")
+            xcrun simctl launch "$udid" $ID "${que[@]}" \
                 -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
             sleep 16
             xcrun simctl io "$udid" screenshot "$DIST/capturas/visor-$de$(tr -c 'A-Za-z0-9\n' - <<< "$foto").png" >/dev/null 2>&1 || true

@@ -1,6 +1,6 @@
 // **La letra de lo que suena, en la isla y en la pantalla de bloqueo** (el
 // usuario, 26-dic-2026): fuera de la app se ve la linea que se canta y la que
-// viene, y al tocarla se abre el karaoke. Con la musica sonando la app sigue
+// viene, y al tocarla baja la ventanita (`VentanitaDeLetra`). Con la musica sonando la app sigue
 // viva por detras, asi que es ella quien pasa de linea a su tiempo.
 //
 // Solo con canciones que tengan la letra con sus minutos.
@@ -17,7 +17,7 @@ final class LetraEnVivo: ObservableObject {
 
     /// De que mensaje es cada fichero que puede sonar (chat y mensaje).
     private var origen: [String: (chat: String, mensaje: String)] = [:]
-    private var lineas: [(ms: Int64, texto: String)] = []
+    private(set) var lineas: [(ms: Int64, texto: String)] = []
     /// La letra de lo que suena (con o sin minutos); vacia, no tiene.
     @Published private(set) var escrita = ""
     /// El karaoke esta delante (la barra flotante se quita).
@@ -29,6 +29,18 @@ final class LetraEnVivo: ObservableObject {
     private var url: URL?
     private var relevo: Task<Void, Never>?
     private var buscando: Task<Void, Never>?
+
+    /// **Al salir de la app con una cancion con letra, la isla se despliega sola
+    /// un momento** (es lo que iOS deja; despues, manteniendola pulsada). Con el
+    /// boton de apagar no, que encenderia la pantalla: el brillo queda a cero.
+    private init() {
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.puesta, !self.lineas.isEmpty, ReproductorVoz.compartido.sonando, UIScreen.main.brightness > 0 else { return }
+                ActividadesEnVivo.desplegar(Self.id, titulo: ReproductorVoz.compartido.titulo)
+            }
+        }
+    }
 
     /// Antes de tocarla: de donde sale su letra.
     func apuntar(_ url: URL, chat: String, mensaje: String) { origen[url.path] = (chat, mensaje) }
@@ -133,7 +145,7 @@ final class LetraEnVivo: ObservableObject {
         mirada = true
     }
 
-    /// Tocar la isla, o el boton de la letra en la barra: el karaoke de lo que suena.
+    /// La letra entera, a pantalla completa: el karaoke de lo que suena.
     func abrir() {
         let r = ReproductorVoz.compartido
         guard !abierta, let u = r.url, let id = r.actual, !escrita.isEmpty else { return }
