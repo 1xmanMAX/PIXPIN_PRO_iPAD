@@ -185,6 +185,13 @@ impl Gltf<'_> {
         Some(if f.width().max(f.height()) > 2048 { f.thumbnail(2048, 2048) } else { f }.to_rgba8())
     }
 
+    /// Lo que le toca a cada pieza.
+    fn tope_al_partir(&self) -> usize {
+        let piezas: usize = self.lista("meshes").iter().filter_map(|x| x.get("primitives")?.as_array().map(Vec::len)).sum();
+        let puestas = self.lista("nodes").iter().filter(|n| n.get("mesh").is_some()).count();
+        TOPE_AL_PARTIR / piezas.max(puestas).max(1)
+    }
+
     fn pieza(&self, p: &Value, nombre: &str, m: &M4) -> Result<Option<Pieza>, String> {
         if p.pointer("/extensions/KHR_draco_mesh_compression").is_some() {
             return Err("este glTF va comprimido con Draco, que no se lee: guardalo sin comprimir".into());
@@ -192,6 +199,7 @@ impl Gltf<'_> {
         let modo = p.get("mode").and_then(Value::as_u64).unwrap_or(4);
         let Some(at) = p.get("attributes") else { return Ok(None) };
         let Some((pos, 3)) = entero(at, "POSITION").and_then(|i| self.numeros(i)) else { return Ok(None) };
+        let mut pos = pos;
         let n = pos.len() / 3;
         let todos: Vec<u32> = match entero(p, "indices") {
             Some(i) => self.numeros(i).map(|x| x.0.into_iter().map(|v| v as u32).collect()).unwrap_or_default(),
@@ -227,6 +235,7 @@ impl Gltf<'_> {
             color[3] = 1.0;
         }
         let mut colores = Vec::new();
+        let mut normales = entero(at, "NORMAL").and_then(|i| self.numeros(i)).map(|x| x.0).filter(|x| x.len() == pos.len());
         if let Some((c, ancho)) = entero(at, "COLOR_0").and_then(|i| self.numeros(i)).filter(|c| c.0.len() == n * c.1 && c.1 >= 3) {
             for v in c.chunks_exact(ancho) {
                 colores.extend([0, 1, 2].map(|i| (a_pantalla(v[i]) * 255.0) as u8));
@@ -235,8 +244,9 @@ impl Gltf<'_> {
         } else if let Some(t) = pbr.and_then(|p| p.get("baseColorTexture")) {
             let uv = entero(t, "texCoord").unwrap_or(0);
             let uv = entero(at, &format!("TEXCOORD_{uv}")).and_then(|i| self.numeros(i)).filter(|u| u.1 == 2 && u.0.len() == n * 2);
-            if let (Some((uv, _)), Some(f)) = (uv, entero(t, "index").and_then(|i| self.foto(i))) {
+            if let (Some((mut uv, _)), Some(f)) = (uv, entero(t, "index").and_then(|i| self.foto(i))) {
                 let (w, h) = f.dimensions();
+                partir(&mut pos, &mut normales, &mut uv, &mut indices, (w, h), self.tope_al_partir());
                 let dentro = |v: f64, n: u32| (((v - v.floor()) * f64::from(n)) as u32).min(n - 1);
                 for q in uv.chunks_exact(2) {
                     let c = f.get_pixel(dentro(q[0], w), dentro(q[1], h)).0;
@@ -244,11 +254,10 @@ impl Gltf<'_> {
                 }
             }
         }
-        let normales = entero(at, "NORMAL").and_then(|i| self.numeros(i)).filter(|x| x.0.len() == pos.len());
         Ok(Some(Pieza {
             nombre: nombre.into(),
             posiciones: tres(&pos, m, 1.0),
-            normales: normales.map(|x| tres(&x.0, &de_normales(m), 0.0)).unwrap_or_default(),
+            normales: normales.map(|x| tres(&x, &de_normales(m), 0.0)).unwrap_or_default(),
             indices,
             color,
             colores,
@@ -296,6 +305,51 @@ impl Gltf<'_> {
 }
 
 /// Los factores de glTF van en luz, no en lo que se ve.
+/// Hasta cuantos triangulos se parten entre todas las piezas con foto.
+const TOPE_AL_PARTIR: usize = 600_000;
+
+/// **Que la foto se vea**: el color va en los vertices, y en una cara grande
+/// la foto se perderia. Cada triangulo se parte en cuatro, todos a la vez (sin
+/// grietas), hasta que un lado cubre unos tres pixeles de la foto.
+fn partir(pos: &mut Vec<f64>, normales: &mut Option<Vec<f64>>, uv: &mut Vec<f64>, indices: &mut Vec<u32>, (w, h): (u32, u32), tope: usize) {
+    loop {
+        let caras = indices.len() / 3;
+        if caras == 0 || caras * 4 > tope {
+            return;
+        }
+        let lado = |a: u32, b: u32| {
+            let (a, b) = (a as usize * 2, b as usize * 2);
+            ((uv[a] - uv[b]) * f64::from(w)).hypot((uv[a + 1] - uv[b + 1]) * f64::from(h))
+        };
+        let largo: f64 = indices.chunks_exact(3).map(|t| lado(t[0], t[1]) + lado(t[1], t[2]) + lado(t[2], t[0])).sum();
+        // Al reves: un numero raro tambien para.
+        if !(largo.is_finite() && largo / (caras * 3) as f64 > 3.0) {
+            return;
+        }
+        let mut medios = std::collections::HashMap::with_capacity(caras * 2);
+        let mut medio = |a: u32, b: u32| {
+            *medios.entry((a.min(b), a.max(b))).or_insert_with(|| {
+                let (i, j) = (a as usize, b as usize);
+                let mitad = |v: &mut Vec<f64>, n: usize| (0..n).for_each(|k| v.push((v[i * n + k] + v[j * n + k]) / 2.0));
+                mitad(pos, 3);
+                mitad(uv, 2);
+                if let Some(v) = normales.as_mut() {
+                    mitad(v, 3);
+                }
+                (pos.len() / 3 - 1) as u32
+            })
+        };
+        *indices = indices
+            .chunks_exact(3)
+            .flat_map(|t| {
+                let (a, b, c) = (t[0], t[1], t[2]);
+                let (ab, bc, ca) = (medio(a, b), medio(b, c), medio(c, a));
+                [a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca]
+            })
+            .collect();
+    }
+}
+
 fn a_pantalla(v: f64) -> f32 {
     let v = v.clamp(0.0, 1.0);
     (if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }) as f32

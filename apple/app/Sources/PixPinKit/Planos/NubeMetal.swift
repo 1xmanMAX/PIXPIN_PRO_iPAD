@@ -182,18 +182,25 @@ final class NubeEnTarjeta: @unchecked Sendable {
 }
 
 @MainActor
-final class VistaNubeMetal: MTKView, UIGestureRecognizerDelegate {
+final class VistaNubeMetal: MTKView, UIGestureRecognizerDelegate, VistaConMarcas3D {
     let visor: VisorNube
     private let motor: MotorMetal
-    private(set) var camara = Camara3d(objetivo: Punto3d(x: 0, y: 0, z: 0), rumbo: -0.8, altura: 0.6, dist: 10)
+    private(set) var camara = Camara3d(objetivo: Punto3d(x: 0, y: 0, z: 0), rumbo: -0.8, altura: 0.6, dist: 10) {
+        didSet { visor.alMoverLaCamara() }
+    }
+    /// La tinta del marcador que es la vista de ahora (y anotar encima).
+    let tinta = CapaTintaMarcador3DIPad()
     private var radio = 10.0
-    private var encuadrado = false
+    /// Con que tamano se encuadro, y si fue en planta: mientras no la muevan los
+    /// dedos, al cambiar el tamano (la primera vez, o al girar) se encuadra otra vez.
+    private var encuadrada: (tamano: CGSize, planta: Bool)?
+    private var movida = false
     private var texturas: (color: MTLTexture, lejos: MTLTexture, fondo: MTLTexture)?
     /// Los puntos que se pintan mientras se mueve.
     static let alMover = 1_200_000
     private var moviendose = false
     private var completar: DispatchWorkItem?
-    private var pedidoDeFoto: ((UIImage?) -> Void)?
+    private var pedidoDeFoto: ((CGImage?) -> Void)?
     /// La raya de medir, encima.
     let encima = CapaMedirNube()
 
@@ -218,6 +225,9 @@ final class VistaNubeMetal: MTKView, UIGestureRecognizerDelegate {
         encima.frame = bounds
         encima.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(encima)
+        tinta.frame = bounds
+        tinta.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(tinta)
         arrastre.addTarget(self, action: #selector(alArrastrar(_:)))
         arrastre.maximumNumberOfTouches = 2
         arrastre.allowedScrollTypesMask = .continuous
@@ -231,7 +241,6 @@ final class VistaNubeMetal: MTKView, UIGestureRecognizerDelegate {
             addGestureRecognizer(g)
         }
         visor.vista = self
-        encuadrar()
     }
 
     @available(*, unavailable)
@@ -240,6 +249,21 @@ final class VistaNubeMetal: MTKView, UIGestureRecognizerDelegate {
     func repintar() {
         setNeedsDisplay()
         encima.setNeedsDisplay()
+        tinta.setNeedsDisplay()
+    }
+
+    func alCambiarAnotar() {
+        movida = true // girar el aparato no la saca de lo que se anota
+        let quieto = visor.modeloAnotar != nil || visor.marcos3d.activo
+        for g in [arrastre, pellizco, toque, doble] as [UIGestureRecognizer] { g.isEnabled = !quieto }
+        repintar()
+    }
+
+    /// Volver a una camara guardada (un marcador, un marco).
+    func ponerCamara(_ c: Camara3d) {
+        movida = true
+        camara = c
+        repintar()
     }
 
     private var escala: Double {
@@ -255,20 +279,26 @@ final class VistaNubeMetal: MTKView, UIGestureRecognizerDelegate {
         guard let d = visor.datos, bounds.width > 0 else { return }
         let c = d.resumen.caja
         radio = max(Double(hypot(hypot(c.x1 - c.x0, c.y1 - c.y0), c.z1 - c.z0)) / 2, 1e-3)
-        camara = planta ? camaraEncuadrarDesde(caja: c, ancho: ancho, alto: alto, rumbo: -Double.pi / 2, altura: 1.5697)
-            : camaraEncuadrar(caja: c, ancho: ancho, alto: alto)
-        encuadrado = true
+        // Con el tamano de la vista (el dibujable puede ir un paso atras) y, en el
+        // iPhone, sin lo que tapa el riel.
+        let e = Double(contentScaleFactor), tapa: Double = bounds.width > 200 && bounds.width < 500 ? 90 : 0
+        let an = UInt32(max((Double(bounds.width) - tapa) * e, 1)), al = UInt32(max(Double(bounds.height) * e, 1))
+        encuadrada = (bounds.size, planta)
+        movida = false
+        camara = planta ? camaraEncuadrarDesde(caja: c, ancho: an, alto: al, rumbo: -Double.pi / 2, altura: 1.5697)
+            : camaraEncuadrar(caja: c, ancho: an, alto: al)
         repintar()
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        if !encuadrado { encuadrar() }
+        if !movida, encuadrada?.tamano != bounds.size { encuadrar(planta: encuadrada?.planta ?? false) }
         repintar()
     }
 
     /// Mientras se mueve, menos puntos; quieta, todos.
     private func seMueve() {
+        movida = true
         moviendose = true
         completar?.cancel()
         let t = DispatchWorkItem { [weak self] in
@@ -354,8 +384,8 @@ final class VistaNubeMetal: MTKView, UIGestureRecognizerDelegate {
     // MARK: Pintar
 
     /// La foto de lo que se ve, con lo medido.
-    func foto(_ listo: @escaping (UIImage?) -> Void) {
-        pedidoDeFoto = listo
+    func foto(_ listo: @escaping @MainActor (CGImage?) -> Void) {
+        pedidoDeFoto = { img in MainActor.assumeIsolated { listo(img) } }
         moviendose = false
         draw()
     }
@@ -474,7 +504,7 @@ final class VistaNubeMetal: MTKView, UIGestureRecognizerDelegate {
         }
     }
 
-    private func leer(_ b: MTLBuffer, _ w: Int, _ h: Int) -> UIImage? {
+    private func leer(_ b: MTLBuffer, _ w: Int, _ h: Int) -> CGImage? {
         guard let ctx = CGContext(data: b.contents(), width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                                   space: CGColorSpaceCreateDeviceRGB(),
                                   bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue),
@@ -484,7 +514,7 @@ final class VistaNubeMetal: MTKView, UIGestureRecognizerDelegate {
         return UIGraphicsImageRenderer(size: bounds.size, format: f).image { c in
             UIImage(cgImage: img).draw(in: bounds)
             encima.pintar(en: c.cgContext)
-        }
+        }.cgImage
     }
 }
 

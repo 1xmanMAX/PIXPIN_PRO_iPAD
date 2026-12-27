@@ -237,8 +237,20 @@ fn los_splat() {
 #[test]
 fn las_mallas() {
     let (p, y) = malla::leer(&muestra("BoxTextured.glb")).unwrap();
-    assert!(y && p.len() == 1 && p[0].indices.len() == 36 && p[0].posiciones.len() == 24 * 3);
-    assert_eq!(p[0].colores.len(), 24 * 4, "con el color de su foto");
+    let n = p[0].posiciones.len() / 3;
+    assert!(y && p.len() == 1 && p[0].indices.iter().all(|i| (*i as usize) < n));
+    assert_eq!((p[0].colores.len(), p[0].normales.len()), (n * 4, n * 3), "con el color de su foto");
+    // Las esquinas son grises; el dibujo de la foto solo sale partiendo la cara.
+    assert!(n > 24 && p[0].colores.chunks_exact(4).any(|c| c[0].abs_diff(c[2]) > 60));
+    // Partir no mueve nada: el mismo cubo y la misma superficie.
+    let v = |i: u32| [0, 1, 2].map(|k| f64::from(p[0].posiciones[i as usize * 3 + k]));
+    let area: f64 = p[0].indices.chunks_exact(3).map(|t| {
+        let (a, b, c) = (v(t[0]), v(t[1]), v(t[2]));
+        let (d, e) = ([0, 1, 2].map(|k| b[k] - a[k]), [0, 1, 2].map(|k| c[k] - a[k]));
+        let x = [d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0]];
+        x.iter().map(|k| k * k).sum::<f64>().sqrt() / 2.0
+    }).sum();
+    assert!((area - 6.0).abs() < 1e-3, "{area}");
     let (p, _) = malla::leer(&muestra("BoxVertexColors.glb")).unwrap();
     assert!(!p[0].colores.is_empty());
     let d = std::env::temp_dir().join(format!("lector-nubes-{}", std::process::id()));

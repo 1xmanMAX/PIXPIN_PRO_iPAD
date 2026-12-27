@@ -72,7 +72,7 @@ final class ModeloEnTarjeta: @unchecked Sendable {
 /// **El estado del visor 3D**: el modelo, el filtro, lo elegido y la caja de
 /// seccion (en fracciones de la caja del modelo, de 0 a 1).
 @MainActor
-final class VisorModelo3D: ObservableObject {
+final class VisorModelo3D: ObservableObject, VisorConMarcas3D {
     @Published private(set) var datos: ModeloEnTarjeta?
     /// El modo paseo (V): recorrerlo en primera persona (`Paseo3DIPad.swift`).
     let paseo = PaseoDelVisor()
@@ -105,9 +105,9 @@ final class VisorModelo3D: ObservableObject {
     /// Las vistas guardadas del croquis (1 a 9).
     @Published private(set) var vistas: [String] = []
     /// Anotando sobre un marcador: el modelo del lienzo (sus barras).
-    @Published private(set) var modeloAnotar: ModeloEditorLienzo?
+    @Published var modeloAnotar: ModeloEditorLienzo?
     /// Preparando lo que se exporta o se imprime.
-    @Published private(set) var preparando = false
+    @Published var preparando = false
     /// La lista de los marcadores con la tira para poner otro.
     @Published var eligiendoMarcador = false {
         didSet {
@@ -148,6 +148,8 @@ final class VisorModelo3D: ObservableObject {
     /// Quien lee el modelo (fuera del hilo principal).
     private let abrir: @Sendable () throws -> Modelo3dApple
     weak var vista: VistaModeloMetal?
+    var vistaDeMarcas: (any VistaConMarcas3D)? { vista }
+    var hayModelo: Bool { datos != nil }
     /// El nucleo (marcadores, su tinta, el lienzo).
     let nucleo: Nucleo?
     /// Los marcadores con su estado (`.vistas.json`) y los marcos numerados
@@ -370,173 +372,6 @@ final class VisorModelo3D: ObservableObject {
         if f != filtro { filtrar(f) }
     }
 
-    // MARK: Marcadores (`Ctrl M` de Windows)
-
-    /// Un marcador con la vista de ahora (todo su estado).
-    @discardableResult
-    func ponerMarcador(_ emoji: String = "") -> String? {
-        guard let e = estado3d() else { return nil }
-        let id = marcadores.poner3d(estado: e, nombre: emoji)
-        alMoverLaCamara()
-        return id
-    }
-
-    func irAMarcador(_ i: Int) {
-        let l = marcadores.del3d
-        guard i < l.count else { return }
-        aplicar(estado: l[i].estado)
-    }
-
-    func quitarMarcador(_ id: String) {
-        if vista?.tinta.marcador == id, modeloAnotar != nil { terminarAnotar() }
-        marcadores.quitar3d(id)
-        alMoverLaCamara()
-    }
-
-    /// Quita el `i` de la lista; lo que da, lo devuelve.
-    func quitarMarcador(en i: Int) -> (() -> Void)? {
-        let l = marcadores.del3d
-        guard l.indices.contains(i) else { return nil }
-        let m = l[i]
-        quitarMarcador(m.id)
-        return { [weak self] in
-            self?.marcadores.devolver3d(id: m.id, nombre: m.nombre, estado: m.estado, en: i)
-            self?.alMoverLaCamara()
-        }
-    }
-
-    /// El marcador que es la vista de ahora, si lo hay.
-    func marcadorDeAhora() -> String? {
-        guard let c = vista?.camara else { return nil }
-        return marcadores.del3d.first { m in camaraDeEstado3d(m.estado).map { mismaCamara3d(c, $0) } ?? false }?.id
-    }
-
-    /// Tras mover la camara: la tinta del marcador de ahora (o ninguna);
-    /// saliendo de su vista se deja de anotar.
-    func alMoverLaCamara() {
-        guard let v = vista else { return }
-        let m = marcadorDeAhora()
-        guard m != v.tinta.marcador else { return }
-        if modeloAnotar != nil { terminarAnotar() }
-        v.tinta.marcador = m
-        v.tinta.leido = nil
-        guard let m, let nucleo else { return }
-        let r = nucleo.rutaDeTintaDeMarcador3d(modelo: ruta, id: m)
-        let hay = FileManager.default.fileExists(atPath: r) || FileManager.default.fileExists(atPath: r + ".gz")
-        guard hay else { return }
-        Task {
-            let leido = await Task.detached(priority: .utility) { () -> LienzoLeido? in
-                guard let l = try? Lienzo.deFichero(ruta: r) else { return nil }
-                return try? leerLienzo(l.plano())
-            }.value
-            guard v.tinta.marcador == m, self.modeloAnotar == nil else { return }
-            v.tinta.leido = leido
-        }
-    }
-
-    // MARK: Anotar sobre un marcador
-
-    /// **Anotar sobre la vista de ahora** con el lienzo (su barra, sus
-    /// colores, texto...). Si no es la de un marcador, se pone uno: lo
-    /// anotado va siempre con su vista.
-    func alternarAnotar() {
-        if modeloAnotar != nil { return terminarAnotar() }
-        guard let nucleo, let v = vista, datos != nil else { return }
-        eligiendoMarcador = false
-        if marcadorDeAhora() == nil { ponerMarcador() }
-        alMoverLaCamara()
-        guard let m = marcadorDeAhora() else { return }
-        let r = nucleo.rutaDeTintaDeMarcador3d(modelo: ruta, id: m)
-        guard let ed = try? EditorLienzo.deFichero(ruta: r, crear: true) else { return }
-        let modelo = ModeloEditorLienzo(editor: ed, referencia: "modelo3d|" + r, nucleo: nucleo, titulo: titulo, nocheDeLaApp: true)
-        modelo.elegir("lapiz")
-        // Trazo limpio: sobre un modelo se senala, no se boceta.
-        modelo.cambiarEstilo(.rugosidad(valor: 0))
-        modelo.alCerrar = { [weak self] in self?.terminarAnotar() }
-        modelo.alDeshacer = { [weak v, weak ed] in
-            _ = ed?.deshacer()
-            v?.tinta.setNeedsDisplay()
-        }
-        modelo.alRehacer = { [weak v, weak ed] in
-            _ = ed?.rehacer()
-            v?.tinta.setNeedsDisplay()
-        }
-        modeloAnotar = modelo
-        v.tinta.modelo = modelo
-        v.alCambiarAnotar()
-    }
-
-    /// Deja de anotar: lo escrito se guarda y se ve como la tinta de siempre.
-    func terminarAnotar() {
-        guard let modelo = modeloAnotar, let v = vista else { return }
-        _ = modelo.editor.terminarTexto()
-        let leido = try? leerLienzo(modelo.editor.plano())
-        modelo.guardarAhora()
-        modeloAnotar = nil
-        v.tinta.modelo = nil
-        v.tinta.leido = leido
-        v.alCambiarAnotar()
-    }
-
-    // MARK: Marcos numerados
-
-    func alternarMarcos3D() {
-        if modeloAnotar != nil { terminarAnotar() }
-        eligiendoMarcador = false
-        objectWillChange.send()
-        marcos3d.activo.toggle()
-        vista?.alCambiarAnotar()
-    }
-
-    /// **Imprimir los marcos**: cada uno con su vista, fotografiado y
-    /// recortado a su recuadro; una hoja por marco. Sin marcos, lo que se ve.
-    func imprimirMarcos3D() {
-        guard let v = vista, datos != nil, !preparando else { return }
-        let lista = marcos3d.lista
-        let antes = estado3d()
-        var hojas: [UIImage] = []
-        preparando = true
-        func listo() {
-            if let antes { aplicar(estado: antes) }
-            preparando = false
-            guard !hojas.isEmpty else { return }
-            let impresora = UIPrintInteractionController.shared
-            let info = UIPrintInfo.printInfo()
-            info.jobName = titulo
-            info.outputType = .photo
-            if let h = hojas.first { info.orientation = h.size.width >= h.size.height ? .landscape : .portrait }
-            impresora.printInfo = info
-            impresora.printPageRenderer = nil
-            impresora.printingItem = nil
-            impresora.printingItems = hojas
-            _ = impresora.present(from: CGRect(x: v.bounds.maxX - 60, y: 60, width: 1, height: 1), in: v,
-                                  animated: true, completionHandler: nil)
-        }
-        guard !lista.isEmpty else {
-            v.foto { img in
-                if let img = img.map({ v.tinta.conTinta($0) }) { hojas.append(UIImage(cgImage: img)) }
-                listo()
-            }
-            return
-        }
-        func siguiente(_ i: Int) {
-            guard i < lista.count else { return listo() }
-            let m = lista[i]
-            aplicar(estado: m.estado)
-            // Que lleguen los indices del filtro antes de la foto.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                v.foto { img in
-                    if let img = img.map({ v.tinta.conTinta($0) }) {
-                        let r = Marcos3D.rect(m.caja, en: CGSize(width: img.width, height: img.height)).integral
-                        if let c = img.cropping(to: r) { hojas.append(UIImage(cgImage: c)) }
-                    }
-                    siguiente(i + 1)
-                }
-            }
-        }
-        siguiente(0)
-    }
-
     // MARK: Exportar
 
     /// **Compartir lo que se ve** (la foto de la vista, como Windows, que
@@ -558,7 +393,7 @@ final class VisorModelo3D: ObservableObject {
 
 // MARK: - La vista de Metal
 
-final class VistaModeloMetal: MTKView, UIGestureRecognizerDelegate {
+final class VistaModeloMetal: MTKView, UIGestureRecognizerDelegate, VistaConMarcas3D {
     let visor: VisorModelo3D
     private let motor: MotorMetal
     private let muestras: Int
@@ -1262,7 +1097,7 @@ public struct Visor3DIPad: View {
                 .seVaAlMoverse(!barrasVisibles)
             MandosDelPaseoSiActivo(paseo: visor.paseo)
             if visor.datos != nil, !visor.paseando {
-                riel
+                RielDeMarcas3D(visor: visor, visible: barrasVisibles)
                 if visor.modeloAnotar == nil {
                     abajoDelVisor.modifier(SeQuedaMidiendo(quietud: visor.quietud, midiendo: visor.midiendo))
                 }
@@ -1439,41 +1274,6 @@ public struct Visor3DIPad: View {
         .presentationDetents([.medium, .large])
     }
 
-    /// **El riel de la derecha** (Android: `RielDelVisor`): los tres de
-    /// siempre.
-    private var riel: some View {
-        RielCompacto(visible: barrasVisibles) {
-            TresDelRiel(
-                marcando: visor.eligiendoMarcador, anotando: visor.modeloAnotar != nil, enmarcando: visor.marcos3d.activo,
-                marcar: { visor.eligiendoMarcador.toggle() },
-                anotar: { visor.alternarAnotar() },
-                enmarcar: { visor.alternarMarcos3D() },
-                menuMarcador: {},
-                // Mantener: imprimir.
-                menuMarco: {
-                    Button { visor.imprimirMarcos3D() } label: {
-                        Label(visor.marcos3d.lista.isEmpty ? "Imprimir lo que se ve" : "Imprimir los marcos",
-                              systemImage: "printer")
-                    }
-                    if !visor.marcos3d.lista.isEmpty {
-                        Button(role: .destructive) { visor.marcos3d.borrar() } label: {
-                            Label("Borrar los marcos", systemImage: "trash")
-                        }
-                    }
-                })
-        }
-        .background { atajosDelRiel }
-    }
-
-    /// La tecla del marcador (⌘M).
-    private var atajosDelRiel: some View {
-        Button("") { visor.eligiendoMarcador.toggle() }
-            .keyboardShortcut("m", modifiers: .command)
-            .opacity(0)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-
     /// Abajo: los marcadores, los marcos, la medida, lo elegido (con aislar
     /// y su ficha) y lo oculto. En el iPad lo elegido va en su panel.
     @ViewBuilder private var abajoDelVisor: some View {
@@ -1648,12 +1448,12 @@ public struct Visor3DIPad: View {
 /// **La capa de los marcos sobre el modelo**: con ellos puestos, arrastrar
 /// pone uno con la vista de ahora; se ven los de esa vista (azules,
 /// numerados). Su lista va abajo (`MarcosDelModelo`).
-struct CapaMarcos3DIPad: View {
-    @ObservedObject var visor: VisorModelo3D
+struct CapaMarcos3DIPad<V: VisorConMarcas3D>: View {
+    @ObservedObject var visor: V
     @ObservedObject var marcos: Marcos3D
     @State private var arrastre: (CGPoint, CGPoint)?
 
-    private static let azul = Color(uiColor: CapaEncimaPlano.azul)
+    private var azul: Color { Color(uiColor: CapaEncimaPlano.azul) }
 
     var body: some View {
         GeometryReader { g in
@@ -1672,7 +1472,7 @@ struct CapaMarcos3DIPad: View {
                 }
                 .allowsHitTesting(false)
                 if let (a, b) = arrastre {
-                    Rectangle().stroke(CapaMarcos3DIPad.azul, lineWidth: 1)
+                    Rectangle().stroke(azul, lineWidth: 1)
                         .frame(width: abs(a.x - b.x), height: abs(a.y - b.y))
                         .offset(x: min(a.x, b.x), y: min(a.y, b.y))
                         .allowsHitTesting(false)
@@ -1682,21 +1482,21 @@ struct CapaMarcos3DIPad: View {
     }
 
     private func poner(_ a: CGPoint, _ b: CGPoint, en tamano: CGSize) {
-        guard abs(a.x - b.x) > 8, abs(a.y - b.y) > 8, let c = visor.vista?.camara, let e = visor.estado3d() else { return }
+        guard abs(a.x - b.x) > 8, abs(a.y - b.y) > 8, let c = visor.vistaDeMarcas?.camara, let e = visor.estado3d() else { return }
         marcos.poner(caja: Marcos3D.caja(a, b, en: tamano), camara: c, estado: e)
     }
 
     /// Los marcos de la vista de ahora.
     private func recuadros(en tamano: CGSize) -> some View {
-        let camara = visor.vista?.camara
+        let camara = visor.vistaDeMarcas?.camara
         return ZStack(alignment: .topLeading) {
             ForEach(Array(marcos.lista.enumerated()), id: \.element.id) { i, m in
                 if let camara, mismaCamara3d(camara, m.camara) {
                     let r = Marcos3D.rect(m.caja, en: tamano)
-                    Rectangle().stroke(CapaMarcos3DIPad.azul, lineWidth: 1.2)
+                    Rectangle().stroke(azul, lineWidth: 1.2)
                         .frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
                     Text("\(i + 1)").font(.system(size: 10, weight: .semibold)).foregroundStyle(.white)
-                        .frame(width: 16, height: 16).background(CapaMarcos3DIPad.azul)
+                        .frame(width: 16, height: 16).background(azul)
                         .offset(x: r.minX, y: r.minY)
                 }
             }

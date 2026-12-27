@@ -205,7 +205,7 @@ public struct VistaDelVisor: View {
             VisorPlanoIPad(url: url, titulo: titulo, nucleo: almacen.nucleo)
         case let .modelo3d(url, titulo):
             if esNubeDePuntos(ruta: url.path) {
-                VisorNubeIPad(url: url, titulo: titulo)
+                VisorNubeIPad(url: url, titulo: titulo, nucleo: almacen.nucleo)
             } else {
                 Visor3DIPad(url: url, titulo: titulo, nucleo: almacen.nucleo)
             }
