@@ -260,6 +260,11 @@ pub(crate) struct Estado {
 /// Lo que se toca al guardar (un cerrojo aparte: guardar no frena el
 /// puntero).
 struct Disco {
+    /// **El texto del fichero** como se leyo o se escribio aqui: si en el
+    /// disco hay otro, lo escribio la sincronizacion y se junta.
+    en_disco: String,
+    /// Se junto con lo de otro y aun no se ve en la ventana.
+    por_traer: bool,
     /// Lo ultimo escrito (o leido): si sale igual, no se escribe.
     ultimo: String,
     /// `cambios` cuando se guardo por ultima vez.
@@ -283,8 +288,9 @@ pub struct EditorLienzo {
     /// (`imagenes/<fileId>`): la del chat, o la del fichero suelto.
     pub(crate) carpeta: PathBuf,
     /// El lienzo tal como se abrio: contra el se guarda siempre.
-    abierto: excalidraw::Lienzo,
-    imagenes: Vec<ImagenDelLienzo>,
+    /// (o como se volvio a leer: [`EditorLienzo::traer_del_disco`]).
+    abierto: Mutex<Arc<excalidraw::Lienzo>>,
+    imagenes: Mutex<Vec<ImagenDelLienzo>>,
     estado: Mutex<Estado>,
     disco: Mutex<Disco>,
     version: AtomicU64,
@@ -454,6 +460,13 @@ impl EditorLienzo {
         EditorLienzo::nuevo(ruta, carpeta, &texto, Some(imagenes))
     }
 
+    fn lo_abierto(&self) -> Arc<excalidraw::Lienzo> {
+        self.abierto
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
     fn nuevo(
         ruta: PathBuf,
         carpeta: PathBuf,
@@ -479,7 +492,7 @@ impl EditorLienzo {
             // Lo que hay en el disco, escrito por nosotros: si nadie toca
             // nada, guardar no escribe (ni cambia la fecha que mira la
             // sincronizacion).
-            imagenes,
+            imagenes: Mutex::new(imagenes),
             estado: Mutex::new(Estado {
                 escena,
                 gesto,
@@ -498,12 +511,14 @@ impl EditorLienzo {
                 papel_de_vista: None,
             }),
             disco: Mutex::new(Disco {
+                en_disco: texto.to_string(),
+                por_traer: false,
                 ultimo: excalidraw::escribir(&abierto),
                 guardados: 0,
                 nacidos: BTreeMap::new(),
                 ficheros: BTreeMap::new(),
             }),
-            abierto,
+            abierto: Mutex::new(Arc::new(abierto)),
             version: AtomicU64::new(1),
             cambios: AtomicU64::new(0),
             hoja: None,
@@ -574,7 +589,7 @@ impl EditorLienzo {
 
     /// Los `id_objeto` de las fotos que ya traia el lienzo.
     pub(crate) fn imagenes_abiertas(&self) -> impl Iterator<Item = u64> + '_ {
-        self.imagenes.iter().map(|i| i.id_objeto)
+        self.imagenes().into_iter().map(|i| i.id_objeto)
     }
 
     /// **El lazo** (`dibujo::mano` de Windows): ni el gesto ni construir lo
@@ -1343,7 +1358,10 @@ impl EditorLienzo {
     /// Las fotos del lienzo (abierto desde un chat: rutas absolutas; desde
     /// un fichero suelto: las relativas del `.excalidraw`).
     pub fn imagenes(&self) -> Vec<ImagenDelLienzo> {
-        self.imagenes.clone()
+        self.imagenes
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// **Lo que hay que preguntar tras soltar**, una vez: el cajetin de
@@ -1544,11 +1562,12 @@ impl EditorLienzo {
             )?;
             disco.ficheros.insert(clave, ahora_ms());
         }
+        let abierto = self.lo_abierto();
         let con_ficheros;
-        let base = if disco.ficheros.is_empty() {
-            &self.abierto
+        let base: &excalidraw::Lienzo = if disco.ficheros.is_empty() {
+            &abierto
         } else {
-            let mut l = self.abierto.clone();
+            let mut l = (*abierto).clone();
             for (clave, creado) in &disco.ficheros {
                 excalidraw::poner_fichero(
                     &mut l,
@@ -1582,7 +1601,27 @@ impl EditorLienzo {
                 crate::ahora_ms(),
             );
         }
-        escribir_seguro(&self.ruta, &texto)?;
+        // **Lo que otro aparato dejo en el disco con el lienzo abierto** se
+        // junta, figura a figura, con la regla de la sincronizacion: antes se
+        // pisaba (la tinta de los documentos lo hace en Swift, `AlDiaLector`).
+        let junto = if self.hoja.is_none() {
+            std::fs::read_to_string(&self.ruta)
+                .ok()
+                .filter(|suyo| *suyo != disco.en_disco)
+                .and_then(|suyo| {
+                    crate::documentos::juntar_tinta_con_el_disco(
+                        Some(disco.en_disco.clone()),
+                        texto.clone(),
+                        suyo,
+                    )
+                })
+        } else {
+            None
+        };
+        disco.por_traer |= junto.is_some();
+        let escrito = junto.unwrap_or_else(|| texto.clone());
+        escribir_seguro(&self.ruta, &escrito)?;
+        disco.en_disco = escrito;
         // Primero la tinta y despues su marco, cada uno por un temporal
         // (`DondeVa::guardar_capa`): la tinta va siempre en las unidades de
         // la hoja, y el marco lo dice.
@@ -1592,6 +1631,73 @@ impl EditorLienzo {
         disco.ultimo = texto;
         disco.guardados = cambios;
         disco.nacidos = nacidos;
+        Ok(true)
+    }
+
+    /// Si en el fichero hay algo de otro que aun no se ve aqui.
+    pub fn por_traer(&self) -> bool {
+        let disco = self.disco.lock().unwrap_or_else(|e| e.into_inner());
+        self.hoja.is_none()
+            && (disco.por_traer
+                || std::fs::read_to_string(&self.ruta).is_ok_and(|t| t != disco.en_disco))
+    }
+
+    /// **Trae lo que otro aparato dejo en el fichero** con el lienzo abierto
+    /// (la sincronizacion, quien dibuja a la vez en una llamada). Solo si
+    /// aqui no hay nada a medias ni sin guardar: si no, se junta al guardar y
+    /// se trae despues. Lo de deshacer empieza de nuevo. Devuelve si cambio
+    /// (hay que repintar). Bloqueante: fuera del hilo principal.
+    pub fn traer_del_disco(&self) -> Result<bool, ErrorNucleo> {
+        if self.hoja.is_some() {
+            return Ok(false);
+        }
+        let mut disco = self.disco.lock().unwrap_or_else(|e| e.into_inner());
+        if self.cambios() != disco.guardados {
+            return Ok(false);
+        }
+        let texto = std::fs::read_to_string(&self.ruta)?;
+        if texto == disco.en_disco && !disco.por_traer {
+            return Ok(false);
+        }
+        let nuevo = excalidraw::leer(&texto).map_err(|e| ErrorNucleo::Lienzo {
+            detalle: e.to_string(),
+        })?;
+        let mut escena = excalidraw::a_escena(&nuevo);
+        let mut st = self.tomar();
+        if !st.gesto.en_reposo()
+            || st.borrando
+            || st.arrastre_estilo
+            || st.gesto.esta_escribiendo()
+            || !st.gesto.seleccion.ids().is_empty()
+            || self.cambios() != disco.guardados
+        {
+            return Ok(false);
+        }
+        escena.siguiente_id = ids_nuevos_desde(escena.siguiente_id.max(st.escena.siguiente_id));
+        let sabidas = self.imagenes();
+        let imagenes = excalidraw::ficheros(&nuevo)
+            .into_iter()
+            .map(|(id_objeto, rel)| {
+                sabidas
+                    .iter()
+                    .find(|i| i.id_objeto == id_objeto)
+                    .cloned()
+                    .unwrap_or_else(|| ImagenDelLienzo {
+                        id_objeto,
+                        ruta: self.carpeta.join(rel).display().to_string(),
+                    })
+            })
+            .collect();
+        *self.imagenes.lock().unwrap_or_else(|e| e.into_inner()) = imagenes;
+        disco.ultimo = excalidraw::escribir(&nuevo);
+        disco.en_disco = texto;
+        disco.por_traer = false;
+        disco.nacidos.clear();
+        *self.abierto.lock().unwrap_or_else(|e| e.into_inner()) = Arc::new(nuevo);
+        st.escena = escena;
+        st.cache = Cache::nueva();
+        drop(st);
+        self.subir_version();
         Ok(true)
     }
 

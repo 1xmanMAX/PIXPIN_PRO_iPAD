@@ -36,6 +36,8 @@ env:
   # el permiso de Apple concedido, PINDESK_NUBE_APPLE = YES.
   PINDESK_CLAVE_ESRI: ${{ vars.PINDESK_CLAVE_ESRI }}
   PINDESK_NUBE_APPLE: ${{ vars.PINDESK_NUBE_APPLE }}
+  # Con el contenedor de iCloud creado y su esquema en Production: YES.
+  PINDESK_ICLOUD: ${{ vars.PINDESK_ICLOUD }}
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
 

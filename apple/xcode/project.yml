@@ -51,6 +51,7 @@ settings:
     PINDESK_COBRO: "NO"
     # - la IA de Apple en servidor y la clave del mapa (docs/subir-a-la-app-store.md).
     PINDESK_NUBE_APPLE: "NO"
+    PINDESK_ICLOUD: "NO"
     PINDESK_CLAVE_ESRI: ""
     # Firma automatica: en Xcode se elige el equipo (tu Apple ID) en
     # Signing & Capabilities para instalarla en un iPhone o iPad (ver

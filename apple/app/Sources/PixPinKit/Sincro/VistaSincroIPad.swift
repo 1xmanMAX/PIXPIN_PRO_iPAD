@@ -177,6 +177,8 @@ struct CuerpoSincro: View {
 
             estado
 
+            SeccionICloud()
+
             SeccionEsteAparato(sincro: sincro)
             // iOS solo da «iPad» (o «iPhone») como nombre: con dos no se
             // distinguen.

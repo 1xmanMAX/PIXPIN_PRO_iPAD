@@ -125,6 +125,13 @@ public struct EditorLienzoIPad: View {
             LienzoDelIPad.activar()
             await carga.abrir(almacen: almacen, chat: chat, mensaje: mensaje, foto: foto, fondo: fondo)
         }
+        .task {
+            // Lo que llega de otro aparato con el lienzo delante.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                if case let .listo(modelo) = carga.estado { modelo.traerDelDisco() }
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
             if case let .listo(modelo) = carga.estado { modelo.guardarAhora(terminarTexto: false) }
         }

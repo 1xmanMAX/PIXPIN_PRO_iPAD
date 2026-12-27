@@ -20,10 +20,10 @@ use crate::kotlin;
 
 const REL: &str = "pins/draw/d1.excalidraw.gz";
 
-struct Banco {
+pub(super) struct Banco {
     dir: std::path::PathBuf,
-    a: DiscoAndroid,
-    b: DiscoAndroid,
+    pub(super) a: DiscoAndroid,
+    pub(super) b: DiscoAndroid,
 }
 
 impl Drop for Banco {
@@ -32,7 +32,7 @@ impl Drop for Banco {
     }
 }
 
-fn trazo(id: &str, v: i64, puntos: usize) -> Value {
+pub(super) fn trazo(id: &str, v: i64, puntos: usize) -> Value {
     // Puntos distintos en cada trazo (como a mano): si no, el gzip del
     // lienzo entero sale casi de nada y cualquier delta pesaria mas.
     let semilla = id
@@ -49,7 +49,7 @@ fn trazo(id: &str, v: i64, puntos: usize) -> Value {
            "strokeColor": "#1e1e1e", "strokeWidth": 2})
 }
 
-fn escribir_lienzo(d: &DiscoAndroid, escena: &Value) {
+pub(super) fn escribir_lienzo(d: &DiscoAndroid, escena: &Value) {
     let f = d.raiz().join(REL);
     std::fs::create_dir_all(f.parent().unwrap()).unwrap();
     let mut e = flate2::write::GzEncoder::new(
@@ -60,7 +60,7 @@ fn escribir_lienzo(d: &DiscoAndroid, escena: &Value) {
     e.finish().unwrap();
 }
 
-fn leer_lienzo(d: &DiscoAndroid) -> Value {
+pub(super) fn leer_lienzo(d: &DiscoAndroid) -> Value {
     let mut s = String::new();
     flate2::read::GzDecoder::new(std::fs::File::open(d.raiz().join(REL)).unwrap())
         .read_to_string(&mut s)
@@ -68,13 +68,13 @@ fn leer_lienzo(d: &DiscoAndroid) -> Value {
     serde_json::from_str(&s).unwrap()
 }
 
-fn ids(e: &Value) -> Vec<String> {
+pub(super) fn ids(e: &Value) -> Vec<String> {
     let mut v: Vec<String> = trazos::versiones(e).into_keys().collect();
     v.sort();
     v
 }
 
-fn mensaje(d: &DiscoAndroid, id: &str, texto: &str, clase: &str, referencia: Option<&str>) {
+pub(super) fn mensaje(d: &DiscoAndroid, id: &str, texto: &str, clase: &str, referencia: Option<&str>) {
     let m = Json::de_valor(&json!({
         "id": id, "cuando": 1_000, "clase": clase, "texto": texto,
         "proyecto": "p1", "referencia": referencia, "numero": 1,
@@ -84,7 +84,7 @@ fn mensaje(d: &DiscoAndroid, id: &str, texto: &str, clase: &str, referencia: Opt
         .unwrap();
 }
 
-fn textos(d: &DiscoAndroid) -> Vec<String> {
+pub(super) fn textos(d: &DiscoAndroid) -> Vec<String> {
     let mut v: Vec<String> = d
         .mensajes("p1")
         .unwrap()
@@ -95,7 +95,7 @@ fn textos(d: &DiscoAndroid) -> Vec<String> {
     v
 }
 
-fn montar(etiqueta: &str) -> Banco {
+pub(super) fn montar(etiqueta: &str) -> Banco {
     let dir = std::env::temp_dir().join(format!("pindesk-nube-{etiqueta}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let a = DiscoAndroid::nuevo(dir.join("a/files"), "a");
@@ -142,7 +142,7 @@ fn nube(f: &NubeFalsa) -> Nube<'_> {
     }
 }
 
-fn anadir_trazo(d: &DiscoAndroid, id: &str) {
+pub(super) fn anadir_trazo(d: &DiscoAndroid, id: &str) {
     let mut e = leer_lienzo(d);
     e["elements"].as_array_mut().unwrap().push(trazo(id, 1, 30));
     escribir_lienzo(d, &e);

@@ -1,6 +1,8 @@
 //! **Lo que viaja con la nube**, en JSON: los cuerpos de `docs/pixpin-nube.md`
 //! (§3, §4) y los de la capacidad `deltas1` (`PATCH`, `cambios`).
 
+use std::collections::{HashMap, HashSet};
+
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
@@ -155,6 +157,60 @@ impl Parche {
             && self.mensajes.vacia()
             && self.proyecto.is_none()
             && self.archivos.vacia()
+    }
+}
+
+/// El `id` con que la nube pone y quita un mensaje.
+fn id_de(m: &Value) -> &str {
+    m.get("id").and_then(Value::as_str).unwrap_or_default()
+}
+
+impl Inventario {
+    /// **Pone un parche encima** (§10.1): lo que hace la nube con cada uno.
+    pub fn aplicar(&mut self, p: &Parche) {
+        let quitar: HashSet<&str> = p.mensajes.quitar.iter().map(String::as_str).collect();
+        self.mensajes.retain(|m| !quitar.contains(id_de(m)));
+        let mut sitio: HashMap<String, usize> = self
+            .mensajes
+            .iter()
+            .enumerate()
+            .map(|(i, m)| (id_de(m).to_string(), i))
+            .collect();
+        for m in &p.mensajes.poner {
+            match sitio.get(id_de(m)) {
+                Some(&i) => self.mensajes[i] = m.clone(),
+                None => {
+                    sitio.insert(id_de(m).to_string(), self.mensajes.len());
+                    self.mensajes.push(m.clone());
+                }
+            }
+        }
+        let quitar: HashSet<&str> = p.archivos.quitar.iter().map(String::as_str).collect();
+        self.archivos.retain(|a| !quitar.contains(a.rel.as_str()));
+        let mut sitio: HashMap<String, usize> = self
+            .archivos
+            .iter()
+            .enumerate()
+            .map(|(i, a)| (a.rel.clone(), i))
+            .collect();
+        for a in &p.archivos.poner {
+            match sitio.get(&a.rel) {
+                Some(&i) => self.archivos[i] = a.clone(),
+                None => {
+                    sitio.insert(a.rel.clone(), self.archivos.len());
+                    self.archivos.push(a.clone());
+                }
+            }
+        }
+        if let Some(n) = &p.nombre {
+            self.nombre = n.clone();
+        }
+        if let Some(pr) = &p.proyecto {
+            self.proyecto = (!pr.is_null()).then(|| pr.clone());
+        }
+        if let Some(c) = &p.compartido {
+            self.compartido = Some(c.clone());
+        }
     }
 }
 

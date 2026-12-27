@@ -1441,6 +1441,351 @@ public func FfiConverterTypeAppIa_lower(_ value: AppIa) -> UInt64 {
 
 
 /**
+ * **La base privada de CloudKit**, hecha en Swift. Cada funcion bloquea
+ * hasta que iCloud contesta: se llama desde un hilo de fondo.
+ */
+public protocol ArmarioICloud: AnyObject, Sendable {
+    
+    /**
+     * Los que haya; con `todo`, tambien `datos` y `fichero`.
+     */
+    func leer(nombres: [String], todo: Bool) throws  -> [RegistroICloud]
+    
+    /**
+     * Todo o nada. Devuelve las etiquetas nuevas, en el orden de `poner`.
+     */
+    func guardar(poner: [RegistroICloud], quitar: [String]) throws  -> [Data]
+    
+    func novedades(marca: Data) throws  -> NovedadesICloud
+    
+    /**
+     * Van `hechos` chats de `total`. `false`: parar aqui.
+     */
+    func avance(hechos: UInt32, total: UInt32)  -> Bool
+    
+}
+/**
+ * **La base privada de CloudKit**, hecha en Swift. Cada funcion bloquea
+ * hasta que iCloud contesta: se llama desde un hilo de fondo.
+ */
+open class ArmarioICloudImpl: ArmarioICloud, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_pixpin_nucleo_fn_clone_armarioicloud(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_pixpin_nucleo_fn_free_armarioicloud(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Los que haya; con `todo`, tambien `datos` y `fichero`.
+     */
+open func leer(nombres: [String], todo: Bool)throws  -> [RegistroICloud]  {
+    return try  FfiConverterSequenceTypeRegistroICloud.lift(try rustCallWithError(FfiConverterTypeFalloICloud_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_armarioicloud_leer(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(nombres),
+        FfiConverterBool.lower(todo),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Todo o nada. Devuelve las etiquetas nuevas, en el orden de `poner`.
+     */
+open func guardar(poner: [RegistroICloud], quitar: [String])throws  -> [Data]  {
+    return try  FfiConverterSequenceData.lift(try rustCallWithError(FfiConverterTypeFalloICloud_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_armarioicloud_guardar(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeRegistroICloud.lower(poner),
+        FfiConverterSequenceString.lower(quitar),uniffiCallStatus
+    )
+})
+}
+    
+open func novedades(marca: Data)throws  -> NovedadesICloud  {
+    return try  FfiConverterTypeNovedadesICloud_lift(try rustCallWithError(FfiConverterTypeFalloICloud_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_armarioicloud_novedades(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(marca),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Van `hechos` chats de `total`. `false`: parar aqui.
+     */
+open func avance(hechos: UInt32, total: UInt32) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_armarioicloud_avance(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(hechos),
+        FfiConverterUInt32.lower(total),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceArmarioICloud {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceArmarioICloud = UniffiVTableCallbackInterfaceArmarioICloud(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeArmarioICloud.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface ArmarioICloud: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeArmarioICloud.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface ArmarioICloud: handle missing in uniffiClone")
+            }
+        },
+        leer: { (
+            uniffiHandle: UInt64,
+            nombres: RustBuffer,
+            todo: Int8,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> [RegistroICloud] in
+                guard let uniffiObj = try? FfiConverterTypeArmarioICloud.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.leer(
+                     nombres: try FfiConverterSequenceString.lift(nombres),
+                     todo: try FfiConverterBool.lift(todo)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterSequenceTypeRegistroICloud.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeFalloICloud_lower
+            )
+        },
+        guardar: { (
+            uniffiHandle: UInt64,
+            poner: RustBuffer,
+            quitar: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> [Data] in
+                guard let uniffiObj = try? FfiConverterTypeArmarioICloud.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.guardar(
+                     poner: try FfiConverterSequenceTypeRegistroICloud.lift(poner),
+                     quitar: try FfiConverterSequenceString.lift(quitar)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterSequenceData.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeFalloICloud_lower
+            )
+        },
+        novedades: { (
+            uniffiHandle: UInt64,
+            marca: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> NovedadesICloud in
+                guard let uniffiObj = try? FfiConverterTypeArmarioICloud.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.novedades(
+                     marca: try FfiConverterData.lift(marca)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterTypeNovedadesICloud_lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeFalloICloud_lower
+            )
+        },
+        avance: { (
+            uniffiHandle: UInt64,
+            hechos: UInt32,
+            total: UInt32,
+            uniffiOutReturn: UnsafeMutablePointer<Int8>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> Bool in
+                guard let uniffiObj = try? FfiConverterTypeArmarioICloud.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.avance(
+                     hechos: try FfiConverterUInt32.lift(hechos),
+                     total: try FfiConverterUInt32.lift(total)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterBool.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceArmarioICloud> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceArmarioICloud>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitArmarioICloud() {
+    uniffi_pixpin_nucleo_fn_init_callback_vtable_armarioicloud(UniffiCallbackInterfaceArmarioICloud.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeArmarioICloud: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<ArmarioICloud>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = ArmarioICloud
+
+    public static func lift(_ handle: UInt64) throws -> ArmarioICloud {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return ArmarioICloudImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: ArmarioICloud) -> UInt64 {
+         if let rustImpl = value as? ArmarioICloudImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ArmarioICloud {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: ArmarioICloud, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeArmarioICloud_lift(_ handle: UInt64) throws -> ArmarioICloud {
+    return try FfiConverterTypeArmarioICloud.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeArmarioICloud_lower(_ value: ArmarioICloud) -> UInt64 {
+    return FfiConverterTypeArmarioICloud.lower(value)
+}
+
+
+
+
+
+
+/**
  * Como va la memoria (desde su hilo).
  */
 public protocol AvanceDeMemoria: AnyObject, Sendable {
@@ -4135,6 +4480,11 @@ public protocol EditorLienzoProtocol: AnyObject, Sendable {
     func ponerAEscala()  -> Bool
     
     /**
+     * Si en el fichero hay algo de otro que aun no se ve aqui.
+     */
+    func porTraer()  -> Bool
+    
+    /**
      * Si hay algo que deshacer (para la barra).
      */
     func puedeDeshacer()  -> Bool
@@ -4207,6 +4557,15 @@ public protocol EditorLienzoProtocol: AnyObject, Sendable {
      * si nada. Swift lo mira tras cada soltar con esas herramientas.
      */
     func tomarPeticion()  -> PeticionLienzo?
+    
+    /**
+     * **Trae lo que otro aparato dejo en el fichero** con el lienzo abierto
+     * (la sincronizacion, quien dibuja a la vez en una llamada). Solo si
+     * aqui no hay nada a medias ni sin guardar: si no, se junta al guardar y
+     * se trae despues. Lo de deshacer empieza de nuevo. Devuelve si cambio
+     * (hay que repintar). Bloqueante: fuera del hilo principal.
+     */
+    func traerDelDisco() throws  -> Bool
     
     /**
      * Las unidades que se ofrecen al calibrar, de mas a menos uso.
@@ -4979,6 +5338,18 @@ open func ponerAEscala() -> Bool  {
 }
     
     /**
+     * Si en el fichero hay algo de otro que aun no se ve aqui.
+     */
+open func porTraer() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_editorlienzo_por_traer(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Si hay algo que deshacer (para la barra).
      */
 open func puedeDeshacer() -> Bool  {
@@ -5154,6 +5525,22 @@ open func tomarPeticion() -> PeticionLienzo?  {
     return try!  FfiConverterOptionTypePeticionLienzo.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_editorlienzo_tomar_peticion(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Trae lo que otro aparato dejo en el fichero** con el lienzo abierto
+     * (la sincronizacion, quien dibuja a la vez en una llamada). Solo si
+     * aqui no hay nada a medias ni sin guardar: si no, se junta al guardar y
+     * se trae despues. Lo de deshacer empieza de nuevo. Devuelve si cambio
+     * (hay que repintar). Bloqueante: fuera del hilo principal.
+     */
+open func traerDelDisco()throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_editorlienzo_traer_del_disco(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -16350,6 +16737,18 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func ponerModoDeChatCompartido(chat: String, modo: ModoNube) throws 
     
     /**
+     * Olvida lo sabido de iCloud (otra cuenta, o se borro lo de alli). Los
+     * chats de aqui no se tocan.
+     */
+    func icloudOlvidar() 
+    
+    /**
+     * **Una ronda con iCloud** (bloquea: red). Con `mirar`, pregunta antes
+     * que hay de nuevo; sin el, solo sube lo cambiado aqui.
+     */
+    func icloudRonda(armario: ArmarioICloud, mirar: Bool) throws  -> RondaICloud
+    
+    /**
      * **La pagina de un cronograma o presupuesto** (`ruta`), escrita en la
      * cache y suplida por su original. Se rehace cada vez (es cosa de
      * milisegundos) para que salga en el idioma de ahora.
@@ -22593,6 +22992,33 @@ open func ponerModoDeChatCompartido(chat: String, modo: ModoNube)throws   {try r
         FfiConverterTypeModoNube_lower(modo),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Olvida lo sabido de iCloud (otra cuenta, o se borro lo de alli). Los
+     * chats de aqui no se tocan.
+     */
+open func icloudOlvidar()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_icloud_olvidar(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * **Una ronda con iCloud** (bloquea: red). Con `mirar`, pregunta antes
+     * que hay de nuevo; sin el, solo sube lo cambiado aqui.
+     */
+open func icloudRonda(armario: ArmarioICloud, mirar: Bool)throws  -> RondaICloud  {
+    return try  FfiConverterTypeRondaICloud_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_icloud_ronda(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeArmarioICloud_lower(armario),
+        FfiConverterBool.lower(mirar),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -58988,6 +59414,73 @@ public func FfiConverterTypeNotaRica_lower(_ value: NotaRica) -> RustBuffer {
 
 
 /**
+ * Lo que cambio en iCloud desde una marca.
+ */
+public struct NovedadesICloud: Equatable, Hashable {
+    public var marca: Data
+    /**
+     * El campo `cabeza` de cada `Chat` cambiado.
+     */
+    public var cabezas: [String]
+    public var desdeCero: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(marca: Data, 
+        /**
+         * El campo `cabeza` de cada `Chat` cambiado.
+         */cabezas: [String], desdeCero: Bool) {
+        self.marca = marca
+        self.cabezas = cabezas
+        self.desdeCero = desdeCero
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NovedadesICloud: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNovedadesICloud: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NovedadesICloud {
+        return
+            try NovedadesICloud(
+                marca: FfiConverterData.read(from: &buf), 
+                cabezas: FfiConverterSequenceString.read(from: &buf), 
+                desdeCero: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NovedadesICloud, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.marca, into: &buf)
+        FfiConverterSequenceString.write(value.cabezas, into: &buf)
+        FfiConverterBool.write(value.desdeCero, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNovedadesICloud_lift(_ buf: RustBuffer) throws -> NovedadesICloud {
+    return try FfiConverterTypeNovedadesICloud.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNovedadesICloud_lower(_ value: NovedadesICloud) -> RustBuffer {
+    return FfiConverterTypeNovedadesICloud.lower(value)
+}
+
+
+/**
  * Lo que ofrece quien envia (`Oferta` de `RecibirActivity`).
  */
 public struct OfertaRecibida: Equatable, Hashable {
@@ -65663,6 +66156,97 @@ public func FfiConverterTypeRedLocal_lower(_ value: RedLocal) -> RustBuffer {
 
 
 /**
+ * Un registro de CloudKit, tal como lo ve el nucleo.
+ */
+public struct RegistroICloud: Equatable, Hashable {
+    public var nombre: String
+    /**
+     * De tipo `Chat` (los que avisan a los demas aparatos) o `Pieza`.
+     */
+    public var esChat: Bool
+    /**
+     * Sus campos de sistema (`encodeSystemFields`). `nil`: es nuevo.
+     */
+    public var etiqueta: Data?
+    public var cabeza: String?
+    public var datos: Data?
+    /**
+     * La ruta de su fichero (`CKAsset`).
+     */
+    public var fichero: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(nombre: String, 
+        /**
+         * De tipo `Chat` (los que avisan a los demas aparatos) o `Pieza`.
+         */esChat: Bool, 
+        /**
+         * Sus campos de sistema (`encodeSystemFields`). `nil`: es nuevo.
+         */etiqueta: Data?, cabeza: String?, datos: Data?, 
+        /**
+         * La ruta de su fichero (`CKAsset`).
+         */fichero: String?) {
+        self.nombre = nombre
+        self.esChat = esChat
+        self.etiqueta = etiqueta
+        self.cabeza = cabeza
+        self.datos = datos
+        self.fichero = fichero
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RegistroICloud: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRegistroICloud: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RegistroICloud {
+        return
+            try RegistroICloud(
+                nombre: FfiConverterString.read(from: &buf), 
+                esChat: FfiConverterBool.read(from: &buf), 
+                etiqueta: FfiConverterOptionData.read(from: &buf), 
+                cabeza: FfiConverterOptionString.read(from: &buf), 
+                datos: FfiConverterOptionData.read(from: &buf), 
+                fichero: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RegistroICloud, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterBool.write(value.esChat, into: &buf)
+        FfiConverterOptionData.write(value.etiqueta, into: &buf)
+        FfiConverterOptionString.write(value.cabeza, into: &buf)
+        FfiConverterOptionData.write(value.datos, into: &buf)
+        FfiConverterOptionString.write(value.fichero, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRegistroICloud_lift(_ buf: RustBuffer) throws -> RegistroICloud {
+    return try FfiConverterTypeRegistroICloud.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRegistroICloud_lower(_ value: RegistroICloud) -> RustBuffer {
+    return FfiConverterTypeRegistroICloud.lower(value)
+}
+
+
+/**
  * Donde va cada cosa de la pestana (`pindesk_ui::funciones::Rejilla`).
  */
 public struct RejillaDeFunciones: Equatable, Hashable {
@@ -68066,6 +68650,83 @@ public func FfiConverterTypeRetomadoIa_lift(_ buf: RustBuffer) throws -> Retomad
 #endif
 public func FfiConverterTypeRetomadoIa_lower(_ value: RetomadoIa) -> RustBuffer {
     return FfiConverterTypeRetomadoIa.lower(value)
+}
+
+
+/**
+ * Como acabo una ronda con iCloud.
+ */
+public struct RondaICloud: Equatable, Hashable {
+    /**
+     * Chats con algo nuevo de otro aparato (hay que releerlos).
+     */
+    public var traidos: UInt32
+    public var subidos: UInt32
+    /**
+     * Chats que quedan para la siguiente.
+     */
+    public var quedan: UInt32
+    public var fallo: FalloICloud?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Chats con algo nuevo de otro aparato (hay que releerlos).
+         */traidos: UInt32, subidos: UInt32, 
+        /**
+         * Chats que quedan para la siguiente.
+         */quedan: UInt32, fallo: FalloICloud?) {
+        self.traidos = traidos
+        self.subidos = subidos
+        self.quedan = quedan
+        self.fallo = fallo
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RondaICloud: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRondaICloud: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RondaICloud {
+        return
+            try RondaICloud(
+                traidos: FfiConverterUInt32.read(from: &buf), 
+                subidos: FfiConverterUInt32.read(from: &buf), 
+                quedan: FfiConverterUInt32.read(from: &buf), 
+                fallo: FfiConverterOptionTypeFalloICloud.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RondaICloud, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.traidos, into: &buf)
+        FfiConverterUInt32.write(value.subidos, into: &buf)
+        FfiConverterUInt32.write(value.quedan, into: &buf)
+        FfiConverterOptionTypeFalloICloud.write(value.fallo, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRondaICloud_lift(_ buf: RustBuffer) throws -> RondaICloud {
+    return try FfiConverterTypeRondaICloud.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRondaICloud_lower(_ value: RondaICloud) -> RustBuffer {
+    return FfiConverterTypeRondaICloud.lower(value)
 }
 
 
@@ -79084,6 +79745,108 @@ public func FfiConverterTypeExportarTimeline_lower(_ value: ExportarTimeline) ->
 
 
 
+public 
+enum FalloICloud: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case SinRed
+    case SinCuenta
+    case SinSitio
+    /**
+     * La etiqueta de un registro ya no es la suya: no entro nada.
+     */
+    case Conflicto
+    case Otro(detalle: String
+    )
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension FalloICloud: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFalloICloud: FfiConverterRustBuffer {
+    typealias SwiftType = FalloICloud
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FalloICloud {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .SinRed
+        case 2: return .SinCuenta
+        case 3: return .SinSitio
+        case 4: return .Conflicto
+        case 5: return .Otro(
+            detalle: try FfiConverterString.read(from: &buf)
+            )
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FalloICloud, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case .SinRed:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .SinCuenta:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .SinSitio:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .Conflicto:
+            writeInt(&buf, Int32(4))
+        
+        
+        case let .Otro(detalle):
+            writeInt(&buf, Int32(5))
+            FfiConverterString.write(detalle, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFalloICloud_lift(_ buf: RustBuffer) throws -> FalloICloud {
+    return try FfiConverterTypeFalloICloud.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFalloICloud_lower(_ value: FalloICloud) -> RustBuffer {
+    return FfiConverterTypeFalloICloud.lower(value)
+}
+
+
 /**
  * Por que no se puede guardar un punto: el campo que hay que corregir.
  */
@@ -88218,6 +88981,30 @@ fileprivate struct FfiConverterOptionTypeDondeLlego: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeFalloICloud: FfiConverterRustBuffer {
+    typealias SwiftType = FalloICloud?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFalloICloud.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFalloICloud.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeFaltaDelPunto: FfiConverterRustBuffer {
     typealias SwiftType = FaltaDelPunto?
 
@@ -94347,6 +95134,31 @@ fileprivate struct FfiConverterSequenceTypeRedLocal: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeRedLocal.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeRegistroICloud: FfiConverterRustBuffer {
+    typealias SwiftType = [RegistroICloud]
+
+    public static func write(_ value: [RegistroICloud], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeRegistroICloud.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [RegistroICloud] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [RegistroICloud]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeRegistroICloud.read(from: &buf))
         }
         return seq
     }
@@ -104196,6 +105008,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_poner_modo_de_chat_compartido() != 65369) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_icloud_olvidar() != 34003) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_icloud_ronda() != 10693) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_pagina_de_obra() != 10549) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -104802,6 +105620,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_poner_a_escala() != 12378) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_por_traer() != 1955) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_puede_deshacer() != 15378) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -104839,6 +105660,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_tomar_peticion() != 8941) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_traer_del_disco() != 17161) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_unidades_de_medida() != 53202) {
@@ -105939,6 +106763,18 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_sesionnota_titulo() != 36375) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_armarioicloud_leer() != 3960) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_armarioicloud_guardar() != 58313) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_armarioicloud_novedades() != 18769) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_armarioicloud_avance() != 34799) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nubeapple_atributos() != 15043) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -106550,6 +107386,7 @@ private let initializationResult: InitializationResult = {
     }
 
     uniffiCallbackInitAppIa()
+    uniffiCallbackInitArmarioICloud()
     uniffiCallbackInitAvanceDeMemoria()
     uniffiCallbackInitBovedaMac()
     uniffiCallbackInitFrasesDeLlamada()

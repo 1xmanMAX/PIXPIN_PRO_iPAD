@@ -94,6 +94,15 @@ public final class DelegadoAppIPad: NSObject, UIApplicationDelegate {
         c.delegateClass = DelegadoEscenaIPad.self
         return c
     }
+
+    /// El aviso silencioso de iCloud: otro aparato cambio algo.
+    public func application(_ application: UIApplication,
+                            didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+                            fetchCompletionHandler acabar: @escaping (UIBackgroundFetchResult) -> Void) {
+        Task { @MainActor in
+            acabar(await ICloudDePinDesk.compartida.llegoUnAviso(userInfo) ? .newData : .noData)
+        }
+    }
 }
 
 /// El delegado de cada escena: la accion rapida con la app ya abierta.

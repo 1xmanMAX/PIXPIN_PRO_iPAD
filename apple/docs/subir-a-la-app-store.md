@@ -46,7 +46,20 @@ No se los des a nadie ni los escribas en un chat. GitHub no los enseña ni los p
 - `PINDESK_NUBE_APPLE` = `YES`: solo cuando Apple te dé el permiso de Private Cloud Compute y lo marques en el
   identificador. Antes, la firma fallaría.
 
-## 5. Subir
+- `PINDESK_ICLOUD` = `YES`: cuando hayas hecho el apartado siguiente.
+
+## 5. Sincronizar con iCloud
+
+1. *Identifiers › iCloud Containers*, «+»: `iCloud.io.github.1xmanmax.pindesk`. **No se puede borrar ni renombrar.**
+2. En el App ID **PinDesk**, marca **iCloud** (con *CloudKit*), elige ese contenedor en *Configure*, y marca también
+   **Push Notifications** (son los avisos silenciosos con los que iCloud despierta tus otros aparatos).
+3. En **icloud.developer.apple.com** › CloudKit Database › ese contenedor › *Development* › Schema: importa
+   `apple/docs/icloud-esquema.ckdb`, o crea a mano los tipos `Chat` y `Pieza`, los dos con los mismos tres campos:
+   `cabeza` (*Encrypted String*), `datos` (*Encrypted Bytes*) y `fichero` (*Asset*).
+4. **Deploy Schema Changes** a *Production*. Sin este paso, TestFlight y la App Store dicen que el tipo no existe.
+5. La variable `PINDESK_ICLOUD` = `YES`.
+
+## 6. Subir
 
 *Actions › App Store › Run workflow*, con la versión y **subir** marcado. Sin marcar es un ensayo: compila y
 prepara todo, pero no firma ni sube. Al rato sale en **TestFlight**; pruébala en tu iPhone antes de enviarla.
