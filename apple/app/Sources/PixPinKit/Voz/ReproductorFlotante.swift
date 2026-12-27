@@ -48,7 +48,7 @@ final class ReproductorFlotante: ObservableObject {
         guard vigias.isEmpty else { return }
         let r = ReproductorVoz.compartido
         let nav = Navegacion.compartida
-        r.$actual.map { $0 != nil }
+        r.$actual.combineLatest(LetraEnVivo.compartida.$abierta).map { $0 != nil && !$1 }
             .combineLatest(nav.$seccion.map { $0 == .proyectos }, nav.$chatAbierto.map { $0 != nil },
                            nav.$visor.map(Self.audioEnElVisor))
             .removeDuplicates { $0 == $1 }

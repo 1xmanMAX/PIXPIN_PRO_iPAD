@@ -290,6 +290,15 @@ FIN
             sleep 9
             xcrun simctl io "$udid" screenshot "$DIST/capturas/visor-$de$modo.png" >/dev/null 2>&1 || true
         done
+        # La barra de una cancion con su letra, y lo que va en vivo.
+        xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+        xcrun simctl launch "$udid" $ID -PixPinSeccion proyectos -PixPinGuia barra-letra -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+        sleep 12
+        xcrun simctl io "$udid" screenshot "$DIST/capturas/${de}barra-letra.png" >/dev/null 2>&1 || true
+        xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+        xcrun simctl launch "$udid" $ID -PixPinSeccion envivo -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+        sleep 6
+        xcrun simctl io "$udid" screenshot "$DIST/capturas/${de}envivo.png" >/dev/null 2>&1 || true
         # El lienzo ya editando (se abre limpio: `formato-excalidraw`), de dia y
         # de noche.
         for noche in NO YES; do

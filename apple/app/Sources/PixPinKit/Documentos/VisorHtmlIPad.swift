@@ -1104,6 +1104,7 @@ private struct CuerpoHtmlIPad: View {
             ])
         } }
         .pantallaCompleta(quietud.moviendo)
+        .quietoAlBuscar(c.buscador)
     }
 
     /// Exportar en PDF con lo anotado, imprimir y compartir el original.

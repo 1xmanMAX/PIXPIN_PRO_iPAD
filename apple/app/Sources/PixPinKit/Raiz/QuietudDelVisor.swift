@@ -311,7 +311,10 @@ extension View {
     /// «que todo sea en pantalla completa»); asi, ademas, el margen de arriba
     /// no cambia al mover. La barra de casa se va solo mientras se mueve.
     func pantallaCompleta(_ si: Bool) -> some View {
-        statusBarHidden(true).persistentSystemOverlays(si ? .hidden : .automatic)
+        // Sujeto por arriba: si con el teclado no cabe algo (un riel), lo que
+        // sobra sale por abajo. Centrado, la barra se metia bajo la camara.
+        frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+            .statusBarHidden(true).persistentSystemOverlays(si ? .hidden : .automatic)
     }
 }
 

@@ -2033,6 +2033,7 @@ private struct CuerpoLectorIPad: View {
         }
         .overlay { botonDeLimpio }
         .pantallaCompleta(!aLaVista)
+        .quietoAlBuscar(c.buscador)
         .fullScreenCover(isPresented: $presentando) {
             PresentarDiapositivasIPad(url: c.url, desde: modelo.pagina) { i in
                 presentando = false

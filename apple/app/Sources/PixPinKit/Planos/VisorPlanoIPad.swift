@@ -2115,6 +2115,7 @@ public struct VisorPlanoIPad: View {
         }
         .overlay { botonDeLimpio }
         .pantallaCompleta(!barrasVisibles)
+        .quietoAlBuscar(visor.buscador)
         .onAppear {
             if let p = IrEnElLector.tomar(url) { visor.pedir(p) }
             visor.cargar(nucleo: nucleo)

@@ -279,7 +279,8 @@ struct AbajoEnLaIsla: View {
 
     var body: some View {
         if let l = c.state.letra {
-            LaLetra(l: l)
+            // La de antes, si caben las tres.
+            LaLetra(l: l, conAntes: l.ahora.count <= 28)
         } else {
             if c.vienen.count > 1 { LosSiguientes(c: c) }
             Botones(c: c)

@@ -2385,6 +2385,7 @@ private struct CuerpoReflujoIPad: View {
         }
         .overlay { botonDeLimpio }
         .pantallaCompleta(!aLaVista)
+        .quietoAlBuscar(c.buscador)
         .onAppear { c.abrir() }
         .onDisappear { c.cerrar() }
         .onReceive(NotificationCenter.default.publisher(for: .pindeskVisorSeEsconde)) { _ in c.avance.activo = false }

@@ -104,6 +104,19 @@ extension View {
     func conBuscador(_ b: BuscarEnElVisor) -> some View { BarraONombre(buscador: b) { self } }
 }
 
+extension View {
+    /// Buscando, el teclado sale encima y no mueve nada del visor.
+    func quietoAlBuscar(_ b: BuscarEnElVisor) -> some View { modifier(QuietoAlBuscar(b: b)) }
+}
+
+private struct QuietoAlBuscar: ViewModifier {
+    @ObservedObject var b: BuscarEnElVisor
+
+    func body(content: Content) -> some View {
+        content.ignoresSafeArea(b.abierto ? .keyboard : [], edges: .bottom)
+    }
+}
+
 private struct BarraDeBuscar: View {
     @ObservedObject var b: BuscarEnElVisor
     @ObservedObject private var noche = ModoNoche.compartido

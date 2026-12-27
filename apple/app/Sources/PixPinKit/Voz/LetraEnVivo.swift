@@ -8,16 +8,24 @@
 import Foundation
 import PixPinCore
 import SwiftUI
+import UIKit
 
 @MainActor
-final class LetraEnVivo {
+final class LetraEnVivo: ObservableObject {
     static let compartida = LetraEnVivo()
     static let id = "letra"
 
     /// De que mensaje es cada fichero que puede sonar (chat y mensaje).
     private var origen: [String: (chat: String, mensaje: String)] = [:]
     private var lineas: [(ms: Int64, texto: String)] = []
-    private var escrita = ""
+    /// La letra de lo que suena (con o sin minutos); vacia, no tiene.
+    @Published private(set) var escrita = ""
+    /// El karaoke esta delante (la barra flotante se quita).
+    @Published var abierta = false
+    /// Si esta en la isla, y si ya se miro que letra tiene lo que suena.
+    private var puesta = false
+    private var mirada = false
+    var hay: Bool { !escrita.isEmpty }
     private var url: URL?
     private var relevo: Task<Void, Never>?
     private var buscando: Task<Void, Never>?
@@ -30,16 +38,24 @@ final class LetraEnVivo {
         guard r === ReproductorVoz.compartido else { return }
         guard let u = r.url, r.actual != nil else { return quitar() }
         if u != url {
-            quitar()
+            // La de la isla se queda y cambia de cancion: por detras no se puede
+            // poner otra, y con quitarla se perdia desde la segunda.
+            relevo?.cancel()
+            buscando?.cancel()
             url = u
-            guard let o = origen[u.path], let nucleo = HacerPedidos.compartidos.almacenDeLaApp?.nucleo else { return }
+            escrita = ""
+            lineas = []
+            mirada = false
+            let suyo = origen[u.path], nucleo = HacerPedidos.compartidos.almacenDeLaApp?.nucleo
             buscando = Task { [weak self] in
-                let t = await Task.detached(priority: .userInitiated) {
-                    ((try? nucleo.llamadaSecreta(chat: o.chat, mensaje: o.mensaje)) ?? nil)?.texto ?? ""
+                let t = await Task.detached(priority: .userInitiated) { () -> String in
+                    guard let nucleo, let o = suyo ?? nucleo.mensajeDelArchivo(ruta: u.path).map({ (chat: $0.chat, mensaje: $0.mensaje) }) else { return "" }
+                    return ((try? nucleo.llamadaSecreta(chat: o.chat, mensaje: o.mensaje)) ?? nil)?.texto ?? ""
                 }.value
                 guard let self, !Task.isCancelled, self.url == u else { return }
-                self.escrita = t
+                self.escrita = t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : t
                 self.lineas = Self.conTiempo(t)
+                self.mirada = true
                 self.pintar(r)
             }
             return
@@ -63,9 +79,13 @@ final class LetraEnVivo {
 
     private func pintar(_ r: ReproductorVoz) {
         relevo?.cancel()
-        guard !lineas.isEmpty else { return }
+        guard !lineas.isEmpty else {
+            if mirada, puesta { sinLetra(r) }
+            return
+        }
         // Acabada (vuelve al principio y se queda quieta): fuera.
-        if !r.sonando, r.posicionMs == 0 { return ActividadesEnVivo.quitar(Self.id) }
+        if !r.sonando, r.posicionMs == 0 { return fuera() }
+        puesta = true
         let ms = r.posicionMs, m = Self.momento(lineas, ms: ms, dura: r.duracionMs), v = Double(max(r.velocidad, 0.1)), ya = Date()
         func fecha(_ x: Int64) -> Date { ya.addingTimeInterval(Double(x - ms) / 1000 / v) }
         ActividadesEnVivo.poner(
@@ -85,15 +105,38 @@ final class LetraEnVivo {
         relevo?.cancel()
         buscando?.cancel()
         url = nil
-        escrita = ""
-        if !lineas.isEmpty { ActividadesEnVivo.quitar(Self.id) }
+        if hay { escrita = "" }
         lineas = []
+        fuera()
     }
 
-    /// Tocar la isla: el karaoke de lo que suena.
+    private func fuera() {
+        if puesta { ActividadesEnVivo.quitar(Self.id) }
+        puesta = false
+    }
+
+    /// La que suena ahora no tiene: con la app delante se quita; por detras se
+    /// queda con el nombre, para poder ensenar la de la siguiente.
+    private func sinLetra(_ r: ReproductorVoz) {
+        guard UIApplication.shared.applicationState != .active, r.sonando || r.posicionMs > 0 else { return fuera() }
+        let ya = Date()
+        ActividadesEnVivo.poner(
+            ActividadDePinDesk(id: Self.id, clase: .letra, titulo: "Música"),
+            .init(cuando: ya, letra: .init(cancion: r.titulo, antes: "", ahora: "♪", luego: "", desde: ya, hasta: ya, sonando: r.sonando)))
+    }
+
+    /// Para las capturas.
+    func ensenar(_ letra: String) {
+        buscando?.cancel()
+        escrita = letra
+        lineas = Self.conTiempo(letra)
+        mirada = true
+    }
+
+    /// Tocar la isla, o el boton de la letra en la barra: el karaoke de lo que suena.
     func abrir() {
         let r = ReproductorVoz.compartido
-        guard let u = r.url, let id = r.actual, !escrita.isEmpty else { return }
+        guard !abierta, let u = r.url, let id = r.actual, !escrita.isEmpty else { return }
         let letra = escrita, titulo = r.titulo
         Task {
             let tarjeta = await MusicaChat.tarjeta(u)
