@@ -116,7 +116,7 @@ jobs:
         with:
           path: apple/PixPinCore/PixPinCoreFFI.xcframework
           # La edicion va dentro del nucleo: cada una con el suyo.
-          key: xcframework-ios${{ env.SUFIJO_NUCLEO }}-${{ hashFiles('apple/nucleo/**', 'apple/Cargo.lock', 'apple/Cargo.toml', 'apple/rust-toolchain.toml', 'apple/.cargo/config.toml', 'apple/herramientas/xcframework.sh') }}
+          key: xcframework-ios${{ env.SUFIJO_NUCLEO }}-${{ hashFiles('apple/nucleo/**', 'apple/librerias/**', 'apple/Cargo.lock', 'apple/Cargo.toml', 'apple/rust-toolchain.toml', 'apple/.cargo/config.toml', 'apple/herramientas/xcframework.sh') }}
       - name: Nucleo de Rust -> PixPinCoreFFI.xcframework (iPad + simulador)
         if: steps.nucleo.outputs.cache-hit != 'true'
         env:
