@@ -1,6 +1,7 @@
 # Pregunta a App Store Connect con la clave .p8 (CLAVE, CLAVE_ID, EMISOR, EQUIPO).
 #   comprobar        la clave vale, el equipo es el suyo y estan la ficha y los identificadores
 #   esperar 1.0.0 92.5   espera a que Apple procese esa compilacion
+#   estado           las ultimas subidas, con lo que Apple diga de ellas
 # Nunca escribe las claves. Solo lee.
 require "openssl"
 require "json"
@@ -47,7 +48,30 @@ def ficha
     mal "En App Store Connect no hay ninguna app con el identificador #{ID}"
 end
 
+# Una subida que Apple rechaza al procesarla no llega a "builds": el motivo
+# solo esta en "buildUploads".
+def subidas(app, **filtros)
+  pide("apps/#{app}/buildUploads", "sort" => "-uploadedDate", "limit" => 10, **filtros).map { |s| s["attributes"] }
+end
+
+def motivos(subida)
+  estado = subida["state"] || {}
+  %w[errors warnings infos].flat_map do |tipo|
+    (estado[tipo] || []).map { |m| "#{tipo}: #{m["code"]} #{m["description"]}" }
+  end
+end
+
 case ARGV[0]
+when "estado"
+  app = ficha["id"]
+  subidas(app).each do |s|
+    puts "Subida #{s["cfBundleShortVersionString"]} (#{s["cfBundleVersion"]}) #{s["uploadedDate"]}: #{(s["state"] || {})["state"]}"
+    motivos(s).each { |m| puts "  #{m}" }
+  end
+  pide("builds", "filter[app]" => app, "limit" => 10).each do |b|
+    a = b["attributes"]
+    puts "Compilacion #{a["version"]}: #{a["processingState"]}, cifrado sin declarar: #{a["usesNonExemptEncryption"].nil?}"
+  end
 when "comprobar"
   ids = pide("bundleIds", "filter[identifier]" => ID, "limit" => 200)
   ["", ".compartir", ".widgets", ".navegador", ".vistaprevia"].each do |fin|
@@ -65,6 +89,13 @@ when "esperar"
       b = pide("builds", "filter[app]" => app, "filter[version]" => ARGV[2],
                "filter[preReleaseVersion.version]" => ARGV[1]).first
       estado = b && b["attributes"]["processingState"]
+      unless estado
+        s = subidas(app, "filter[cfBundleVersion]" => ARGV[2]).first
+        if s && (s["state"] || {})["state"] == "FAILED"
+          motivos(s).each { |m| puts m }
+          estado = "FAILED"
+        end
+      end
     rescue StandardError => e
       puts "(#{e.message}; lo intento otra vez)"
     end
@@ -74,9 +105,9 @@ when "esperar"
   end
   case estado
   when "VALID" then puts "==> Lista en TestFlight: #{ARGV[1]} (#{ARGV[2]})"
-  when "FAILED", "INVALID" then mal "Apple no la da por buena (#{estado}): el motivo llega por correo"
+  when "FAILED", "INVALID" then mal "Apple no la da por buena (#{estado}): el motivo esta arriba o llega por correo"
   else puts "::warning::Subida, pero Apple aun la esta procesando"
   end
 else
-  abort "uso: apple.rb comprobar|esperar <version> <compilacion>"
+  abort "uso: apple.rb comprobar|estado|esperar <version> <compilacion>"
 end
