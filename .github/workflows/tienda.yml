@@ -68,6 +68,16 @@ jobs:
               [ -n "${!v}" ] || { echo "::error::Falta un secreto ($v): apple/docs/subir-a-la-app-store.md"; exit 1; }
             done
             grep -q "BEGIN PRIVATE KEY" <<< "$CLAVE_P8" || { echo "::error::APPSTORE_CLAVE_P8 tiene que ser el texto entero del fichero .p8"; exit 1; }
+            # Al pegar un secreto es facil colar un espacio o un salto de linea.
+            export CLAVE_ID="$(tr -d '[:space:]' <<< "$CLAVE_ID")" EMISOR="$(tr -d '[:space:]' <<< "$EMISOR")" EQUIPO="$(tr -d '[:space:]' <<< "$EQUIPO")"
+            printf "::add-mask::%s\n" "$CLAVE_ID" "$EMISOR" "$EQUIPO"
+            umask 077
+            export CLAVE="$RUNNER_TEMP/clave.p8"
+            trap 'rm -f "$CLAVE"' EXIT
+            tr -d '\r' <<< "$CLAVE_P8" > "$CLAVE"
+            unset CLAVE_P8
+            # Antes de compilar media hora: que Apple acepte la clave.
+            ruby herramientas/apple.rb comprobar
           fi
       - uses: Swatinem/rust-cache@v2
         with:
@@ -117,6 +127,9 @@ jobs:
           umask 077
           export CLAVE="$RUNNER_TEMP/clave.p8"
           trap 'rm -f "$CLAVE"' EXIT
-          printf '%s\n' "$CLAVE_P8" > "$CLAVE"
+          tr -d '\r' <<< "$CLAVE_P8" > "$CLAVE"
           unset CLAVE_P8
+          export CLAVE_ID="$(tr -d '[:space:]' <<< "$CLAVE_ID")" EMISOR="$(tr -d '[:space:]' <<< "$EMISOR")" EQUIPO="$(tr -d '[:space:]' <<< "$EQUIPO")"
+          printf "::add-mask::%s\n" "$CLAVE_ID" "$EMISOR" "$EQUIPO"
           herramientas/app.sh subir
+          ruby herramientas/apple.rb esperar "$PINDESK_NUMERO" "$PINDESK_COMPILACION"
