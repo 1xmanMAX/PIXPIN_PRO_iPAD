@@ -49,7 +49,8 @@ final class CronogramaEnPantallaTests: XCTestCase {
         _ = try await web.evaluateJavaScript(CronogramaEnPantalla.guion + ";0")
         _ = try await web.evaluateJavaScript("""
         window.mide=function(){var P=document.querySelector('.plan'),e=document.querySelector('.zona').getBoundingClientRect().height/P.getBoundingClientRect().height;
-        return ['.gantt','.nom','.regla'].map(function(q){var x=document.querySelector(q);if(!x.getClientRects().length)return [0,0];var r=x.getBoundingClientRect();return [r.left*e,r.top*e]}).flat()};
+        return ['.gantt','.nom','.regla'].map(function(q){var x=document.querySelector(q);if(!x.getClientRects().length)return [0,0];
+        var r=x.getBoundingClientRect();return [(r.left+scrollX)*e-scrollX,(r.top+scrollY)*e-scrollY]}).flat()};
         window.gesto=function(t,s){var v=new Event(t,{bubbles:true,cancelable:true});v.scale=s;v.clientX=187;v.clientY=350;document.body.dispatchEvent(v)};0
         """)
     }
@@ -78,14 +79,16 @@ final class CronogramaEnPantallaTests: XCTestCase {
 
     func testEsconderNoMueveLasBarras() async throws {
         try await abrir()
-        let v = try await numeros("""
-        (function(){pindeskEsconder('');cronoZoom(1);scrollTo(500,900);var a=mide();pindeskEsconder('sin-actividades sin-fechas sin-resumen');var b=mide();
-        return [a[0],a[1],b[0],b[1],document.querySelector('.nom').getClientRects().length,document.querySelector('.cabeza').getClientRects().length]})()
-        """)
-        XCTAssertEqual(v[0], v[2], accuracy: 1.5, "\(v)")
-        XCTAssertEqual(v[1], v[3], accuracy: 1.5, "\(v)")
-        XCTAssertEqual(v[4], 0)
-        XCTAssertEqual(v[5], 0)
+        for zoom in [1.0, 2.0, 0.7] {
+            let v = try await numeros("""
+            (function(){pindeskEsconder('');cronoZoom(\(zoom));scrollTo(500,900);var a=mide();pindeskEsconder('sin-actividades sin-fechas sin-resumen');var b=mide();
+            return [a[0],a[1],b[0],b[1],document.querySelector('.nom').getClientRects().length,document.querySelector('.cabeza').getClientRects().length]})()
+            """)
+            XCTAssertEqual(v[0], v[2], accuracy: 1.5, "a \(zoom): \(v)")
+            XCTAssertEqual(v[1], v[3], accuracy: 1.5, "a \(zoom): \(v)")
+            XCTAssertEqual(v[4], 0)
+            XCTAssertEqual(v[5], 0)
+        }
     }
 
     func testLoEscondidoSeRecuerda() {

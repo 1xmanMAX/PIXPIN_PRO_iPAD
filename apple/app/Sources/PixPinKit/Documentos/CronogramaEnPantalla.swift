@@ -48,8 +48,9 @@ enum CronogramaEnPantalla {
     /// se corrige en el mismo paso, asi que no se despega. Los gestos de la
     /// propia pagina no llegan: se sumaban a estos.
     ///
-    /// Las medidas, por `.zona` (que no lleva zoom): las de dentro del plan
-    /// WebKit las da sin el y otros navegadores con el.
+    /// Los sitios, por `.zona` (que no lleva zoom). De dentro del plan solo
+    /// valen los tamanos, y con su cuenta (`mide`): WebKit los da sin el zoom,
+    /// y los sitios ademas mezclados con lo desplazado.
     static let guion = """
     (function(){if(window.pindeskEsconder)return;var d=document.documentElement;
     var Z=document.querySelector('.zona'),P=document.querySelector('.plan');if(!Z||!P)return;
@@ -60,11 +61,12 @@ enum CronogramaEnPantalla {
     +'html.sin-actividades .regla{border-radius:9px 9px 0 0}html.pellizcando .zona{will-change:transform;transform-origin:0 0}#pindesk-cero{position:fixed;left:0;top:0;width:0;height:0}@media print{html .zona,html .zona *{transform:none!important}}';
     document.head.appendChild(s);var cero=document.createElement('div');cero.id='pindesk-cero';document.body.appendChild(cero);
     var partes=['sin-actividades','sin-resumen','sin-fechas'];
-    window.pindeskEsconder=function(l){acabar();l=l?l.split(' '):[];var G=P.querySelector('.gan'),D=P.querySelector('.gantt');
-    var e=Z.getBoundingClientRect().height/(P.getBoundingClientRect().height||1),antes=D.getBoundingClientRect();
-    var x=antes.left*e,y=antes.top*e,sale=d.classList.contains('sin-resumen')&&l.indexOf('sin-resumen')<0;
+    function mide(e,q){return e&&e.getClientRects().length?e.getBoundingClientRect()[q]*Z.getBoundingClientRect().height/(P.getBoundingClientRect().height||1):0}
+    function barras(){var r=Z.getBoundingClientRect(),A=P.querySelector('.dat');
+    return [r.left+mide(N,'width')+(A&&getComputedStyle(A).order=='0'?mide(A,'width'):0),r.top+mide(P.querySelector('.regla'),'height')]}
+    window.pindeskEsconder=function(l){acabar();l=l?l.split(' '):[];var a=barras(),sale=d.classList.contains('sin-resumen')&&l.indexOf('sin-resumen')<0;
     partes.forEach(function(p){d.classList.toggle(p,l.indexOf(p)>=0)});
-    var r=D.getBoundingClientRect();scrollTo(scrollX+r.left*e-x,sale?-9999:scrollY+r.top*e-y)};
+    var b=barras();scrollTo(scrollX+b[0]-a[0],sale?-9999:scrollY+b[1]-a[1])};
     var g=null;
     function empezar(x,y){acabar();if(d.classList.contains('anotada'))return;var r=Z.getBoundingClientRect(),z=cronoZoom(),k=r.height/(P.offsetHeight||1);
     g={l:r.left+scrollX,t:r.top+scrollY,z:z,n:z,W:P.offsetWidth*k,H:r.height,D:d.scrollHeight,y0:Math.min(0,scrollY),u:(x-r.left)/z,w:(y-r.top)/z,
