@@ -625,15 +625,17 @@ impl Nucleo {
             s.con_galeria(&capturas);
             s.apartado = cortes.apartado.clone();
             s.de_uno_en_uno = cortes.hubo();
+            // Lo que ya paso y no llego a cerrarse antes del corte: sin esto,
+            // lo que se retoque entre medias lo pisaria la version de antes.
+            s.pasados = std::mem::take(&mut cortes.pasados);
             if let Some(a) = self.quien_ensena() {
                 s.al_hito = Some(Box::new(move |_| a.llego()));
             }
             // «Lo mio manda»: se lee en cada vuelta, como Windows. Preguntando,
             // es solo como empieza el interruptor; lo que se elija es lo que vale.
-            if ajustes::cargar(&self.ubicacion())
-                .map(|a| a.sincro.lo_mio_manda)
-                .unwrap_or(false)
-            {
+            let ajustes = ajustes::cargar(&self.ubicacion()).ok();
+            s.verifica_tambien_a_mano = ajustes.as_ref().is_some_and(|a| !a.sincro.automatica);
+            if ajustes.is_some_and(|a| a.sincro.lo_mio_manda) {
                 s.quien_manda(pindesk_sincro::mezcla::Mando::LoMioManda);
             }
             let otro = s.otro.clone();
@@ -671,11 +673,13 @@ impl Nucleo {
                 s.soltar();
             }
             let en_curso = s.en_curso.clone();
+            let pasados = std::mem::take(&mut s.pasados);
             drop(s);
             // **Se corto a mitad** ([`pindesk_sincro::tras_corte`]): se vuelve
             // a conectar y se sigue, sin lo que lo corta.
             match r {
                 Err(e) if e.es_corte() => {
+                    cortes.pasados = pasados;
                     let sigue = cortes.apuntar(&en_curso).then(|| reconectar(host, puerto)).flatten();
                     let Some(f) = sigue else {
                         self.vaciar_caches();
@@ -1039,6 +1043,9 @@ fn atender_saludo(
     } else {
         // Con la galeria de capturas: si el otro la pide, la tiene.
         let capturas = CapturasDelMac::nuevas(raiz);
+        // Quien dirige puede mandar varias cosas de seguido sin leer nada:
+        // mientras aqui se escribe, se sigue leyendo.
+        let flujo = pindesk_sincro::lectura_por_delante::PorDelante::de_tcp(flujo)?;
         pindesk_sincro::turno::con_cierre(cerrar, || r.atender_con_galeria(flujo, nonce, Some(&capturas)))?;
     }
     let otro = quien.take().unwrap_or_default();

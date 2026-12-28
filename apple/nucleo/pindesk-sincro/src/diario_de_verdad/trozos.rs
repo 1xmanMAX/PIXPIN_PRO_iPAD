@@ -392,6 +392,45 @@ fn lo_pequeno_adelanta_a_lo_grande_y_lo_pedido_pasa_delante() {
     );
 }
 
+#[test]
+fn lo_que_una_pantalla_pide_a_mitad_de_las_fotos_no_espera_a_todas() {
+    let p = montar("trozos-urgente-a-mitad");
+    p.emparejar();
+    for n in 0..60 {
+        let rel = format!("guardados/mitad-{n}.jpg");
+        adjunto(&p, &p.tab, &format!("m{n}"), &rel, 200_000, 200 + n);
+    }
+    let video = "guardados/mitad-clase.mp4";
+    let datos = adjunto(&p, &p.tab, "clase", video, 3_000_000, 300);
+    // Se abre cuando sale una de las primeras fotos.
+    let alguna = Arc::new(AtomicUsize::new(0));
+    for n in 0..60 {
+        let cuantas = alguna.clone();
+        gancho::poner(
+            &format!("guardados/mitad-{n}.jpg"),
+            Box::new(move |_, _| {
+                if cuantas.fetch_add(1, Ordering::SeqCst) == 4 {
+                    trozos::urgencias::pedir("guardados/mitad-clase.mp4");
+                }
+            }),
+        );
+    }
+    let (r, _) = vuelta_oyendo(&p, &p.tel, &p.tab, Como::default());
+    for n in 0..60 {
+        gancho::quitar(&format!("guardados/mitad-{n}.jpg"));
+    }
+    let (hecho, _, bitacora) = r.unwrap();
+    assert!(hecho.saltados.is_empty(), "{:?}", hecho.saltados);
+    let acabados: Vec<&String> = bitacora
+        .iter()
+        .filter(|x| x.ends_with(" acabado"))
+        .collect();
+    let donde = acabados.iter().position(|x| x.starts_with(video)).unwrap();
+    assert_eq!(acabados.len(), 61);
+    assert!((4..40).contains(&donde), "{donde}: {bitacora:?}");
+    assert_eq!(std::fs::read(p.tel.raiz().join(video)).unwrap(), datos);
+}
+
 /// **Un archivo que corta la conexion no tumba la vuelta**
 /// ([`crate::tras_corte`], 27-dic-2026): se vuelve a conectar, se aparta y
 /// lo demas llega entero. Es el bucle de `Nucleo::vuelta_con`.
