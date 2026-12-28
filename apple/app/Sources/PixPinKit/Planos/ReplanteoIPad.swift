@@ -578,6 +578,7 @@ extension ReplanteoIPad {
                     m.cerrar()
                     cerrar()
                 }
+                .conCierreAbajo()
                 .environmentObject(Navegacion.compartida)
             }
         }
@@ -598,6 +599,10 @@ struct ReplanteoIPad: View {
     @StateObject private var buscador = BuscarEnElVisor()
     /// Lo que ocupan arriba la barra y los mandos.
     @State private var arribaMedido: CGFloat = 0
+    /// Lo que ocupan abajo la tarjeta, las medidas y el perfil.
+    @State private var tapadoAbajo: CGFloat = 0
+    /// La mano del boton de pantalla completa.
+    @AppStorage("pindesk.limpio.izquierda") private var izquierda = false
     /// Si se mueve el plano (entonces, a pantalla completa).
     @ObservedObject private var quietud: QuietudDelVisor
 
@@ -700,7 +705,7 @@ struct ReplanteoIPad: View {
             abajo
         }
         .overlay { BotonDeLimpio(quietud: quietud, puede: m.perfil == nil && m.modoVista != .perfil, opciones: rapidas,
-                                 cerrarVisor: cerrar) }
+                                 cerrarVisor: cerrar, tapado: tapadoAbajo) }
         .pantallaCompleta(quietud.moviendo)
         .alBuscar(buscador)
         .onChange(of: EdgeInsets(top: arribaMedido + reloj, leading: 0, bottom: ficha + geo.safeAreaInsets.bottom, trailing: 0),
@@ -737,15 +742,18 @@ struct ReplanteoIPad: View {
                 .padding(.top, arribaMedido)
                 .frame(maxHeight: .infinity)
                 .modifier(SeQuedaMidiendo(quietud: quietud, midiendo: m.midiendo))
-            tarjeta
-                .seVaAlMoverse(quietud.seMueve)
-            Group {
-                if m.midiendo { PanelDeMedidas(m: m).background(.bar) }
-                if m.perfil != nil {
-                    PanelDelPerfilIPad(m: m, umbrales: $umbrales).frame(height: altoDelPerfil).background(fondoDeFicha)
+            VStack(spacing: 0) {
+                tarjeta
+                    .seVaAlMoverse(quietud.seMueve)
+                Group {
+                    if m.midiendo { PanelDeMedidas(m: m).background(.bar) }
+                    if m.perfil != nil {
+                        PanelDelPerfilIPad(m: m, umbrales: $umbrales).frame(height: altoDelPerfil).background(fondoDeFicha)
+                    }
                 }
+                .modifier(SeQuedaMidiendo(quietud: quietud, midiendo: m.midiendo))
             }
-            .modifier(SeQuedaMidiendo(quietud: quietud, midiendo: m.midiendo))
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { tapadoAbajo = $0 }
         }
     }
 
@@ -1025,6 +1033,8 @@ struct ReplanteoIPad: View {
                 }
             }
             .padding(12)
+            // El canto es de la columna de abajo (la ✕).
+            .padding(izquierda ? .leading : .trailing, clase == .compact ? 48 : 0)
         }
     }
 

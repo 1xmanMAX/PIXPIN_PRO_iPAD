@@ -113,6 +113,7 @@ enum EstudiarClase {
                 BarraEstudiar(m: m, cerrar: cerrar)
                 VistaEstudiarClase(m: m, d: m.desplazar, cerrar: cerrar)
             }
+            .conCierreAbajo()
             .environmentObject(Navegacion())
             .onDisappear {
                 m.cerrar()

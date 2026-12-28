@@ -2,8 +2,8 @@
 // acercar con dos dedos se van todos los botones y se quedan fuera; en su lugar
 // sale uno pequeno donde llega el pulgar. Tocarlo trae todo y otra vez lo
 // quita; tirar de el hacia dentro saca las funciones rapidas de ese visor (las
-// paginas de un PDF, la regla de un plano...); encima, una ✕ para cerrar sin
-// sacar los botones. Moviendose no se ve ninguno. Se sube y se baja arrastrando, y
+// paginas de un PDF, la regla de un plano...); encima, la ✕ para cerrar, que se
+// ve siempre ahi, tambien con los botones fuera (`CerrarAbajo`). Moviendose no se ve ninguno. Se sube y se baja arrastrando, y
 // se pasa a la otra mano manteniendolo pulsado: se recuerda para todos.
 //
 // Quien esconde lo demas es `QuietudDelVisor`: para los visores, estar limpio es
@@ -34,6 +34,10 @@ struct BotonDeLimpio: View {
     var opciones: [OpcionRapida] = []
     /// Como se cierra ese visor; sin el, el de la app.
     var cerrarVisor: (() -> Void)?
+    /// Si se ensena la ✕ (el paseo del 3D tiene la suya, para salir de el).
+    var cerrable = true
+    /// Lo que ocupa abajo una tarjeta o un panel: la columna queda encima.
+    var tapado: CGFloat = 0
 
     @EnvironmentObject private var nav: Navegacion
     @AppStorage("pindesk.limpio.izquierda") private var izquierda = false
@@ -53,26 +57,37 @@ struct BotonDeLimpio: View {
         return min(max(suya, 150), max(alto - lado / 2 - 14, 150))
     }
 
+    /// Donde acaba la columna: el boton en su sitio o, sin el, la ✕ en el suyo
+    /// (el mismo en los dos casos). Con algo abajo, por encima.
+    nonisolated static func fondo(alto: CGFloat, guardada: Double, subido: CGFloat = 0, conBoton: Bool,
+                                  tapado: CGFloat = 0) -> CGFloat {
+        let suyo = altura(alto: alto, guardada: guardada) + subido + lado / 2 - (conBoton ? 0 : lado + 8)
+        return tapado > 0 ? min(suyo, alto - tapado - 8) : suyo
+    }
+
     var body: some View {
         GeometryReader { g in
-            if quietud.conBoton, puede {
+            let conBoton = quietud.conBoton && puede
+            if conBoton || cerrable {
                 VStack(alignment: izquierda ? .leading : .trailing, spacing: 8) {
-                    if quietud.limpio, !abierto { salir }
-                    pieza(g.size.height)
+                    if cerrable, !abierto || !conBoton { salir }
+                    if conBoton { pieza(g.size.height).transition(.scale(scale: 0.6).combined(with: .opacity)) }
                 }
                     .padding(.horizontal, 10)
                     // Por abajo, para que el boton no se mueva al salir la ✕.
                     .frame(height: 200, alignment: .bottom)
                     .frame(maxWidth: .infinity, alignment: izquierda ? .leading : .trailing)
-                    .offset(y: Self.altura(alto: g.size.height, guardada: guardada) + subido + Self.lado / 2 - 200)
+                    .offset(y: Self.fondo(alto: g.size.height, guardada: guardada, subido: subido, conBoton: conBoton,
+                                          tapado: tapado) - 200)
                     // Moviendose, solo el documento.
                     .opacity(quietud.seMueve ? 0 : 1)
                     .allowsHitTesting(!quietud.seMueve)
                     .animation(.easeOut(duration: quietud.seMueve ? 0.12 : 0.25), value: quietud.seMueve)
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    .animation(.easeOut(duration: 0.2), value: tapado)
             }
         }
         .animation(.easeOut(duration: 0.2), value: quietud.conBoton)
+        .preference(key: ClaveDelCierre.self, value: CierreDelVisor(propia: true))
         .onChange(of: puede, initial: true) { _, si in quietud.permitir(si) }
         .onChange(of: quietud.seMueve) { _, m in if m { cerrar() } }
     }
@@ -91,24 +106,16 @@ struct BotonDeLimpio: View {
     /// Cerrar y, con otros documentos abiertos, pasar a ellos.
     private var salir: some View {
         VStack(spacing: 8) {
-            if BotonDejarAbierto<EmptyView>.hace(falta: nav), nav.abiertos.count > 1 {
-                BotonDejarAbierto(nav: nav) { _ in redondo("square.on.square") }
+            // Con los botones a la vista, este ya esta en la barra.
+            if quietud.limpio, BotonDejarAbierto<EmptyView>.hace(falta: nav), nav.abiertos.count > 1 {
+                BotonDejarAbierto(nav: nav) { _ in RedondoDeAbajo.icono("square.on.square") }
             }
-            Button { if let cerrarVisor { cerrarVisor() } else { nav.cerrarVisor() } } label: { redondo("xmark") }
-                .buttonStyle(.plain)
+            RedondoDeAbajo(simbolo: "xmark") { if let cerrarVisor { cerrarVisor() } else { nav.cerrarVisor() } }
+                .keyboardShortcut(.cancelAction)
                 .accessibilityLabel("Cerrar")
         }
-        .opacity(0.8)
+        .opacity(quietud.limpio ? 0.8 : 1)
         .transition(.opacity)
-    }
-
-    private func redondo(_ s: String) -> some View {
-        Image(systemName: s)
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(Color.primary)
-            .frame(width: Self.lado, height: Self.lado)
-            .contentShape(Circle())
-            .cristal(Circle(), interactivo: true)
     }
 
     private func boton(_ alto: CGFloat) -> some View {

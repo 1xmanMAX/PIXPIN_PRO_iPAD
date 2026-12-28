@@ -33,6 +33,7 @@ final class CarpetaZip: ObservableObject {
         let m = CarpetaZip(url: url, nucleo: nucleo)
         _ = ArribaUIKit.presentar(estilo: .fullScreen) { cerrar in
             VistaCarpetaZip(m: m, cerrar: cerrar)
+                .conCierreAbajo()
             .background(Color(uiColor: TonoDelVisor.papel).ignoresSafeArea())
             .environmentObject(Navegacion.compartida)
             .onAppear { m.cerrar = cerrar }

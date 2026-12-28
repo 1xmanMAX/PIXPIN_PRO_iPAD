@@ -260,7 +260,7 @@ private struct CuerpoDeNube: View {
                 OpcionRapida(icono: "viewfinder", nombre: "Entera") { visor.vista?.encuadrar() },
                 OpcionRapida(icono: "map", nombre: "Planta") { visor.vista?.encuadrar(planta: true) },
                 .noche,
-            ])
+            ], tapado: visor.ajustando && clase == .compact ? 224 : 0)
         }
         .pantallaCompleta(quietud.moviendo)
         .onAppear { visor.cargar() }
