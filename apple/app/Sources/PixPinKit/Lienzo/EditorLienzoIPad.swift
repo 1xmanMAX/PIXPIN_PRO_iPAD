@@ -135,6 +135,9 @@ public struct EditorLienzoIPad: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
             if case let .listo(modelo) = carga.estado { modelo.guardarAhora(terminarTexto: false) }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .pindeskTrazosDeOtro)) { _ in
+            if case let .listo(modelo) = carga.estado { modelo.traerDelDisco() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .pindeskVisorSeEsconde)) { _ in
             if case let .listo(modelo) = carga.estado { modelo.guardarAhora(terminarTexto: true) }
         }

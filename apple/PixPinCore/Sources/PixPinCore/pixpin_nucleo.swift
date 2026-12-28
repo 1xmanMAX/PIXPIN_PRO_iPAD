@@ -16388,6 +16388,17 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func tareasConJev(desfaseMs: Int64) throws  -> [ListaTareas]
     
     /**
+     * Para dibujar juntos sobre un documento de un chat (`nil`: no es de un
+     * chat, o es el PDF de un proyecto, que reparte sus hojas en lienzos).
+     */
+    func juntosEnDocumento(ruta: String)  -> SesionJuntos?
+    
+    /**
+     * Para dibujar juntos en un lienzo de la ficha `ficha`.
+     */
+    func juntosEnLienzo(ficha: String, referencia: String)  -> SesionJuntos?
+    
+    /**
      * **Las fotos y audios de una leccion** (`LeccionesStore.adjuntosDe`,
      * `almacen::adjuntos_de` de Windows): los de su lista, en su orden, y
      * **tambien los que le responden** (si dos aparatos le pusieron una
@@ -22181,6 +22192,34 @@ open func tareasConJev(desfaseMs: Int64)throws  -> [ListaTareas]  {
     uniffi_pixpin_nucleo_fn_method_nucleo_tareas_con_jev(
             self.uniffiCloneHandle(),
         FfiConverterInt64.lower(desfaseMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Para dibujar juntos sobre un documento de un chat (`nil`: no es de un
+     * chat, o es el PDF de un proyecto, que reparte sus hojas en lienzos).
+     */
+open func juntosEnDocumento(ruta: String) -> SesionJuntos?  {
+    return try!  FfiConverterOptionTypeSesionJuntos.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_juntos_en_documento(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ruta),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Para dibujar juntos en un lienzo de la ficha `ficha`.
+     */
+open func juntosEnLienzo(ficha: String, referencia: String) -> SesionJuntos?  {
+    return try!  FfiConverterOptionTypeSesionJuntos.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_juntos_en_lienzo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ficha),
+        FfiConverterString.lower(referencia),uniffiCallStatus
     )
 })
 }
@@ -30388,6 +30427,174 @@ public func FfiConverterTypeSemanaHorario_lift(_ handle: UInt64) throws -> Seman
 #endif
 public func FfiConverterTypeSemanaHorario_lower(_ value: SemanaHorario) -> UInt64 {
     return FfiConverterTypeSemanaHorario.lower(value)
+}
+
+
+
+
+
+
+/**
+ * **Una sesion de dibujar juntos** sobre un documento o un lienzo.
+ */
+public protocol SesionJuntosProtocol: AnyObject, Sendable {
+    
+    /**
+     * **Lo que cambio aqui** desde la ultima vez, listo para mandar.
+     * Barato si nada cambio (mira las fechas). Bloquea (disco).
+     */
+    func cambios()  -> [Data]
+    
+    /**
+     * **Pone lo que llega**. Devuelve si cambio algo. Lo que no se entiende
+     * se ignora. Bloquea (disco).
+     */
+    func poner(datos: Data) throws  -> Bool
+    
+    /**
+     * Todo lo dibujado, para quien acaba de entrar.
+     */
+    func todo()  -> [Data]
+    
+}
+/**
+ * **Una sesion de dibujar juntos** sobre un documento o un lienzo.
+ */
+open class SesionJuntos: SesionJuntosProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_pixpin_nucleo_fn_clone_sesionjuntos(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_pixpin_nucleo_fn_free_sesionjuntos(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * **Lo que cambio aqui** desde la ultima vez, listo para mandar.
+     * Barato si nada cambio (mira las fechas). Bloquea (disco).
+     */
+open func cambios() -> [Data]  {
+    return try!  FfiConverterSequenceData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_sesionjuntos_cambios(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Pone lo que llega**. Devuelve si cambio algo. Lo que no se entiende
+     * se ignora. Bloquea (disco).
+     */
+open func poner(datos: Data)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_sesionjuntos_poner(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(datos),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Todo lo dibujado, para quien acaba de entrar.
+     */
+open func todo() -> [Data]  {
+    return try!  FfiConverterSequenceData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_sesionjuntos_todo(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSesionJuntos: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = SesionJuntos
+
+    public static func lift(_ handle: UInt64) throws -> SesionJuntos {
+        return SesionJuntos(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: SesionJuntos) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SesionJuntos {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: SesionJuntos, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSesionJuntos_lift(_ handle: UInt64) throws -> SesionJuntos {
+    return try FfiConverterTypeSesionJuntos.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSesionJuntos_lower(_ value: SesionJuntos) -> UInt64 {
+    return FfiConverterTypeSesionJuntos.lower(value)
 }
 
 
@@ -85909,6 +86116,30 @@ fileprivate struct FfiConverterOptionTypeReunionJev: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeSesionJuntos: FfiConverterRustBuffer {
+    typealias SwiftType = SesionJuntos?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeSesionJuntos.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeSesionJuntos.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeAdjuntadoALaClase: FfiConverterRustBuffer {
     typealias SwiftType = AdjuntadoALaClase?
 
@@ -104849,6 +105080,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_tareas_con_jev() != 23823) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_juntos_en_documento() != 16919) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_juntos_en_lienzo() != 20455) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_adjuntos_de_leccion() != 13576) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -106065,6 +106302,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_repasojev_puntos() != 13691) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_sesionjuntos_cambios() != 33857) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_sesionjuntos_poner() != 35321) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_sesionjuntos_todo() != 11861) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_lienzo_caja() != 1730) {

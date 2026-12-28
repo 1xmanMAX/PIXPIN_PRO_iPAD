@@ -75,6 +75,7 @@ public final class EntornoApp: ObservableObject {
                 NotificationCenter.default.post(name: .pixpinTrajoCambios, object: nil)
             }
         }
+        DibujarJuntos.compartida.escuchar()
         // Las clases que se quedaron sin texto, de fondo (Windows 5f4616f,
         // Mac 94dd3e5).
         if let almacen { GrabarClase.retomarLosTextos(almacen: almacen) }

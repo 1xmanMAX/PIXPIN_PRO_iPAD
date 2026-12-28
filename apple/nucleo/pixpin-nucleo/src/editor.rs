@@ -298,6 +298,9 @@ pub struct EditorLienzo {
     /// Si es la tinta de una hoja de un documento (ver
     /// [`crate::documentos`]): lo que hay que hacer ademas al guardar.
     hoja: Option<HojaDoc>,
+    /// Lo que otro deja en el fichero se junta aqui (los lienzos y los
+    /// planos). La tinta de los documentos lo hace en Swift (`AlDiaLector`).
+    junta: bool,
 }
 
 /// **Lo de la tinta de una hoja de un documento** (PDF, Word o PowerPoint
@@ -522,6 +525,7 @@ impl EditorLienzo {
             version: AtomicU64::new(1),
             cambios: AtomicU64::new(0),
             hoja: None,
+            junta: true,
         })
     }
 
@@ -565,6 +569,15 @@ impl EditorLienzo {
             crate::unidades::con_resaltadores(&mut st.escena);
         }
         ed.hoja = Some(hoja);
+        ed.junta = false;
+        Ok(ed)
+    }
+
+    /// El de un plano: como [`EditorLienzo::de_hoja`] en las unidades del
+    /// lector, juntando lo que llega mientras se anota.
+    pub(crate) fn de_plano(ruta: PathBuf, hoja: HojaDoc) -> Result<Self, ErrorNucleo> {
+        let mut ed = Self::de_hoja(ruta, crate::unidades::Unidades::DEL_PC, hoja)?;
+        ed.junta = true;
         Ok(ed)
     }
 
@@ -1604,7 +1617,7 @@ impl EditorLienzo {
         // **Lo que otro aparato dejo en el disco con el lienzo abierto** se
         // junta, figura a figura, con la regla de la sincronizacion: antes se
         // pisaba (la tinta de los documentos lo hace en Swift, `AlDiaLector`).
-        let junto = if self.hoja.is_none() {
+        let junto = if self.junta {
             std::fs::read_to_string(&self.ruta)
                 .ok()
                 .filter(|suyo| *suyo != disco.en_disco)
@@ -1637,7 +1650,7 @@ impl EditorLienzo {
     /// Si en el fichero hay algo de otro que aun no se ve aqui.
     pub fn por_traer(&self) -> bool {
         let disco = self.disco.lock().unwrap_or_else(|e| e.into_inner());
-        self.hoja.is_none()
+        self.junta
             && (disco.por_traer
                 || std::fs::read_to_string(&self.ruta).is_ok_and(|t| t != disco.en_disco))
     }
@@ -1648,14 +1661,17 @@ impl EditorLienzo {
     /// se trae despues. Lo de deshacer empieza de nuevo. Devuelve si cambio
     /// (hay que repintar). Bloqueante: fuera del hilo principal.
     pub fn traer_del_disco(&self) -> Result<bool, ErrorNucleo> {
-        if self.hoja.is_some() {
+        if !self.junta {
             return Ok(false);
         }
         let mut disco = self.disco.lock().unwrap_or_else(|e| e.into_inner());
         if self.cambios() != disco.guardados {
             return Ok(false);
         }
-        let texto = std::fs::read_to_string(&self.ruta)?;
+        let texto = match std::fs::read_to_string(&self.ruta) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+            t => t?,
+        };
         if texto == disco.en_disco && !disco.por_traer {
             return Ok(false);
         }
@@ -1663,6 +1679,9 @@ impl EditorLienzo {
             detalle: e.to_string(),
         })?;
         let mut escena = excalidraw::a_escena(&nuevo);
+        if self.hoja.is_some() {
+            crate::unidades::con_resaltadores(&mut escena);
+        }
         let mut st = self.tomar();
         if !st.gesto.en_reposo()
             || st.borrando
@@ -1982,7 +2001,7 @@ impl Nucleo {
 }
 
 /// Un nombre de chat o de dibujo que no puede salir de su carpeta.
-fn validar_nombre(parte: &str) -> Result<(), ErrorNucleo> {
+pub(crate) fn validar_nombre(parte: &str) -> Result<(), ErrorNucleo> {
     if parte.is_empty() || parte == "." || parte == ".." || parte.contains(['/', '\\', '\0']) {
         return Err(ErrorNucleo::Argumento {
             detalle: format!("nombre no valido: {parte:?}"),

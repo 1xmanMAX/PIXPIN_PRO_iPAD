@@ -125,6 +125,7 @@ pide_permisos() {
         # grandes y, cuando Apple lo de, su IA en servidor.
         if [[ -n "$DE" && "$nombre" == App ]]; then
             extra=(com.apple.developer.usernotifications.time-sensitive
+                   com.apple.developer.group-session
                    com.apple.developer.kernel.increased-memory-limit
                    com.apple.developer.kernel.extended-virtual-addressing)
             [[ "${PINDESK_NUBE_APPLE:-}" != YES ]] || extra+=(com.apple.developer.private-cloud-compute)

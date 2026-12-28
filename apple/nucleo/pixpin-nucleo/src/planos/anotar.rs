@@ -44,9 +44,8 @@ impl Plano {
     pub fn anotar(&self) -> Result<Arc<EditorLienzo>, ErrorNucleo> {
         let h = self.hoja_de(&self.encaje_del_fichero());
         let marco = MarcoDeLaHoja::nuevo(h[0] as f32, h[1] as f32, h[2] as f32, h[3] as f32);
-        let ed = EditorLienzo::de_hoja(
+        let ed = EditorLienzo::de_plano(
             self.rutas.tinta.clone(),
-            crate::unidades::Unidades::DEL_PC,
             HojaDoc {
                 marco: self.rutas.base.clone().map(|b| (b, marco)),
                 registrar: None,
@@ -106,6 +105,27 @@ mod pruebas {
         // Lo dibujado no es cota ni marco.
         let a = p.anotado();
         assert!(a.cotas.is_empty() && a.marcos.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Lo que otro dibuja en el plano mientras se anota se junta y se ve.
+    #[test]
+    fn dos_anotan_el_mismo_plano_sin_pisarse() {
+        let (d, p) = abrir("anotar-dos");
+        let (a, b) = (p.anotar().unwrap(), p.anotar().unwrap());
+        use crate::editor::FasePuntero::{Mover, Pulsar, Soltar};
+        let raya = |ed: &crate::EditorLienzo, y: f32| {
+            ed.puntero(Pulsar, 0.0, y, None, 0, 1.0);
+            ed.puntero(Mover, 30.0, y + 10.0, None, 0, 1.0);
+            ed.puntero(Soltar, 60.0, y, None, 0, 1.0);
+        };
+        assert!(!a.traer_del_disco().unwrap(), "aun no hay capa");
+        raya(&a, 0.0);
+        raya(&b, 200.0);
+        assert!(a.guardar().unwrap());
+        assert!(b.guardar().unwrap());
+        assert!(a.traer_del_disco().unwrap() && b.traer_del_disco().unwrap());
+        assert_eq!((a.cuantos_elementos(), b.cuantos_elementos()), (2, 2));
         let _ = std::fs::remove_dir_all(&d);
     }
 }

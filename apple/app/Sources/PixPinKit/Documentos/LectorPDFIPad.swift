@@ -1231,7 +1231,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.releer(juntas) } }
         }
         guardadoPendiente = tarea
-        colaGuardar.asyncAfter(deadline: .now() + espera, execute: tarea)
+        colaGuardar.asyncAfter(deadline: .now() + DibujarJuntos.espera(espera), execute: tarea)
     }
 
     /// Guarda la tinta con cambios (en `colaGuardar`). Devuelve las hojas

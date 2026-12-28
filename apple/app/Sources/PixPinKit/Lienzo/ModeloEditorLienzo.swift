@@ -526,7 +526,7 @@ public final class ModeloEditorLienzo: ObservableObject {
         if puede != puedeDeshacer { puedeDeshacer = puede }
         guard cambios != cambiosVistos else { return }
         cambiosVistos = cambios
-        programarGuardado(dentroDe: 1.0)
+        programarGuardado(dentroDe: DibujarJuntos.espera(1.0))
     }
 
     private func programarGuardado(dentroDe segundos: Double) {

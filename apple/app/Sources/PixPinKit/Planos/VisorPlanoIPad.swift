@@ -410,6 +410,11 @@ final class VisorPlano: ObservableObject {
         cargar(nucleo: nucleo)
     }
 
+    /// Otra persona dibujo en este plano: se ve ya, o al terminar de anotar.
+    func llegaronTrazos() {
+        if anotador == nil { leerTinta() } else { anotador?.modelo.traerDelDisco() }
+    }
+
     /// Lo anotado con el lapiz (aqui, en Windows o en Android) se ve encima.
     private func leerTinta() {
         guard let d = datos else { return }
@@ -2130,6 +2135,7 @@ public struct VisorPlanoIPad: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 4) { visor.quietud.limpiar() }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .pindeskTrazosDeOtro)) { _ in visor.llegaronTrazos() }
         .onReceive(NotificationCenter.default.publisher(for: IrEnElLector.cambio)) { n in
             // Un pedido nuevo para este plano, ya abierto.
             guard IrEnElLector.esPara(n, url), let p = IrEnElLector.tomar(url) else { return }

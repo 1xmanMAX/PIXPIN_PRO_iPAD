@@ -291,6 +291,7 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
             }
             Divider()
         }
+        BotonDibujarJuntos(visor: nav.visor)
         mas
         if let masOpciones { masOpciones }
         if Mas.self != EmptyView.self || masOpciones != nil { Divider() }

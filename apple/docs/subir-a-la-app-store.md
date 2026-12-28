@@ -17,8 +17,8 @@ GitHub Actions compila la versión de la App Store, la firma con tu cuenta y la 
 | PinDesk Navegador | `io.github.1xmanmax.pindesk.navegador` |
 | PinDesk Vista previa | `io.github.1xmanmax.pindesk.vistaprevia` |
 
-El primero, **PinDesk**, lleva marcadas además estas tres casillas: **Time Sensitive Notifications**,
-**Increased Memory Limit** y **Extended Virtual Addressing**. Sin ellas la firma falla.
+El primero, **PinDesk**, lleva marcadas además estas cuatro casillas: **Time Sensitive Notifications**,
+**Increased Memory Limit**, **Extended Virtual Addressing** y **Group Activities** (dibujar juntos en una llamada). Sin ellas la firma falla.
 
 ## 2. En appstoreconnect.apple.com
 
