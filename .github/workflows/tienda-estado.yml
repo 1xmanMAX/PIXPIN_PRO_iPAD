@@ -1,0 +1,31 @@
+name: Estado en la App Store
+run-name: Estado en la App Store
+
+# Pregunta a Apple como van las subidas (sin compilar nada). Solo lee.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  estado:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preguntar a Apple
+        working-directory: apple
+        env:
+          CLAVE_P8: ${{ secrets.APPSTORE_CLAVE_P8 }}
+          CLAVE_ID: ${{ secrets.APPSTORE_CLAVE_ID }}
+          EMISOR: ${{ secrets.APPSTORE_EMISOR }}
+        run: |
+          umask 077
+          export CLAVE="$RUNNER_TEMP/clave.p8"
+          trap 'rm -f "$CLAVE"' EXIT
+          tr -d '\r' <<< "$CLAVE_P8" > "$CLAVE"
+          unset CLAVE_P8
+          export CLAVE_ID="$(tr -d '[:space:]' <<< "$CLAVE_ID")" EMISOR="$(tr -d '[:space:]' <<< "$EMISOR")"
+          printf "::add-mask::%s\n" "$CLAVE_ID" "$EMISOR"
+          ruby herramientas/apple.rb estado

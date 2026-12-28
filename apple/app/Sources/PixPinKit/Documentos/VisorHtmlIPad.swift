@@ -329,31 +329,41 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
 
     /// Si la pagina es un cronograma: el zoom es del plan (`cronoZoom` de la
     /// pagina), asi la columna de actividades y las fechas siguen pegadas.
-    private(set) var esCronograma = false
+    @Published private(set) var esCronograma = false
 
-    /// El pellizco llega como `gesturechange`; se lo pasa a la pagina como la
-    /// rueda con Ctrl que ya entiende. El zoom de la vista se apaga.
-    private static let pellizcoDelCronograma = """
-    (function(){if(window.__pixpinPellizco)return;window.__pixpinPellizco=1;
-    var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';document.head.appendChild(m)}
-    m.content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no';var s=1;
-    addEventListener('gesturestart',function(e){e.preventDefault();s=1},{passive:false});
-    addEventListener('gesturechange',function(e){e.preventDefault();var f=e.scale/s;s=e.scale;if(!(f>0)||f===1)return;
-    dispatchEvent(new WheelEvent('wheel',{ctrlKey:true,deltaMode:0,deltaY:-200*Math.log(f),clientX:e.clientX,clientY:e.clientY,cancelable:true}))},{passive:false});
-    addEventListener('gestureend',function(e){e.preventDefault()},{passive:false})})()
-    """
+    /// Las partes del cronograma que el usuario ha escondido.
+    @Published var escondido = CronogramaEnPantalla.guardado {
+        didSet {
+            CronogramaEnPantalla.guardado = escondido
+            ponerEscondido()
+            if !escondido.isEmpty, hayAnotado { decir("Con anotaciones encima se ve entero") }
+        }
+    }
+
+    /// Lo anotado va en su sitio de la pagina: sin las partes, no casaria.
+    private var hayAnotado: Bool {
+        modelo.anotando || marcos.activo || !marcos.lista.isEmpty
+            || (enviado != nil && enviado != SvgDeTintaIPad.svg(nil))
+    }
+
+    private func ponerEscondido() {
+        guard esCronograma else { return }
+        web.evaluateJavaScript(CronogramaEnPantalla.esconder(hayAnotado ? [] : escondido), completionHandler: nil)
+    }
 
     private func mirarCronograma() {
         web.evaluateJavaScript("typeof window.cronoZoom==='function'") { [weak self] r, _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.esCronograma = (r as? Bool) == true
-                guard self.esCronograma else { return }
+                let si = (r as? Bool) == true
+                if self.esCronograma != si { self.esCronograma = si }
+                guard si else { return }
                 let sv = self.web.scrollView
                 sv.setZoomScale(1, animated: false)
                 sv.minimumZoomScale = 1
                 sv.maximumZoomScale = 1
-                self.web.evaluateJavaScript(Self.pellizcoDelCronograma, completionHandler: nil)
+                self.web.evaluateJavaScript(CronogramaEnPantalla.guion, completionHandler: nil)
+                self.ponerEscondido()
             }
         }
     }
@@ -696,6 +706,7 @@ extension ControladorHtmlIPad: RielDeTinta {
         }
         enviarALaPagina()
         actualizarGestos()
+        ponerEscondido()
     }
 
     func deshacer() {
@@ -757,6 +768,7 @@ extension ControladorHtmlIPad: RielDeTinta {
         modelo.poniendoMarca = false
         marcos.activo.toggle()
         cambioDeMarcos()
+        ponerEscondido()
     }
 
     func cambioDeMarcos() {
@@ -1042,6 +1054,7 @@ private struct CuerpoHtmlIPad: View {
             }
             BarraVisorIPad(tipo: original == nil ? "HTML" : "Obra", icono: "globe", titulo: titulo,
                            archivo: (original ?? url).lastPathComponent) {
+                if c.esCronograma { MenuDelCronograma(c: c) }
                 Button { c.buscar() } label: { IconoDeBarra("magnifyingglass") }
                     .help("Buscar")
                     .accessibilityLabel("Buscar")

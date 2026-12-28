@@ -108,6 +108,7 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
     @State private var hablando: DocumentoParaHablar?
     /// Compacto (el iPhone): una fila (la pastilla) o dos (la de siempre).
     @Environment(\.horizontalSizeClass) private var clase
+    @Environment(\.colorScheme) private var esquema
 
     public init(tipo: String, icono: String, titulo: String, archivo: String? = nil, formato: String? = nil,
                 alCerrar: (() -> Void)? = nil,
@@ -136,9 +137,15 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
         }
         .font(.body)
         // La barra va del tono de lo que se ve.
-        .modifier(NocheDelVisor(activo: noche.activo && nocheEnMas && (archivo ?? formato) != nil))
+        .modifier(NocheDelVisor(activo: deNoche))
+        // La ✕ no va aqui: esta abajo (`CerrarAbajo`).
+        .preference(key: ClaveDelCierre.self,
+                    value: CierreDelVisor(cerrar: { [nav, alCerrar] in if let alCerrar { alCerrar() } else { nav.cerrarVisor() } },
+                                          tono: deNoche ? .dark : esquema))
         .sheet(item: $hablando) { HojaHablarConElDocumento(doc: $0, almacen: EntornoApp.almacenAbierto) }
     }
+
+    private var deNoche: Bool { noche.activo && nocheEnMas && (archivo ?? formato) != nil }
 
     private var hayBotones: Bool { Botones.self != EmptyView.self }
 
@@ -152,7 +159,7 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
         }
     }
 
-    /// **En el iPad**: una fila de piezas de cristal flotando: cerrar, el
+    /// **En el iPad**: una fila de piezas de cristal flotando: dejarlo abierto, el
     /// nombre, los botones propios del visor y «⋯».
     private var entera: some View {
         HStack(spacing: 8) {
@@ -174,7 +181,7 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
         .padding(.top, 6)
     }
 
-    /// **En el iPhone** (la pastilla de Android): cerrar
+    /// **En el iPhone** (la pastilla de Android): dejarlo abierto
     /// y, en una pastilla, el formato, el nombre, los botones y «⋯».
     private var pastilla: some View {
         HStack(spacing: 8) {
@@ -242,45 +249,25 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Cerrar y, si se puede, volver a la app dejandolo abierto: en una pieza.
+    /// Volver a la app dejandolo abierto, si se puede. (Cerrar, abajo.)
     @ViewBuilder private var alSalir: some View {
         if alCerrar == nil, BotonDejarAbierto<EmptyView>.hace(falta: nav) {
-            HStack(spacing: 0) {
-                Button { nav.cerrarVisor() } label: { iconoDeSalir("xmark") }
-                    .buttonStyle(.plain)
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityLabel("Cerrar")
-                BotonDejarAbierto(nav: nav) { n in
-                    iconoDeSalir("square.on.square").overlay(alignment: .topTrailing) {
+            BotonDejarAbierto(nav: nav) { n in
+                Image(systemName: "square.on.square")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color.primary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+                    .overlay(alignment: .topTrailing) {
                         if n > 1 {
                             Text("\(n)").font(.system(size: 10, weight: .bold).monospacedDigit()).foregroundStyle(.white)
                                 .frame(minWidth: 15, minHeight: 15).background(Paleta.v2.acento, in: Circle())
-                                .offset(x: -3, y: 6)
+                                .offset(x: -4, y: 6)
                         }
                     }
-                }
             }
-            .padding(.horizontal, 2)
-            .cristal()
-        } else {
-            botonCerrar
+            .cristal(Circle())
         }
-    }
-
-    private func iconoDeSalir(_ s: String) -> some View {
-        Image(systemName: s)
-            .font(.system(size: 16, weight: .semibold))
-            .foregroundStyle(Color.primary)
-            .frame(width: 38, height: 44)
-            .contentShape(Rectangle())
-    }
-
-    private var botonCerrar: some View {
-        BotonDeCristal("xmark", ayuda: "Cerrar", tamano: 44) {
-            if let alCerrar { alCerrar() } else { nav.cerrarVisor() }
-        }
-        .keyboardShortcut(.cancelAction)
-        .help("Cerrar")
     }
 
     /// «⋯»: lo del visor, el modo noche y otra ventana.
@@ -580,7 +567,7 @@ enum FormatoDeArchivo {
 ///
 /// El video va **sin la barra de arriba** (el usuario, 24-dic-2026): solo el
 /// video. Un toque ensena los mandos del sistema con dos botones sueltos,
-/// cerrar y compartir, que se van solos; deslizar hacia abajo tambien cierra.
+/// compartir y cerrar (abajo, como en todos), que se van solos; deslizar hacia abajo tambien cierra.
 /// El audio, con los gestos de Android (`PantallaDeAudio`).
 public struct VisorMedio: View {
     let url: URL
@@ -618,7 +605,10 @@ public struct VisorMedio: View {
                                       alBajar: { Navegacion.compartida.cerrarVisor() })
                         .ignoresSafeArea()
                 }
-                if conBotones { botones.transition(.opacity) }
+                if conBotones {
+                    botones.transition(.opacity)
+                    CerrarAbajo { Navegacion.compartida.cerrarVisor() }.transition(.opacity)
+                }
             }
         }
         .animation(.easeOut(duration: 0.2), value: conBotones)
@@ -634,8 +624,6 @@ public struct VisorMedio: View {
 
     private var botones: some View {
         HStack {
-            BotonDeCristal("xmark", ayuda: "Cerrar", tamano: 44) { Navegacion.compartida.cerrarVisor() }
-                .keyboardShortcut(.cancelAction)
             Spacer()
             BotonCompartirArchivo(url: url)
                 .buttonStyle(.plain)

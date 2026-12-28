@@ -228,6 +228,10 @@ struct SeVaAlMoverse: ViewModifier {
             .opacity(moviendo ? 0 : 1)
             .allowsHitTesting(!moviendo)
             .animation(.easeInOut(duration: moviendo ? 0.12 : 0.22), value: moviendo)
+            // Con la barra se va la ✕ de abajo.
+            .transformPreference(ClaveDelCierre.self) { [moviendo] c in
+                if moviendo { c.oculto = true }
+            }
     }
 }
 

@@ -185,6 +185,7 @@ public struct VistaDelVisor: View {
 
     public var body: some View {
         contenido.conLaNube(enLinea)
+            .conCierreAbajo()
             .preferredColorScheme(conTono ? Self.tono(visor, noche: noche.activo) : nil)
             .statusBarHidden()
     }

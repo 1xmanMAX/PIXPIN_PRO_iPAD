@@ -578,6 +578,7 @@ extension ReplanteoIPad {
                     m.cerrar()
                     cerrar()
                 }
+                .conCierreAbajo()
                 .environmentObject(Navegacion.compartida)
             }
         }
@@ -598,6 +599,10 @@ struct ReplanteoIPad: View {
     @StateObject private var buscador = BuscarEnElVisor()
     /// Lo que ocupan arriba la barra y los mandos.
     @State private var arribaMedido: CGFloat = 0
+    /// Lo que ocupan abajo la tarjeta, las medidas y el perfil.
+    @State private var tapadoAbajo: CGFloat = 0
+    /// La mano del boton de pantalla completa.
+    @AppStorage("pindesk.limpio.izquierda") private var izquierda = false
     /// Si se mueve el plano (entonces, a pantalla completa).
     @ObservedObject private var quietud: QuietudDelVisor
 
@@ -658,12 +663,13 @@ struct ReplanteoIPad: View {
                 m.buscar = ""
                 quietud.buscando = false
             }
-            // Las capturas (`-PixPinModo puntos`, `puntos-lista`).
+            // Las capturas (`-PixPinModo puntos`, `puntos-lista`, `puntos-limpio`).
             let modo = UserDefaults.standard.string(forKey: "PixPinModo")
-            guard modo == "puntos" || modo == "puntos-lista" else { return }
+            guard ["puntos", "puntos-lista", "puntos-limpio"].contains(modo) else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                 MainActor.assumeIsolated {
                     if modo == "puntos-lista" { buscador.abrir() } else if let n = m.vista.lista.dropFirst(9).first { ver(n) }
+                    if modo == "puntos-limpio" { quietud.limpiar() }
                 }
             }
         }
@@ -697,10 +703,9 @@ struct ReplanteoIPad: View {
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { arribaMedido = $0 }
             .seVaAlMoverse(quietud.moviendo)
             abajo
-                .modifier(SeQuedaMidiendo(quietud: quietud, midiendo: m.midiendo))
         }
         .overlay { BotonDeLimpio(quietud: quietud, puede: m.perfil == nil && m.modoVista != .perfil, opciones: rapidas,
-                                 cerrarVisor: cerrar) }
+                                 cerrarVisor: cerrar, tapado: tapadoAbajo) }
         .pantallaCompleta(quietud.moviendo)
         .alBuscar(buscador)
         .onChange(of: EdgeInsets(top: arribaMedido + reloj, leading: 0, bottom: ficha + geo.safeAreaInsets.bottom, trailing: 0),
@@ -729,16 +734,26 @@ struct ReplanteoIPad: View {
     private var altoDelPerfil: CGFloat { m.perfil == nil ? 0 : (clase == .compact ? 300 : 320) }
 
     /// Los botones del plano, la tarjeta del elegido, las medidas y el perfil.
+    /// **La tarjeta se ve tambien a pantalla completa** (el usuario, 28-dic):
+    /// alli solo el punto y sus coordenadas, y se va mientras se mueve.
     private var abajo: some View {
         VStack(spacing: 0) {
             mandosDelPlano
                 .padding(.top, arribaMedido)
                 .frame(maxHeight: .infinity)
-            tarjeta
-            if m.midiendo { PanelDeMedidas(m: m).background(.bar) }
-            if m.perfil != nil {
-                PanelDelPerfilIPad(m: m, umbrales: $umbrales).frame(height: altoDelPerfil).background(fondoDeFicha)
+                .modifier(SeQuedaMidiendo(quietud: quietud, midiendo: m.midiendo))
+            VStack(spacing: 0) {
+                tarjeta
+                    .seVaAlMoverse(quietud.seMueve)
+                Group {
+                    if m.midiendo { PanelDeMedidas(m: m).background(.bar) }
+                    if m.perfil != nil {
+                        PanelDelPerfilIPad(m: m, umbrales: $umbrales).frame(height: altoDelPerfil).background(fondoDeFicha)
+                    }
+                }
+                .modifier(SeQuedaMidiendo(quietud: quietud, midiendo: m.midiendo))
             }
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { tapadoAbajo = $0 }
         }
     }
 
@@ -746,9 +761,9 @@ struct ReplanteoIPad: View {
     @ViewBuilder private var tarjeta: some View {
         Group {
             if let f = m.ficha {
-                TarjetaPuntoIPad(m: m, f: f)
+                TarjetaPuntoIPad(m: m, f: f, breve: quietud.limpio)
             } else if let id = m.vista.lineaElegida, let l = m.vista.lineas.first(where: { $0.id == id }) {
-                TarjetaLineaIPad(m: m, l: l)
+                TarjetaLineaIPad(m: m, l: l, breve: quietud.limpio)
             }
         }
         .frame(maxWidth: 480)
@@ -1018,6 +1033,8 @@ struct ReplanteoIPad: View {
                 }
             }
             .padding(12)
+            // El canto es de la columna de abajo (la ✕).
+            .padding(izquierda ? .leading : .trailing, clase == .compact ? 48 : 0)
         }
     }
 
@@ -1397,6 +1414,8 @@ struct PlanoReplanteoIPad: View {
 struct TarjetaPuntoIPad: View {
     @ObservedObject var m: ModeloReplanteo
     let f: FichaReplanteo
+    /// A pantalla completa: el nombre, las coordenadas, copiar y cerrar.
+    var breve = false
     /// Lo de la estacion (azimut, distancia...): a la vista, como siempre; se
     /// puede plegar si tapa.
     @AppStorage("pixpin.replanteo.detalle") private var detalle = true
@@ -1408,26 +1427,28 @@ struct TarjetaPuntoIPad: View {
                 Text(p.nombre).font(.title3.bold())
                 if !p.descripcion.isEmpty { Text(p.descripcion).foregroundStyle(.secondary).lineLimit(1) }
                 Spacer()
-                Button { m.mostrar(p.nombre) } label: { Image(systemName: "scope").frame(width: 32, height: 32) }
-                    .accessibilityLabel("Ver dónde está")
-                if f.desde != nil || !f.separaciones.isEmpty {
+                if !breve {
+                    Button { m.mostrar(p.nombre) } label: { Image(systemName: "scope").frame(width: 32, height: 32) }
+                        .accessibilityLabel("Ver dónde está")
+                }
+                if !breve, (f.desde != nil || !f.separaciones.isEmpty) {
                     Button { withAnimation(.easeOut(duration: 0.2)) { detalle.toggle() } } label: {
                         Image(systemName: detalle ? "chevron.down" : "chevron.up").frame(width: 32, height: 32)
                     }
                     .accessibilityLabel(detalle ? "Menos datos" : "Más datos")
                 }
-                Button { m.copiar(p) } label: { Image(systemName: "doc.on.doc") }
+                Button { m.copiar(p) } label: { Image(systemName: "doc.on.doc").frame(width: 32, height: 32) }
                     .accessibilityLabel(Lengua.t("replanteo-copiar"))
                 Button {
                     m.r.tocar(nombre: nil)
                     m.refrescar()
-                } label: { Image(systemName: "xmark") }
+                } label: { Image(systemName: "xmark").frame(width: 32, height: 32) }
                     .accessibilityLabel(Lengua.t("replanteo-cerrar"))
             }
             Text("N \(p.textoNorte)   E \(p.textoEste)" + (p.textoCota.map { "   Z \($0)" } ?? ""))
                 .font(.callout.monospacedDigit())
                 .textSelection(.enabled)
-            if detalle, let d = f.desde, let est = m.vista.estacion {
+            if !breve, detalle, let d = f.desde, let est = m.vista.estacion {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Lengua.t("replanteo-desde", ["punto": est])).font(.caption.bold()).foregroundStyle(.secondary)
                     fila(Lengua.t("replanteo-azimut"), "\(d.azimut)  (\(d.rumbo))")
@@ -1436,24 +1457,26 @@ struct TarjetaPuntoIPad: View {
                     if let z = d.desnivel { fila(Lengua.t("replanteo-desnivel"), "\(z) m") }
                 }
             }
-            if detalle { ForEach(f.separaciones, id: \.nombre) { s in
+            if !breve, detalle { ForEach(f.separaciones, id: \.nombre) { s in
                 Text(Lengua.t("levantamiento-tomado-de", ["tomado": s.nombre, "diseno": p.nombre])
                      + ": ΔN \(s.dNorte) · ΔE \(s.dEste)" + (s.dCota.map { " · ΔZ \($0)" } ?? "") + " · \(s.horizontal) m")
                     .font(.caption).foregroundStyle(.secondary)
             } }
-            HStack(spacing: 8) {
-                if p.cuenta {
-                    Button { m.alternar(p.nombre) } label: {
-                        Label(p.hecho ? Lengua.t("replanteo-estado-hecho") : Lengua.t("replanteo-marcar-hecho"),
-                              systemImage: p.hecho ? "checkmark.circle.fill" : "checkmark.circle")
+            if !breve {
+                HStack(spacing: 8) {
+                    if p.cuenta {
+                        Button { m.alternar(p.nombre) } label: {
+                            Label(p.hecho ? Lengua.t("replanteo-estado-hecho") : Lengua.t("replanteo-marcar-hecho"),
+                                  systemImage: p.hecho ? "checkmark.circle.fill" : "checkmark.circle")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(p.hecho ? .green : .accentColor)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(p.hecho ? .green : .accentColor)
-                }
-                if p.tomado {
-                    Button(Lengua.t("levantamiento-editar-corto")) { m.editar(p.nombre) }.buttonStyle(.bordered)
-                    Button(Lengua.t("levantamiento-borrar"), role: .destructive) { m.hacer { $0.borrarTomado(nombre: p.nombre) } }
-                        .buttonStyle(.bordered)
+                    if p.tomado {
+                        Button(Lengua.t("levantamiento-editar-corto")) { m.editar(p.nombre) }.buttonStyle(.bordered)
+                        Button(Lengua.t("levantamiento-borrar"), role: .destructive) { m.hacer { $0.borrarTomado(nombre: p.nombre) } }
+                            .buttonStyle(.bordered)
+                    }
                 }
             }
         }
@@ -1476,6 +1499,8 @@ struct TarjetaPuntoIPad: View {
 struct TarjetaLineaIPad: View {
     @ObservedObject var m: ModeloReplanteo
     let l: LineaReplanteo
+    /// A pantalla completa: solo lo que mide.
+    var breve = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -1488,12 +1513,12 @@ struct TarjetaLineaIPad: View {
                  ? Lengua.t("levantamiento-largo-area", ["largo": String(format: "%.2f", l.largo), "area": String(format: "%.2f", l.area ?? 0)])
                  : Lengua.t("levantamiento-largo", ["largo": String(format: "%.2f", l.largo)]))
                 .font(.callout.monospacedDigit())
-            HStack {
+            if !breve { HStack {
                 Button(Lengua.t("perfil-ver")) { m.hacer { $0.verPerfilDeLinea(id: l.id) } }
                     .buttonStyle(.borderedProminent)
                 Button(Lengua.t("levantamiento-borrar-linea"), role: .destructive) { m.hacer { $0.borrarLinea(id: l.id) } }
                     .buttonStyle(.bordered)
-            }
+            } }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)

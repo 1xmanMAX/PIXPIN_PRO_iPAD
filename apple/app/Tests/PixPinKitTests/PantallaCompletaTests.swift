@@ -52,6 +52,13 @@ final class PantallaCompletaTests: XCTestCase {
         XCTAssertLessThanOrEqual(BotonDeLimpio.altura(alto: 390, guardada: -1), 390 - 23)
         XCTAssertEqual(BotonDeLimpio.altura(alto: 800, guardada: 0.5), 400)
         XCTAssertGreaterThanOrEqual(BotonDeLimpio.altura(alto: 800, guardada: 0), 150, "cabe la ✕ encima")
+        // La ✕ esta en el mismo sitio con el boton debajo y sin el.
+        let con = BotonDeLimpio.fondo(alto: 760, guardada: -1, conBoton: true)
+        XCTAssertEqual(BotonDeLimpio.fondo(alto: 760, guardada: -1, conBoton: false), con - BotonDeLimpio.lado - 8, accuracy: 0.01)
+        // Y por encima de una tarjeta o de un panel.
+        XCTAssertEqual(BotonDeLimpio.fondo(alto: 760, guardada: -1, conBoton: false, tapado: 300), 452, accuracy: 0.01)
+        XCTAssertEqual(BotonDeLimpio.fondo(alto: 760, guardada: -1, conBoton: false, tapado: 60),
+                       BotonDeLimpio.fondo(alto: 760, guardada: -1, conBoton: false))
     }
 
     /// Dos planos abiertos a la vez, y de uno a otro.

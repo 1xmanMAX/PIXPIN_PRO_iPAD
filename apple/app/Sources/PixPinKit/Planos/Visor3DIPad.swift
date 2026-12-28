@@ -1133,7 +1133,7 @@ public struct Visor3DIPad: View {
     @ViewBuilder private var botonDeLimpio: some View {
         if visor.datos != nil {
             BotonDeLimpio(quietud: visor.quietud, puede: visor.modeloAnotar == nil && !visor.paseando
-                && !visor.marcos3d.activo && !visor.eligiendoMarcador, opciones: rapidas)
+                && !visor.marcos3d.activo && !visor.eligiendoMarcador, opciones: rapidas, cerrable: !visor.paseando)
         }
     }
 

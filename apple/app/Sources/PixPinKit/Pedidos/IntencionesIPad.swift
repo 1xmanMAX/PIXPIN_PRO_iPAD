@@ -334,7 +334,7 @@ public struct AbrirProyecto: AppIntent {
 public struct PreguntarAlAsistente: AppIntent {
     public static let title: LocalizedStringResource = "Preguntar al asistente"
     public static let description = IntentDescription(
-        "Le pide algo al asistente de PinDesk (Claude, DeepSeek o Apple Intelligence) y dice lo que contesta.")
+        "Le pide algo al asistente de PinDesk y dice lo que contesta.")
     public static let openAppWhenRun: Bool = true
 
     @Parameter(title: "Pregunta")
