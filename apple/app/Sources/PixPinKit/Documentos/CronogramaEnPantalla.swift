@@ -8,13 +8,14 @@ enum CronogramaEnPantalla {
     /// Las partes que se esconden, con la clase que las quita.
     enum Parte: String, CaseIterable {
         case actividades = "sin-actividades"
+        /// La informacion general de la obra: el plazo, el avance, las fases.
         case resumen = "sin-resumen"
         case fechas = "sin-fechas"
 
         var nombre: LocalizedStringKey {
             switch self {
             case .actividades: "Actividades"
-            case .resumen: "Resumen de arriba"
+            case .resumen: "Información general"
             case .fechas: "Fechas"
             }
         }
@@ -121,6 +122,8 @@ struct MenuDelCronograma: View {
                 }
             }
         } label: { IconoDeBarra("rectangle.split.2x1") }
+            // Cada parte va por su cuenta: el menu sigue abierto al tocarlas.
+            .menuActionDismissBehavior(.disabled)
             .help("Qué se ve")
             .accessibilityLabel("Qué se ve")
     }

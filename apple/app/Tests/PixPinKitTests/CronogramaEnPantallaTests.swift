@@ -91,6 +91,16 @@ final class CronogramaEnPantallaTests: XCTestCase {
         }
     }
 
+    /// Las actividades se ven y se quitan sin sacar la informacion general.
+    func testCadaParteVaPorSuCuenta() async throws {
+        try await abrir()
+        let v = try await numeros("""
+        (function(){var o=[];['sin-resumen','sin-actividades sin-resumen','sin-resumen','sin-actividades'].forEach(function(l){pindeskEsconder(l);
+        ['.nom','.cabeza','.regla'].forEach(function(q){o.push(document.querySelector(q).getClientRects().length?1:0)})});return o})()
+        """)
+        XCTAssertEqual(v, [1, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1])
+    }
+
     func testLoEscondidoSeRecuerda() {
         let antes = CronogramaEnPantalla.guardado
         defer { CronogramaEnPantalla.guardado = antes }
