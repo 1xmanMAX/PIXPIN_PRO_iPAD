@@ -55,7 +55,8 @@ final class CronogramaEnPantallaTests: XCTestCase {
     }
 
     private func numeros(_ js: String) async throws -> [Double] {
-        try XCTUnwrap(try await web.evaluateJavaScript(js) as? [Double])
+        let r = try await web.evaluateJavaScript(js) as? [Double]
+        return try XCTUnwrap(r)
     }
 
     func testAlSoltarQuedaDondeSeVeia() async throws {
