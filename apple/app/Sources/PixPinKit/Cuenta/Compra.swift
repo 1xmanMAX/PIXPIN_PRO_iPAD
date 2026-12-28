@@ -26,6 +26,14 @@ import UIKit
 enum VersionDeLaApp {
     static let tienda = (Bundle.main.object(forInfoDictionaryKey: "PinDeskCobro") as? String)?.uppercased() == "YES"
 
+    /// Leer la pagina de resultados de DuckDuckGo desde la app no lo permiten
+    /// sus condiciones (App Store 5.2.2): en la de la tienda el asistente
+    /// busca con la clave de Brave de cada uno.
+    static func puedeBuscar(en servidor: String?, tienda: Bool = tienda) -> Bool {
+        let s = servidor?.lowercased() ?? ""
+        return !(tienda && (s == "duckduckgo.com" || s.hasSuffix(".duckduckgo.com")))
+    }
+
     /// Las voces de Edge no son un servicio abierto a otras apps.
     static func conVocesDeMicrosoft(tienda: Bool = tienda) -> Bool { !tienda }
 

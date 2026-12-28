@@ -18,6 +18,9 @@ public final class EntornoApp: ObservableObject {
     public let sincro: Sincronizador?
     public let error: String?
 
+    /// El de la app en marcha, para lo que no recibe el entorno.
+    static private(set) weak var almacenAbierto: Almacen?
+
     private var tareaDeFondo: UIBackgroundTaskIdentifier = .invalid
 
     public init() {
@@ -29,6 +32,7 @@ public final class EntornoApp: ObservableObject {
             error = "\(e)"
         }
         self.almacen = almacen
+        EntornoApp.almacenAbierto = almacen
         self.error = error
         // Que funciones se ven (la edicion restringida, como Android): lo
         // guardado y el catalogo del servidor. En la completa no hace nada.

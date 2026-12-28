@@ -5,6 +5,31 @@ import MetalKit
 import PixPinCore
 import SwiftUI
 
+/// **De donde sale la foto de satelite.** El servidor abierto de Esri es para
+/// uso personal: una app que se vende tiene que pedirla con su clave (ArcGIS
+/// Location Platform, gratis hasta dos millones de trozos al mes) y decir de
+/// quien es, a la vista. Sin clave, la version de la App Store no lo ofrece.
+enum MapaDeSatelite {
+    static let clave: String = {
+        let c = (Bundle.main.object(forInfoDictionaryKey: "PinDeskClaveEsri") as? String) ?? ""
+        return c.hasPrefix("$(") ? "" : c.trimmingCharacters(in: .whitespacesAndNewlines)
+    }()
+
+    static func sePuede(tienda: Bool = VersionDeLaApp.tienda, clave: String = clave) -> Bool { !tienda || !clave.isEmpty }
+
+    /// Lo que va siempre a la vista con el fondo puesto.
+    static var atribucion: String { "Powered by Esri · " + atribucionDeSatelite() }
+
+    /// La direccion de un trozo, por la puerta con clave si la hay.
+    static func url(_ de: String, clave: String = clave) -> URL? {
+        guard !clave.isEmpty, var c = URLComponents(string: de), c.host == "server.arcgisonline.com" else { return URL(string: de) }
+        c.host = "ibasemaps-api.arcgis.com"
+        c.path = c.path.replacingOccurrences(of: "/ArcGIS/", with: "/arcgis/")
+        c.queryItems = (c.queryItems ?? []) + [URLQueryItem(name: "token", value: clave)]
+        return c.url
+    }
+}
+
 /// **El fondo de satelite** de un visor (Windows 143cd308, a738b3f4 y
 /// 4123e1a2; Android 0.256+). Que teselas, a que nivel, su malla en la UTM
 /// del plano, la cola y la cache del disco (200 MB) son del nucleo
@@ -41,7 +66,7 @@ final class FondoSatelite: ObservableObject {
     func bajar() {
         while enMarcha < 4, let p = capa.tomarPedido() {
             let clave = p.clave
-            guard let url = URL(string: p.url) else {
+            guard let url = MapaDeSatelite.url(p.url) else {
                 capa.fallo(clave: clave, sinRed: false)
                 continue
             }

@@ -53,7 +53,7 @@ private func carpetaTemporalFormatos(_ nombre: String) throws -> URL {
 /// Las muestras: en el paquete de las pruebas (`project.yml` copia la carpeta
 /// `Muestras`) o, si no, junto a este fichero (el simulador ve el disco del
 /// Mac).
-private func carpetaDeMuestras() throws -> URL {
+func carpetaDeMuestras() throws -> URL {
     let fm = FileManager.default
     if let enPaquete = Bundle(for: FormatosYFuncionesTests.self).url(forResource: "Muestras", withExtension: nil),
        fm.fileExists(atPath: enPaquete.appendingPathComponent("muestra.docx").path) {

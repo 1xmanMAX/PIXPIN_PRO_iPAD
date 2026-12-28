@@ -1,0 +1,120 @@
+name: App Store
+run-name: "${{ inputs.subir && 'Subir a la App Store' || 'Ensayo de la App Store' }} ${{ inputs.numero }}"
+
+# Compila la version de la App Store, la firma con tu cuenta de Apple y la
+# sube a App Store Connect, sin Mac. Solo se lanza a mano. Los pasos y las
+# cuatro claves: apple/docs/subir-a-la-app-store.md.
+#
+# El repositorio es publico: la app firmada no se deja para descargar, y las
+# claves solo las ve el paso que sube.
+on:
+  workflow_dispatch:
+    inputs:
+      numero:
+        description: "Version que se ve en la App Store"
+        type: string
+        default: "1.0.0"
+      subir:
+        description: "Subirla a App Store Connect (sin marcar: solo el ensayo)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tienda
+  cancel-in-progress: false
+
+env:
+  SERVIDOR_PINDESK: ${{ vars.SERVIDOR_PINDESK }}
+  FIRMA_PUBLICA: ${{ vars.FIRMA_PUBLICA }}
+  PAGINA_PRO: ${{ vars.PAGINA_PRO }}
+  PINDESK_VERSION: tienda
+  PINDESK_NUMERO: ${{ inputs.numero }}
+  # Variables del repositorio (Settings > Variables): la clave del mapa y, con
+  # el permiso de Apple concedido, PINDESK_NUBE_APPLE = YES.
+  PINDESK_CLAVE_ESRI: ${{ vars.PINDESK_CLAVE_ESRI }}
+  PINDESK_NUBE_APPLE: ${{ vars.PINDESK_NUBE_APPLE }}
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  tienda:
+    # Xcode 27: la IA de Apple en servidor es de iOS 27 (la app sigue
+    # funcionando desde iOS 18).
+    runs-on: xcode-27
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: apple
+    steps:
+      - uses: actions/checkout@v4
+      - name: Todo lo necesario esta puesto
+        env:
+          CLAVE_P8: ${{ secrets.APPSTORE_CLAVE_P8 }}
+          CLAVE_ID: ${{ secrets.APPSTORE_CLAVE_ID }}
+          EMISOR: ${{ secrets.APPSTORE_EMISOR }}
+          EQUIPO: ${{ secrets.APPLE_EQUIPO }}
+          SUBIR: ${{ inputs.subir }}
+        run: |
+          [[ "$PINDESK_NUMERO" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || { echo "::error::La version es de la forma 1.0.0"; exit 1; }
+          [ "$(tr -d '[:space:]' < edicion.txt)" = completa ] || { echo "::error::La de la App Store sale de la edicion completa (main)"; exit 1; }
+          echo "PINDESK_COMPILACION=$(sed -n 's/.*CURRENT_PROJECT_VERSION: *"\([0-9]*\)".*/\1/p' xcode/project.yml).$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          if [ "$SUBIR" = true ]; then
+            for v in CLAVE_P8 CLAVE_ID EMISOR EQUIPO; do
+              [ -n "${!v}" ] || { echo "::error::Falta un secreto ($v): apple/docs/subir-a-la-app-store.md"; exit 1; }
+            done
+            grep -q "BEGIN PRIVATE KEY" <<< "$CLAVE_P8" || { echo "::error::APPSTORE_CLAVE_P8 tiene que ser el texto entero del fichero .p8"; exit 1; }
+          fi
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apple
+      - name: Xcode 27
+        run: |
+          xcodebuild -version
+          swift --version
+      - name: Nucleo ya compilado (si no cambio)
+        id: nucleo
+        uses: actions/cache/restore@v4
+        with:
+          path: apple/PixPinCore/PixPinCoreFFI.xcframework
+          key: xcframework-ios-${{ hashFiles('apple/nucleo/**', 'apple/librerias/**', 'apple/Cargo.lock', 'apple/Cargo.toml', 'apple/rust-toolchain.toml', 'apple/.cargo/config.toml', 'apple/herramientas/xcframework.sh') }}
+      - name: Nucleo de Rust
+        if: steps.nucleo.outputs.cache-hit != 'true'
+        env:
+          PIXPIN_PERFIL: ffi-rapido
+        run: herramientas/xcframework.sh
+      - name: Guardar el nucleo compilado
+        if: steps.nucleo.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: apple/PixPinCore/PixPinCoreFFI.xcframework
+          key: ${{ steps.nucleo.outputs.cache-primary-key }}
+      - name: XcodeGen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          brew install xcodegen
+          cd xcode && xcodegen generate
+      - name: Compilar la version de la App Store
+        run: herramientas/app.sh ipa
+      - name: Preparar el archivo para Apple
+        run: herramientas/app.sh archivo
+      - name: La version final se abre en un iPhone (simulador) y no se cierra
+        run: herramientas/app.sh arranque
+      - name: Firmar y subir a App Store Connect
+        if: ${{ inputs.subir }}
+        env:
+          CLAVE_P8: ${{ secrets.APPSTORE_CLAVE_P8 }}
+          CLAVE_ID: ${{ secrets.APPSTORE_CLAVE_ID }}
+          EMISOR: ${{ secrets.APPSTORE_EMISOR }}
+          EQUIPO: ${{ secrets.APPLE_EQUIPO }}
+        run: |
+          umask 077
+          export CLAVE="$RUNNER_TEMP/clave.p8"
+          trap 'rm -f "$CLAVE"' EXIT
+          printf '%s\n' "$CLAVE_P8" > "$CLAVE"
+          unset CLAVE_P8
+          herramientas/app.sh subir

@@ -8,6 +8,8 @@
 #     FOTOS="terreno.xyz:nube" herramientas/app.sh fotos   # solo esas, en iPhone y iPad
 #     herramientas/app.sh arranque    # la version final (Release) se abre en el simulador
 #                                     # sin nada de la carpeta de compilar, como en un iPhone
+#     PINDESK_VERSION=tienda herramientas/app.sh archivo   # tras `ipa`: dist/PinDesk.xcarchive
+#     herramientas/app.sh subir       # lo firma con tu cuenta y lo sube a App Store Connect
 #     herramientas/app.sh ipa         # la app para el iPad, sin firmar -> dist/PinDesk-sin-firmar.ipa
 #
 # Antes: `herramientas/xcframework.sh` (el nucleo de Rust) y `xcodegen generate`
@@ -28,12 +30,16 @@ if [[ "${PINDESK_VERSION:-general}" == tienda ]]; then
     ID="io.github.1xmanmax.pindesk"
     DE="-AppStore"
     version=(PINDESK_COBRO=YES "MARKETING_VERSION=${PINDESK_NUMERO:-1.0.0}")
+    # Cada subida lleva un numero que Apple no haya visto (`90.7`).
+    [[ -z "${PINDESK_COMPILACION:-}" ]] || version+=("CURRENT_PROJECT_VERSION=$PINDESK_COMPILACION")
     echo "==> Version de la App Store ($ID)"
 else
     ID="io.github.1xmanmax.pixpin"
     DE=""
 fi
 version+=("PINDESK_ID=$ID")
+[[ -z "${PINDESK_CLAVE_ESRI:-}" ]] || version+=("PINDESK_CLAVE_ESRI=$PINDESK_CLAVE_ESRI")
+[[ "${PINDESK_NUBE_APPLE:-}" != YES || -z "$DE" ]] || version+=("PINDESK_NUBE_APPLE=YES")
 
 if [[ ! -d xcode/PixPin.xcodeproj ]]; then
     (cd xcode && xcodegen generate)
@@ -112,6 +118,19 @@ pide_permisos() {
         plutil -convert xml1 -o "$limpio/$nombre.plist" "xcode/Soporte/$nombre.entitlements"
         # Aqui no hay un Xcode que ponga los valores del proyecto.
         sed -i '' "s/\$(PINDESK_ID)/$ID/g" "$limpio/$nombre.plist"
+        # **Lo que solo da la cuenta de pago** (no se puede firmar con un Apple
+        # ID gratis, asi que la general no lo lleva): avisos urgentes aunque
+        # haya un modo de concentracion, mas memoria para planos y modelos
+        # grandes y, cuando Apple lo de, su IA en servidor.
+        if [[ -n "$DE" && "$nombre" == App ]]; then
+            extra=(com.apple.developer.usernotifications.time-sensitive
+                   com.apple.developer.kernel.increased-memory-limit
+                   com.apple.developer.kernel.extended-virtual-addressing)
+            [[ "${PINDESK_NUBE_APPLE:-}" != YES ]] || extra+=(com.apple.developer.private-cloud-compute)
+            for e in "${extra[@]}"; do
+                /usr/libexec/PlistBuddy -c "Add :$e bool true" "$limpio/$nombre.plist"
+            done
+        fi
         codesign --force --sign - --entitlements "$limpio/$nombre.plist" --generate-entitlement-der "$p"
         codesign -d --entitlements - --xml "$p" 2>/dev/null | grep -q "group.$ID" \
             || { echo "$p no pide el App Group" >&2; return 1; }
@@ -470,6 +489,60 @@ ipa)
     rm -rf "$tmp"
     echo "==> $DIST/PinDesk$DE-sin-firmar.ipa"
     ;;
+archivo)
+    # **Lo que pide la App Store**, hecho a mano con la app que dejo `ipa` (ya
+    # con sus permisos escritos): asi no hace falta registrar ningun iPhone ni
+    # un certificado de desarrollo, que Xcode pide para archivar. La firma de
+    # verdad la pone `subir`.
+    [[ -n "$DE" ]] || { echo "Solo la version de la App Store: PINDESK_VERSION=tienda" >&2; exit 1; }
+    productos="$DERIVADOS/Build/Products/Release-iphoneos"
+    app="$productos/PixPin.app"
+    archivo="$DIST/PinDesk.xcarchive"
+    rm -rf "$archivo"
+    mkdir -p "$archivo/Products/Applications" "$archivo/dSYMs"
+    cp -R "$app" "$archivo/Products/Applications/"
+    find "$productos" -maxdepth 1 -name "*.dSYM" -exec cp -R {} "$archivo/dSYMs/" \;
+    # Que cada pieza diga la misma version: Apple rechaza las mezcladas.
+    numero="$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")"
+    compila="$(plutil -extract CFBundleVersion raw "$app/Info.plist")"
+    for p in "$app/PlugIns/"*.appex; do
+        [[ "$(plutil -extract CFBundleShortVersionString raw "$p/Info.plist")" == "$numero" \
+            && "$(plutil -extract CFBundleVersion raw "$p/Info.plist")" == "$compila" ]] \
+            || { echo "$p lleva otra version" >&2; exit 1; }
+    done
+    info="$archivo/Info.plist"
+    plutil -create xml1 "$info"
+    plutil -insert ArchiveVersion -integer 2 "$info"
+    plutil -insert CreationDate -date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$info"
+    plutil -insert Name -string PinDesk "$info"
+    plutil -insert SchemeName -string AppPixPin "$info"
+    plutil -insert ApplicationProperties -dictionary "$info"
+    plutil -insert ApplicationProperties.ApplicationPath -string Applications/PixPin.app "$info"
+    plutil -insert ApplicationProperties.Architectures -json '["arm64"]' "$info"
+    plutil -insert ApplicationProperties.CFBundleIdentifier -string "$ID" "$info"
+    plutil -insert ApplicationProperties.CFBundleShortVersionString -string "$numero" "$info"
+    plutil -insert ApplicationProperties.CFBundleVersion -string "$compila" "$info"
+    plutil -insert ApplicationProperties.SigningIdentity -string "" "$info"
+    plutil -lint "$info"
+    echo "==> $archivo: PinDesk $numero ($compila), $ID"
+    ;;
+subir)
+    # Firma con el certificado que Apple guarda en la nube y sube. La clave
+    # (.p8) la pone quien llama en CLAVE; nunca se escribe en el registro.
+    : "${CLAVE:?falta el fichero .p8}" "${CLAVE_ID:?}" "${EMISOR:?}" "${EQUIPO:?}"
+    opciones="$(mktemp -d)/opciones.plist"
+    plutil -create xml1 "$opciones"
+    plutil -insert method -string app-store-connect "$opciones"
+    plutil -insert destination -string upload "$opciones"
+    plutil -insert signingStyle -string automatic "$opciones"
+    plutil -insert teamID -string "$EQUIPO" "$opciones"
+    plutil -insert uploadSymbols -bool YES "$opciones"
+    plutil -insert manageAppVersionAndBuildNumber -bool NO "$opciones"
+    xcodebuild -exportArchive -archivePath "$DIST/PinDesk.xcarchive" -exportOptionsPlist "$opciones" \
+        -exportPath "$DIST/subida" -allowProvisioningUpdates \
+        -authenticationKeyPath "$CLAVE" -authenticationKeyID "$CLAVE_ID" -authenticationKeyIssuerID "$EMISOR"
+    echo "==> Subida. En unos minutos sale en App Store Connect > TestFlight"
+    ;;
 arranque)
     # La misma version que se instala (Release, optimizada), abierta en un
     # iPhone del simulador recien puesta. La carpeta de compilar se aparta
@@ -516,7 +589,7 @@ arranque)
     exit "$mal"
     ;;
 *)
-    echo "uso: $0 simulador|pruebas|ipa" >&2
+    echo "uso: $0 simulador|pruebas|ipa|archivo|subir" >&2
     exit 2
     ;;
 esac

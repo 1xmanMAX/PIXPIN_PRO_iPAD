@@ -33,8 +33,12 @@ struct SeccionPrivacidad: View {
                     }
                 }
             }
+            if AppleQueContesta.servidor.disponible {
+                parrafo("La IA de Apple",
+                        "Al hablar con un documento puede contestar el modelo de Apple en su nube privada: recibe el texto para contestar y no lo guarda. Se elige arriba a la derecha de la charla.")
+            }
             parrafo("Solo cuando los usas",
-                    "Google Drive y Calendar, si conectas tu cuenta. El mapa de satélite pide a Esri los trozos de la zona que miras. El asistente busca en DuckDuckGo o Brave y abre las páginas que le pidas. Los conectores van a la dirección que tú pongas.")
+                    "Google Drive y Calendar, si conectas tu cuenta. El mapa de satélite pide a Esri los trozos de la zona que miras. El asistente busca en \(VersionDeLaApp.tienda ? "Brave, con tu clave," : "DuckDuckGo o Brave") y abre las páginas que le pidas. Los conectores van a la dirección que tú pongas.")
             Divider()
             if let u = PaginasLegales.privacidad { Link("Política de privacidad", destination: u) }
             if let u = PaginasLegales.condiciones { Link("Condiciones de uso", destination: u) }

@@ -209,3 +209,89 @@ func preguntarAApple(_ pedido: String, historial: [MensajeIa]) async throws -> R
     #endif
     return nil
 }
+
+// MARK: Hablar con un documento
+
+/// **Quien de Apple contesta**: el modelo del aparato (sin red ni limite,
+/// lee poco de una vez) o el grande de sus servidores (Private Cloud
+/// Compute: gratis, no guarda nada, con un tope al dia por persona).
+enum AppleQueContesta: String, Sendable {
+    case servidor, aparato
+
+    var nombre: String {
+        switch self {
+        case .servidor: "Apple (nube privada)"
+        case .aparato: "Apple (en este \(esteAparato))"
+        }
+    }
+
+    /// Las letras del documento que caben con la pregunta y la respuesta:
+    /// 32.000 y 4.096 fichas, a unas tres letras cada una en español.
+    var letras: Int {
+        switch self {
+        case .servidor: 66_000
+        case .aparato: 6_000
+        }
+    }
+
+    /// Si contesta ahora mismo.
+    var disponible: Bool {
+        switch self {
+        case .aparato: return motorAppleDisponible()
+        case .servidor:
+            // Sin el permiso de Apple (`com.apple.developer.private-cloud-compute`,
+            // que solo lleva la version de la tienda cuando lo den) ni se mira.
+            guard (Bundle.main.object(forInfoDictionaryKey: "PinDeskNubeDeApple") as? String)?.uppercased() == "YES"
+            else { return false }
+            #if compiler(>=6.4) && canImport(FoundationModels)
+            if #available(iOS 27, macOS 27, *) { return ServidorDeApple.disponible }
+            #endif
+            return false
+        }
+    }
+}
+
+#if compiler(>=6.4) && canImport(FoundationModels)
+@available(iOS 27, macOS 27, *)
+enum ServidorDeApple {
+    static var disponible: Bool {
+        let m = PrivateCloudComputeLanguageModel()
+        // Gastado el tope del dia, contesta el del aparato.
+        return m.isAvailable && !m.quotaUsage.isLimitReached
+    }
+
+    static func hablar(_ instrucciones: String, _ pedido: String,
+                       alTexto: @escaping @Sendable (String) -> Void) async throws -> String {
+        let sesion = LanguageModelSession(model: PrivateCloudComputeLanguageModel(), instructions: instrucciones)
+        var ultimo = ""
+        for try await parte in sesion.streamResponse(to: pedido) {
+            ultimo = parte.content
+            alTexto(ultimo)
+        }
+        return ultimo
+    }
+}
+#endif
+
+/// Un turno sin herramientas: `alTexto` recibe la respuesta entera hasta ahi
+/// cada vez que crece. Se corta cancelando la tarea.
+func hablarConApple(_ quien: AppleQueContesta, instrucciones: String, pedido: String,
+                    alTexto: @escaping @Sendable (String) -> Void) async throws -> String {
+    #if compiler(>=6.4) && canImport(FoundationModels)
+    if quien == .servidor, #available(iOS 27, macOS 27, *) {
+        return try await ServidorDeApple.hablar(instrucciones, pedido, alTexto: alTexto)
+    }
+    #endif
+    #if compiler(>=6.2) && canImport(FoundationModels)
+    if #available(iOS 26, macOS 26, *) {
+        let sesion = LanguageModelSession(instructions: instrucciones)
+        var ultimo = ""
+        for try await parte in sesion.streamResponse(to: pedido) {
+            ultimo = parte.content
+            alTexto(ultimo)
+        }
+        return ultimo
+    }
+    #endif
+    throw ErrorNucleo.Asistente(detalle: "Aquí no está la IA de Apple.")
+}
