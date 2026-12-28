@@ -350,10 +350,13 @@ json.dump(dict(type="excalidraw", version=2, source="muestra", elements=v, appSt
 FIN
         # Un PDF a media lectura (sin barras), anotando, y un levantamiento con sus simbolos.
         python3 "$APPLE/herramientas/levantamiento-de-muestra.py" > "$datos/Documents/levantamiento.csv"
-        for foto in "muestra.pdf leyendo" "muestra.pdf tintas" "muestra.pdf estilo" "muestra.ifc paseo" "muestra.xlsx leyendo-xlsx" "muestra.md elegido" "muestra.pdf hojas" "muestra.pdf limpio" "muestra.pdf dejado" "muestra.pdf limpio-cerrado" "letras-cad.dxf limpio-dwg" "muestra.pdf compartir" "muestra.pdf buscar" "girado.dxf buscar-dwg" "girado.excalidraw girado" "terreno.xyz nube" "terreno.xyz nube-altura" "caja.glb glb" "lienzo-web.html web" "lienzo-web.html limpio-web" "muestra.html limpio-html" "muestra.docx espacios" "muestra.epub leyendo-epub" "levantamiento.csv puntos" "levantamiento.csv puntos-lista" "letras-cad.dxf letras"; do
+        for foto in "muestra.pdf leyendo" "muestra.pdf tintas" "muestra.pdf estilo" "muestra.ifc paseo" "muestra.xlsx leyendo-xlsx" "muestra.md elegido" "muestra.pdf hojas" "muestra.pdf limpio" "muestra.pdf dejado" "muestra.pdf limpio-cerrado" "letras-cad.dxf limpio-dwg" "muestra.pdf compartir" "muestra.pdf buscar" "girado.dxf buscar-dwg" "girado.excalidraw girado" "terreno.xyz nube" "terreno.xyz nube-altura" "caja.glb glb" "lienzo-web.html web" "lienzo-web.html limpio-web" "muestra.html limpio-html" "muestra.docx espacios" "muestra.epub leyendo-epub" "levantamiento.csv puntos" "levantamiento.csv puntos-lista" "letras-cad.dxf letras" "muestra.xer cronograma" "muestra.xer solo-barras"; do
             read -r nombre modo <<< "$foto"
+            # Un cronograma con sus partes escondidas.
+            mas=(); [[ "$modo" == solo-barras ]] && mas=(-pinDesk.cronograma.escondido '("sin-actividades","sin-fechas","sin-resumen")')
             xcrun simctl terminate "$udid" $ID 2>/dev/null || true
             xcrun simctl launch "$udid" $ID -PixPinAbrir "$nombre" -PixPinModo "$(sed "s/-xlsx$//;s/-dwg$//;s/^limpio-.*tml$/limpio/;s/^limpio-web$/limpio/" <<< "$modo")" \
+                ${mas[@]+"${mas[@]}"} \
                 -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
             sleep 9
             xcrun simctl io "$udid" screenshot "$DIST/capturas/visor-$de$modo.png" >/dev/null 2>&1 || true
