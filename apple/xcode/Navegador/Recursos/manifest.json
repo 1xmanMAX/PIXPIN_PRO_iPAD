@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "PinDesk",
   "version": "1.0.0",
-  "description": "Manda a PinDesk lo que ves en Safari: lo seleccionado a tareas, notas, el chat, lecciones, la voz o el asistente; el enlace o la foto de la página al chat.",
+  "description": "Manda a PinDesk lo que ves en Safari: el texto elegido, el enlace o la foto de la página.",
   "background": {
     "service_worker": "fondo.js"
   },
