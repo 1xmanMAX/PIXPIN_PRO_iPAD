@@ -743,7 +743,7 @@ final class ControladorTintaHoja: ObservableObject {
             ControladorTintaHoja.guardar(ed, i, alDia)
         }
         guardado = tarea
-        colaGuardar.asyncAfter(deadline: .now() + 0.8, execute: tarea)
+        colaGuardar.asyncAfter(deadline: .now() + DibujarJuntos.espera(0.8), execute: tarea)
     }
 
     func guardarYa() {

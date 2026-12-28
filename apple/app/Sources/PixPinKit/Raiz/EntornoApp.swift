@@ -68,6 +68,14 @@ public final class EntornoApp: ObservableObject {
                 sincro?.alTraerCambios?()
             }
         }
+        // Lo mismo por el iCloud de la persona (solo la de la App Store).
+        if let almacen {
+            ICloudDePinDesk.compartida.arrancar(nucleo: almacen.nucleo) { [weak almacen] in
+                Task { await almacen?.cargarChats() }
+                NotificationCenter.default.post(name: .pixpinTrajoCambios, object: nil)
+            }
+        }
+        DibujarJuntos.compartida.escuchar()
         // Las clases que se quedaron sin texto, de fondo (Windows 5f4616f,
         // Mac 94dd3e5).
         if let almacen { GrabarClase.retomarLosTextos(almacen: almacen) }

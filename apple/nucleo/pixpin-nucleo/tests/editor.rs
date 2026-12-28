@@ -528,3 +528,38 @@ fn la_nube_se_pinta_se_estira_por_su_asa_y_se_guarda_sin_perderse() {
         vertices(&otra)
     );
 }
+
+/// Dos ventanas del mismo lienzo hacen de dos aparatos: lo que uno deja en el
+/// disco con el otro abierto se junta al guardar y se ve al traerlo.
+#[test]
+fn lo_que_llega_con_el_lienzo_abierto_se_junta_y_se_ve() {
+    let raiz = std::env::temp_dir().join(format!("pixpin-traer-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&raiz);
+    let n = Nucleo::abrir(raiz.to_string_lossy().into_owned(), "iPhone".into()).unwrap();
+    let chat = n.crear_chat("Obra".into()).unwrap().id;
+    let m = n.crear_lienzo(chat.clone(), None).unwrap();
+    let r = m.referencia.clone().unwrap();
+    let a = n.editar_lienzo(chat.clone(), r.clone()).unwrap();
+    trazo(&a, (10.0, 10.0), 8);
+    assert!(a.guardar().unwrap());
+    let b = n.editar_lienzo(chat, r).unwrap();
+    assert!(!a.traer_del_disco().unwrap(), "lo suyo no es nuevo");
+    trazo(&b, (300.0, 300.0), 8);
+    trazo(&b, (600.0, 300.0), 8);
+    assert!(b.guardar().unwrap());
+    // Con algo sin guardar no se trae: se junta al guardar.
+    trazo(&a, (10.0, 600.0), 8);
+    assert!(!a.traer_del_disco().unwrap());
+    assert!(a.guardar().unwrap());
+    assert!(a.traer_del_disco().unwrap());
+    assert!(!a.traer_del_disco().unwrap());
+    assert_eq!(a.cuantos_elementos(), 4);
+    assert!(b.traer_del_disco().unwrap());
+    assert_eq!(b.cuantos_elementos(), 4);
+    // Y se sigue dibujando sobre lo junto, sin perder ni repetir nada.
+    trazo(&b, (900.0, 900.0), 8);
+    assert!(b.guardar().unwrap());
+    assert!(a.traer_del_disco().unwrap());
+    assert_eq!(a.cuantos_elementos(), 5);
+    let _ = std::fs::remove_dir_all(&raiz);
+}

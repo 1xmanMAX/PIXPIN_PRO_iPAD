@@ -201,6 +201,8 @@ pub mod mudanza;
 pub mod nota_rica;
 pub mod notas;
 pub mod nube;
+pub mod nube_de_apple;
+pub mod juntos;
 pub mod nubes;
 pub mod office;
 pub mod opciones_del_mensaje;

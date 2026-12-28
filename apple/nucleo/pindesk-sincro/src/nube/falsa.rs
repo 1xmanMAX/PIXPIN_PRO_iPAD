@@ -4,7 +4,7 @@
 //! trozos ([`Transporte::subir_desde`], [`Transporte::bajar_en`]), y se
 //! cuenta cuantos fueron por ahi.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -57,13 +57,6 @@ fn codigo(c: u16, v: Value) -> Result<Contestado, String> {
         codigo: c,
         cuerpo: serde_json::to_vec(&v).unwrap(),
     })
-}
-
-fn id_de(m: &Value) -> String {
-    m.get("id")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string()
 }
 
 impl NubeFalsa {
@@ -125,34 +118,6 @@ impl NubeFalsa {
             }
         }
         v
-    }
-}
-
-fn aplicar(inv: &mut Inventario, p: &Parche) {
-    let quitar: HashSet<&String> = p.mensajes.quitar.iter().collect();
-    inv.mensajes.retain(|m| !quitar.contains(&id_de(m)));
-    for m in &p.mensajes.poner {
-        match inv.mensajes.iter().position(|x| id_de(x) == id_de(m)) {
-            Some(i) => inv.mensajes[i] = m.clone(),
-            None => inv.mensajes.push(m.clone()),
-        }
-    }
-    let quitar: HashSet<&String> = p.archivos.quitar.iter().collect();
-    inv.archivos.retain(|a| !quitar.contains(&a.rel));
-    for a in &p.archivos.poner {
-        match inv.archivos.iter().position(|x| x.rel == a.rel) {
-            Some(i) => inv.archivos[i] = a.clone(),
-            None => inv.archivos.push(a.clone()),
-        }
-    }
-    if let Some(n) = &p.nombre {
-        inv.nombre = n.clone();
-    }
-    if let Some(pr) = &p.proyecto {
-        inv.proyecto = (!pr.is_null()).then(|| pr.clone());
-    }
-    if let Some(c) = &p.compartido {
-        inv.compartido = Some(c.clone());
     }
 }
 
@@ -238,7 +203,7 @@ impl Transporte for NubeFalsa {
                     return codigo(409, json!({"revision": rev}));
                 }
                 let ch = d.chats.entry(c.to_string()).or_default();
-                aplicar(&mut ch.inv, &p);
+                ch.inv.aplicar(&p);
                 ch.revision += 1;
                 p.revision = Some(ch.revision);
                 p.espacio = Some("max".into());

@@ -236,6 +236,9 @@
 	<!-- La clave del mapa de satelite (ArcGIS Location Platform). -->
 	<key>PinDeskClaveEsri</key>
 	<string>$(PINDESK_CLAVE_ESRI)</string>
+	<!-- iCloud: `YES` en la de la App Store, con su contenedor creado. -->
+	<key>PinDeskICloud</key>
+	<string>$(PINDESK_ICLOUD)</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>

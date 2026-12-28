@@ -46,7 +46,7 @@ use crate::{ErrorNucleo, Nucleo};
 // Cambiar el nombre, juntar la tinta con el disco y la pagina que sube
 // sola (tanda B7).
 mod lector;
-pub use lector::DocumentoRenombrado;
+pub use lector::{DocumentoRenombrado, juntar_tinta_con_el_disco};
 // El visor reflujado de Word y libros, con su tinta (tanda E7).
 pub(crate) mod reflujo;
 // Las hojas en otro orden, con lo anotado de cada una.

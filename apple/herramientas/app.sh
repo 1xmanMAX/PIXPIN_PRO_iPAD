@@ -40,6 +40,7 @@ fi
 version+=("PINDESK_ID=$ID")
 [[ -z "${PINDESK_CLAVE_ESRI:-}" ]] || version+=("PINDESK_CLAVE_ESRI=$PINDESK_CLAVE_ESRI")
 [[ "${PINDESK_NUBE_APPLE:-}" != YES || -z "$DE" ]] || version+=("PINDESK_NUBE_APPLE=YES")
+[[ "${PINDESK_ICLOUD:-}" != YES || -z "$DE" ]] || version+=("PINDESK_ICLOUD=YES")
 
 if [[ ! -d xcode/PixPin.xcodeproj ]]; then
     (cd xcode && xcodegen generate)
@@ -124,12 +125,23 @@ pide_permisos() {
         # grandes y, cuando Apple lo de, su IA en servidor.
         if [[ -n "$DE" && "$nombre" == App ]]; then
             extra=(com.apple.developer.usernotifications.time-sensitive
+                   com.apple.developer.group-session
                    com.apple.developer.kernel.increased-memory-limit
                    com.apple.developer.kernel.extended-virtual-addressing)
             [[ "${PINDESK_NUBE_APPLE:-}" != YES ]] || extra+=(com.apple.developer.private-cloud-compute)
             for e in "${extra[@]}"; do
                 /usr/libexec/PlistBuddy -c "Add :$e bool true" "$limpio/$nombre.plist"
             done
+            # iCloud (y sus avisos silenciosos) necesita su contenedor creado.
+            if [[ "${PINDESK_ICLOUD:-}" == YES ]]; then
+                i=com.apple.developer.icloud
+                /usr/libexec/PlistBuddy \
+                    -c "Add :$i-container-identifiers array" -c "Add :$i-container-identifiers:0 string iCloud.$ID" \
+                    -c "Add :$i-services array" -c "Add :$i-services:0 string CloudKit" \
+                    -c "Add :$i-container-environment string Production" \
+                    -c "Add :aps-environment string production" "$limpio/$nombre.plist"
+                /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string remote-notification" "$app/Info.plist"
+            fi
         fi
         codesign --force --sign - --entitlements "$limpio/$nombre.plist" --generate-entitlement-der "$p"
         codesign -d --entitlements - --xml "$p" 2>/dev/null | grep -q "group.$ID" \

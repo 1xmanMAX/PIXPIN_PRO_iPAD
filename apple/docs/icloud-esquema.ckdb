@@ -1,0 +1,17 @@
+DEFINE SCHEMA
+
+    RECORD TYPE Chat (
+        cabeza   ENCRYPTED STRING,
+        datos    ENCRYPTED BYTES,
+        fichero  ASSET,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud"
+    );
+
+    RECORD TYPE Pieza (
+        cabeza   ENCRYPTED STRING,
+        datos    ENCRYPTED BYTES,
+        fichero  ASSET,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud"
+    );

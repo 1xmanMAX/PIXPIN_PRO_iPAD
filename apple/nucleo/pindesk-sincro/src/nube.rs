@@ -15,10 +15,12 @@
 //! - [estado]: lo que este aparato sabe que tiene la nube de cada chat.
 //! - [vuelta]: bajar, juntar y subir un chat.
 //! - [sin_conexion]: «Sin conexión» en un visor.
+//! - [apple]: la misma nube guardada en el iCloud de cada uno, sin servidor.
 //! - [http]: un HTTP minimo hacia este equipo (pruebas, sin WinHTTP).
 //!
 //! Ver `docs/nube.md` de PinDesk.
 
+pub mod apple;
 pub mod cliente;
 pub mod estado;
 pub mod http;
@@ -27,6 +29,8 @@ pub mod tipos;
 pub mod trazos;
 pub mod vuelta;
 
+#[cfg(test)]
+mod apple_pruebas;
 #[cfg(test)]
 mod de_verdad;
 #[cfg(test)]

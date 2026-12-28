@@ -40,7 +40,7 @@ settings:
     # (pantallas de una en una) sale sola por el tamano (`horizontalSizeClass`).
     TARGETED_DEVICE_FAMILY: "1,2"
     MARKETING_VERSION: "0.2.0"
-    CURRENT_PROJECT_VERSION: "91"
+    CURRENT_PROJECT_VERSION: "92"
     GENERATE_INFOPLIST_FILE: NO
     # **Dos versiones del mismo codigo** (docs/ramas.md). Esto es la general,
     # la que se prueba; la de la App Store cambia estos valores al compilar
@@ -51,6 +51,7 @@ settings:
     PINDESK_COBRO: "NO"
     # - la IA de Apple en servidor y la clave del mapa (docs/subir-a-la-app-store.md).
     PINDESK_NUBE_APPLE: "NO"
+    PINDESK_ICLOUD: "NO"
     PINDESK_CLAVE_ESRI: ""
     # Firma automatica: en Xcode se elige el equipo (tu Apple ID) en
     # Signing & Capabilities para instalarla en un iPhone o iPad (ver

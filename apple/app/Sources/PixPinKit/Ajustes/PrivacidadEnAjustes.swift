@@ -5,10 +5,11 @@
 import SwiftUI
 import UIKit
 
-/// Lo publicado por quien hace la app. Sin direccion no sale su fila.
+/// Lo publicado por quien hace la app (repositorio `1xmanMAX.github.io`). Si
+/// la app manda algo nuevo fuera, hay que decirlo tambien alli.
 enum PaginasLegales {
-    static let privacidad: URL? = nil
-    static let condiciones: URL? = nil
+    static let privacidad = URL(string: "https://mairumax.me/pindesk-ios-privacidad.html")
+    static let condiciones = URL(string: "https://mairumax.me/pindesk-ios-condiciones.html")
 }
 
 struct SeccionPrivacidad: View {
@@ -19,7 +20,9 @@ struct SeccionPrivacidad: View {
         VStack(alignment: .leading, spacing: 14) {
             parrafo("Lo tuyo se queda aquí",
                     "Chats, archivos, dibujos, grabaciones y tareas se guardan en este \(esteAparato). PinDesk no lleva anuncios ni rastreadores, y pasar la voz a texto se hace en el aparato.")
-            parrafo("Con tus otros aparatos", "Al sincronizar van directos por tu red, cifrados, sin pasar por un servidor.")
+            parrafo("Con tus otros aparatos", "Al sincronizar van directos por tu red, cifrados, sin pasar por un servidor."
+                + (ICloudDePinDesk.disponible ? " Si enciendes iCloud, van también a tu iCloud privado, cifrados: solo tú los ves." : "")
+                + (DibujarJuntos.disponible ? " Al dibujar juntos en una llamada, el documento y lo que dibujas les llega a los que participan." : ""))
             Divider()
             Text("Con tu permiso, a otros servicios").font(.subheadline.weight(.semibold))
             ForEach(PermisoDeTerceros.deEstaVersion) { p in

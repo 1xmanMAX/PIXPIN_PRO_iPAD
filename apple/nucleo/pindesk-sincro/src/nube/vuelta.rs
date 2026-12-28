@@ -354,6 +354,16 @@ fn preparar<D: Disco + ?Sized>(
     })
 }
 
+/// Si lo de aqui es lo que la nube ya tiene, segun `est`.
+pub fn nada_que_subir<D: Disco + ?Sized>(
+    d: &D,
+    chat: &str,
+    est: &EstadoDeChat,
+    op: &Opciones<'_>,
+) -> Result<bool, FalloNube> {
+    Ok(preparar(d, chat, est, op)?.parche.vacio())
+}
+
 /// **Sube un fichero ya sabido, vuelto a sacar del disco** (lo que la nube
 /// dice que le falta y no estaba en esta subida), si sigue siendo `s`. Lo
 /// que no es texto se resume y se sube a trozos, sin leerlo entero.
@@ -1091,13 +1101,24 @@ pub fn vuelta_de_chat<D: Disco + ?Sized>(
     chat: &str,
     op: &Opciones<'_>,
 ) -> Result<Informe, FalloNube> {
+    vuelta_con_estado(d, nube, chat, op, &d.sincro())
+}
+
+/// [`vuelta_de_chat`] guardando lo sabido en `sincro` (iCloud lleva lo suyo
+/// aparte: [`super::apple`]).
+pub fn vuelta_con_estado<D: Disco + ?Sized>(
+    d: &D,
+    nube: &Nube<'_>,
+    chat: &str,
+    op: &Opciones<'_>,
+    sincro: &std::path::Path,
+) -> Result<Informe, FalloNube> {
     // Lo archivado aqui no va a la nube (Android 0.286, `VueltaNube.deChat`):
     // lo de la nube se queda como estaba.
     if d.archivado(chat) {
         return Ok(Informe::default());
     }
-    let sincro = d.sincro();
-    let mut est = EstadoDeChat::leer(&sincro, chat);
+    let mut est = EstadoDeChat::leer(sincro, chat);
     if est.espacio.is_empty()
         && let Some(c) = compartido_de(d, chat)
     {
@@ -1122,7 +1143,7 @@ pub fn vuelta_de_chat<D: Disco + ?Sized>(
         }
         Err(e) => est.error = Some(e.to_string()),
     }
-    est.guardar(&sincro, chat)?;
+    est.guardar(sincro, chat)?;
     r.map(|_| inf)
 }
 

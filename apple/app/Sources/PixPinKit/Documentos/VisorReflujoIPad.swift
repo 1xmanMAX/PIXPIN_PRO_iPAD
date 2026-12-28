@@ -1117,7 +1117,7 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.releer() } }
         }
         guardadoPendiente = tarea
-        colaGuardar.asyncAfter(deadline: .now() + espera, execute: tarea)
+        colaGuardar.asyncAfter(deadline: .now() + DibujarJuntos.espera(espera), execute: tarea)
     }
 
     private nonisolated static func guardarTinta(_ ed: EditorLienzo, ruta: String, alDia: AlDiaLector) -> Bool {

@@ -526,7 +526,7 @@ public final class ModeloEditorLienzo: ObservableObject {
         if puede != puedeDeshacer { puedeDeshacer = puede }
         guard cambios != cambiosVistos else { return }
         cambiosVistos = cambios
-        programarGuardado(dentroDe: 1.0)
+        programarGuardado(dentroDe: DibujarJuntos.espera(1.0))
     }
 
     private func programarGuardado(dentroDe segundos: Double) {
@@ -564,6 +564,31 @@ public final class ModeloEditorLienzo: ObservableObject {
     public func cerrar() {
         editor.cerrado()
         guardarAhora()
+    }
+
+    /// Como estaba el fichero la ultima vez que se miro (solo en la cola).
+    private nonisolated(unsafe) var visto: AlDiaLector.Sello?
+
+    /// **Ensena lo que otro dejo en el fichero con el lienzo abierto** (la
+    /// sincronizacion, quien dibuja a la vez). Barato: mira la fecha y solo
+    /// lee si cambio. Con algo a medias aqui, se vuelve a mirar despues.
+    func traerDelDisco() {
+        let editor = self.editor
+        colaGuardar.async { [weak self] in
+            guard let self else { return }
+            let sello = AlDiaLector.sello(editor.ruta())
+            guard sello != self.visto else { return }
+            guard !editor.sinGuardar() else { return }
+            let trajo = (try? editor.traerDelDisco()) ?? false
+            // Con algo elegido o el dedo puesto dice que no: se mira otra vez.
+            if trajo || !editor.porTraer() { self.visto = sello }
+            guard trajo else { return }
+            DispatchQueue.main.async {
+                self.fotosReleidas = false
+                self.refrescarBarra()
+                self.vista?.setNeedsDisplay()
+            }
+        }
     }
 
     /// En la cola de fondo: escribe y, si escribio, avisa en el principal.
