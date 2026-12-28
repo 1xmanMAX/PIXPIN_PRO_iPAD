@@ -884,7 +884,9 @@ fn por_dentro<D: Disco + ?Sized, F: Read + Write>(
     // **Y al final, mirarlo todo** si toca (una vez al dia): ya esta todo
     // pasado, y si se corta o cede el paso no se pierde nada. Quien pregunto
     // esta esperando delante: esa la deja para la automatica.
-    if solo.is_none() && !preguntado && s.empezar_la_verificacion() {
+    // Con la automatica apagada no la haria nadie: va aqui, si son todos.
+    let nadie_mas = s.verifica_tambien_a_mano && elegidos.len() >= ids.len();
+    if solo.is_none() && (!preguntado || nadie_mas) && s.empezar_la_verificacion() {
         s.ceder_si_toca()?;
         progreso(Trabajo::solo(format!(
             "{rotulo}Comprobando que todo sigue igual en {}…",

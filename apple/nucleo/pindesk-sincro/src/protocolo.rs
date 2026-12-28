@@ -2730,7 +2730,11 @@ pub struct Sesion<'a, D: Disco + ?Sized, F: Read + Write> {
     pub puerto_del_otro: u32,
     /// Lo que paso de un lado a otro en esta vuelta, con su resumen:
     /// `m:<chat>:<clave>` y `f:<chat>:<ruta>`.
-    pasados: HashMap<String, String>,
+    /// Vive mas que la conexion: ver [`crate::tras_corte::Cortes::pasados`].
+    pub pasados: HashMap<String, String>,
+    /// La vuelta a mano hace tambien la verificacion del dia: con la
+    /// automatica apagada no la haria nadie.
+    pub verifica_tambien_a_mano: bool,
     conocidos: HashMap<String, ArchivoInfo>,
     chat_de_la_vuelta: String,
     terminada: bool,
@@ -3015,6 +3019,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
                 desfase,
                 puerto_del_otro: hola.puerto,
                 pasados: HashMap::new(),
+                verifica_tambien_a_mano: false,
                 conocidos: HashMap::new(),
                 chat_de_la_vuelta: String::new(),
                 terminada: false,
@@ -3160,6 +3165,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
                 desfase: hola.reloj - (antes + despues) / 2,
                 puerto_del_otro: hola.puerto,
                 pasados: HashMap::new(),
+                verifica_tambien_a_mano: false,
                 conocidos: HashMap::new(),
                 chat_de_la_vuelta: String::new(),
                 terminada: false,
@@ -3297,6 +3303,23 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
     /// [Sesion::enviados] + [Sesion::recibidos].
     pub fn por_el_cable(&self) -> u64 {
         self.canal.enviados_por_el_cable() + self.canal.recibidos_por_el_cable()
+    }
+
+    /// **Lo acordado, con lo que paso despues y aun no se ha cerrado**
+    /// ([`crate::tras_corte::Cortes::pasados`]): para saber quien se movio.
+    fn con_lo_pasado(
+        &self,
+        tipo: &str,
+        chat: &str,
+        mut base: BTreeMap<String, String>,
+    ) -> BTreeMap<String, String> {
+        let de = format!("{tipo}:{chat}:");
+        for (k, r) in &self.pasados {
+            if let Some(k) = k.strip_prefix(&de) {
+                base.insert(k.to_string(), r.clone());
+            }
+        }
+        base
     }
 
     /// Manda `p` y recuerda que es lo que se esta pidiendo.
@@ -3836,8 +3859,8 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
         let pasos = diferencia::plan_con(
             &lista_mia,
             &lista_suya,
-            &base.mensajes.a_btree(),
-            &recuerdo,
+            &self.con_lo_pasado("m", chat, base.mensajes.a_btree()),
+            &self.con_lo_pasado("m", chat, recuerdo),
             true,
         );
         let pasos = self.lo_devuelto_gana(chat, pasos, &suyos)?;
@@ -3963,7 +3986,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
             .filter(|a| cambiados.contains(a.sena.as_str()))
             .cloned()
             .collect();
-        let acordado = mia.mensajes.a_btree();
+        let acordado = self.con_lo_pasado("m", chat, mia.mensajes.a_btree());
         let pasos = diferencia::plan_con(&lista_mia, &r.apuntes, &acordado, &acordado, true);
         let por_sena = |l: Vec<Apunte>| -> HashMap<String, Apunte> {
             l.into_iter().map(|a| (a.sena.clone(), a)).collect()
@@ -4420,7 +4443,7 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
             .map(|a| (a.ruta.clone(), a.clone()))
             .collect();
         let mios: HashMap<String, ArchivoInfo> = self.mis_archivos(&chat)?.into_iter().collect();
-        let acordado = traducir(&prep.base.archivos, &mios, &suyos);
+        let acordado = self.con_lo_pasado("f", &chat, traducir(&prep.base.archivos, &mios, &suyos));
         Ok(PreparadoArchivos {
             suyos_en_orden: en_orden,
             ..self.planear_archivos(chat, acordado, mios, suyos)
@@ -5295,6 +5318,10 @@ impl<'a, D: Disco + ?Sized, F: Read + Write> Sesion<'a, D, F> {
             .cursor;
         d.guardar_objetos_de_base(chat, &base);
         d.guardar_base(&otro, chat, &base)?;
+        // Ya esta en lo acordado: desde aqui manda eso.
+        let suyos = [format!("m:{chat}:"), format!("f:{chat}:")];
+        self.pasados
+            .retain(|k, _| !suyos.iter().any(|s| k.starts_with(s)));
         d.apuntar_vez(&otro, ahora)?;
         if let Some(n) = n_antes {
             let cursor = entero.then(|| diario::Cursor {

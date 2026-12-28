@@ -86,6 +86,7 @@ pub mod grupo;
 pub mod hex;
 pub mod invitacion;
 pub mod kotlin;
+pub mod lectura_por_delante;
 pub mod lista_de_elegir;
 pub mod medidas;
 pub mod mensajes;

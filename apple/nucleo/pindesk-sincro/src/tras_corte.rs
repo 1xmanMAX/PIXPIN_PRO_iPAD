@@ -13,7 +13,7 @@
 //! demas, diciendo que quedo fuera. Lo apartado se vuelve a intentar en la
 //! vuelta siguiente: aqui no se guarda nada.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Lo que se le estaba pidiendo al otro.
 #[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -84,6 +84,12 @@ pub struct Cortes {
     sin_culpable: u32,
     cuenta: BTreeMap<Culpable, u32>,
     pub apartado: Apartado,
+    /// **Lo que ya quedo igual en los dos y aun no esta en lo acordado**
+    /// (Android 744455ab): `m:<chat>:<codigo>` o `f:<chat>:<ruta>` → su
+    /// resumen. Vive aqui y no en la conexion: si se corta antes de cerrar un
+    /// chat y alguien toca algo que acababa de pasar, la conexion siguiente
+    /// sabe quien lo toco. Pasa de `Sesion::pasados` a la siguiente.
+    pub pasados: HashMap<String, String>,
 }
 
 impl Cortes {
