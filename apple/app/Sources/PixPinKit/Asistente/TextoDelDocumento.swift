@@ -74,6 +74,27 @@ struct TextoDelDocumento: Equatable, Sendable {
         "resume", "resumen", "resumir", "resumelo", "explica", "explicame", "dime", "todo", "puedes", "quiero", "hazme",
     ]
 
+    /// Si lo que se pide es un resumen del documento entero.
+    static func esResumen(_ pregunta: String) -> Bool {
+        let p = plegar(pregunta)
+        return p.count < 80 && ["resum", "puntos mas importantes", "de que va", "de que trata", "ideas principales"].contains { p.contains($0) }
+    }
+
+    /// El documento en partes de `letras` como mucho, en su orden.
+    func enPartes(de letras: Int) -> [[Trozo]] {
+        var salida: [[Trozo]] = []
+        var van = 0
+        for t in trozos {
+            if salida.isEmpty || van + t.texto.count > letras {
+                salida.append([])
+                van = 0
+            }
+            salida[salida.count - 1].append(t)
+            van += t.texto.count
+        }
+        return salida
+    }
+
     /// **Lo que se manda con la pregunta**, en el orden del documento y sin
     /// pasar de `caben` letras: entero si cabe; si no, los trozos con las
     /// palabras de la pregunta (las raras pesan mas) y, si la pregunta es

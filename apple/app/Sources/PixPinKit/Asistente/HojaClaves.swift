@@ -41,13 +41,14 @@ struct HojaClaves: View {
             Form {
                 Section {
                     Picker("Quién contesta", selection: Binding(get: { motor }, set: elegir)) {
+                        if hayApple { Text("Apple (gratis, sin clave)").tag(QuienContesta.apple) }
                         Text("Claude Haiku (nube)").tag("claude")
                         Text("DeepSeek (nube)").tag("deepseek")
-                        Text(hayApple ? "Apple Intelligence (en el \(esteAparato))" : "En el \(esteAparato) (necesita Apple Intelligence)")
+                        Text("Automático")
                             .tag("")
                     }
                 } footer: {
-                    Text("La nube recibe lo que preguntas y lo que le adjuntas. La clave es tuya y se guarda cifrada en este \(esteAparato).")
+                    Text("Automático: tu clave y, sin ella, la de Apple. La nube recibe lo que preguntas y lo que le adjuntas. La clave es tuya y se guarda cifrada en este \(esteAparato).")
                 }
                 ForEach(ProveedorNube.todos) { p in
                     seccion(p)
@@ -141,7 +142,7 @@ struct HojaClaves: View {
         ModeloAsistente.instalarLaNube()
         hayBrave = ClaveDeBrave.hay
         motor = (try? almacen.nucleo.ajustes().asistenteMotor) ?? ""
-        hayApple = motorAppleDisponible()
+        hayApple = EstadoDeLaIaDeApple.hay
         for p in ProveedorNube.todos {
             guardadas[p.id] = iaClaveEnmascarada(proveedorId: p.id)
         }

@@ -7,8 +7,9 @@
 //!   "claude" | "deepseek"` es Claude Haiku 5.5 o DeepSeek V4.1 Flash (los
 //!   modelos que fija `pindesk_ia::nube`) con la clave del Llavero; vacio o
 //!   el `local` de antes, la nube que tenga clave, y sin ninguna, Claude
-//!   ([`eleccion_con`]). Apple Intelligence (Foundation Models) no pasa por
-//!   aqui: lo decide Swift (`ModeloAsistente`) cuando no hay clave.
+//!   ([`eleccion_con`]). La IA de Apple de sus servidores
+//!   ([`crate::ia_apple`]) contesta con `motor = "apple"` o sin clave ni
+//!   cuenta; la del aparato, en la que esto no cabe, la lleva Swift.
 //! - **Pensar** (`pensar`): lo de los ajustes o, en automatico, solo las
 //!   tareas complejas (`pindesk_ia::complejidad`), con la vuelta de planear,
 //!   la hoja de trabajo de la conversacion y el reinicio del contexto al
@@ -158,6 +159,16 @@ fn motor_de_vision(nucleo: &Nucleo) -> Option<Arc<dyn Motor>> {
 /// principal.
 #[uniffi::export]
 pub fn ia_que_motor(ajustes: AjustesIa) -> MotorIa {
+    if ajustes.motor == crate::ia_apple::ID
+        && let Some(m) = crate::ia_apple::motor(0)
+    {
+        return MotorIa {
+            proveedor: crate::ia_apple::ID.into(),
+            nombre: m.nombre().into(),
+            modelo: String::new(),
+            con_clave: false,
+        };
+    }
     let p = eleccion(&ajustes.motor);
     MotorIa {
         proveedor: p.id().into(),
@@ -387,26 +398,18 @@ pub fn ia_turno(
     let pensar = pindesk_ia::complejidad::decidir(ajustes.pensar, &pedido);
     // Con Jev, el rapido o el fuerte segun el pedido (Windows e51da39).
     let motor = match nucleo.as_deref() {
-        Some(n) => {
+        Some(n) if motor.ventana_propia().is_none() => {
             let conversacion: Vec<(bool, String)> =
                 peticion.historial.iter().map(|m| (m.del_usuario, m.texto.clone())).collect();
             crate::jev::modelo::segun_jev(n.ruta(), "", motor, eleccion(&ajustes.motor), pensar, &pedido, &conversacion)
         }
-        None => motor,
+        _ => motor,
     };
-    let nube = true;
-    let entorno = Entorno {
-        nombre,
-        nube,
-        pensar,
-        ventana: VENTANA_NUBE,
-        cada: Duration::from_millis(super::CADA_TANDA_MS),
-        guardar_con: None,
-    };
+    let entorno = Entorno::de(motor.as_ref(), nombre, pensar, None);
     let mut ejecutor = EjecutorDelMac::nuevo(peticion.adjuntos.clone(), peticion.desfase_ms)
         .con_app(app)
         .con_nucleo(nucleo)
-        .en_la_nube(nube);
+        .en_la_nube(true);
     turno_con(motor.as_ref(), &entorno, peticion, &mut ejecutor, oyente.as_ref(), &corte)
 }
 
@@ -417,6 +420,14 @@ pub fn ia_turno(
 /// aviso para el usuario.
 pub(crate) fn motor_del_turno(a: &AjustesIa, pedido: &str) -> Result<(Arc<dyn Motor>, String), ErrorNucleo> {
     let p = eleccion(&a.motor);
+    // La IA de Apple, si se eligio o si no hay otra.
+    if (a.motor == crate::ia_apple::ID
+        || (claves::leer(p).is_none() && crate::cuenta::motor_por_el_servidor().is_none()))
+        && let Some(m) = crate::ia_apple::motor(crate::ia_apple::VENTANA_DEL_ASISTENTE)
+    {
+        let nombre = m.nombre().to_string();
+        return Ok((m, nombre));
+    }
     match motor_de_la_nube(a, p, pedido) {
         Ok(m) => Ok((m, p.nombre().to_string())),
         Err(aviso) if es_orden_rapida(pedido) => {
@@ -478,6 +489,23 @@ pub(crate) struct Entorno {
     /// El motor con el que se guarda en segundo plano lo que el reinicio
     /// deja de mandar a la memoria de largo plazo (el del turno).
     pub guardar_con: Option<Arc<dyn Motor>>,
+}
+
+impl Entorno {
+    /// Lo de siempre con Claude o DeepSeek; con un motor al que le cabe poco
+    /// ([`Motor::ventana_propia`]), su ventana y lo justo.
+    pub(crate) fn de(motor: &dyn Motor, nombre: String, pensar: bool, guardar_con: Option<Arc<dyn Motor>>) -> Entorno {
+        let propia = motor.ventana_propia();
+        Entorno {
+            nombre,
+            nube: propia.is_none(),
+            // Planear es otra peticion: con un tope al dia, no se gasta en eso.
+            pensar: pensar && propia.is_none(),
+            ventana: propia.unwrap_or(VENTANA_NUBE),
+            cada: Duration::from_millis(super::CADA_TANDA_MS),
+            guardar_con: guardar_con.filter(|_| propia.is_none()),
+        }
+    }
 }
 
 /// Lo que se va juntando de los eventos (Windows, `turno::Recogido`).
@@ -849,7 +877,9 @@ pub const DIARIO: &str = "diario-del-asistente.jsonl";
 /// El nombre corto del motor para el diario: «Claude Haiku», «DeepSeek»,
 /// «Local» (Windows, `nube::nombre_corto`).
 fn nombre_corto(nombre: &str, nube: bool) -> &'static str {
-    if !nube {
+    if nombre.starts_with("Apple") {
+        "Apple"
+    } else if !nube {
         "Local"
     } else if nombre.to_lowercase().contains("deepseek") {
         "DeepSeek"

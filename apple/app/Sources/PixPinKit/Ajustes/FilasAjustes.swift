@@ -384,9 +384,9 @@ public enum FilasAjustes {
             // «Quién contesta» en dos tarjetas grandes (Windows 0751610e,
             // Android 597ac3c5): Claude en naranja y DeepSeek en azul.
             toml(.asistente, Lengua.t("ajustes2-g-quien-contesta"), "asistente-motor", Lengua.t("ajustes2-asistente-motor"),
-                 "Contesta por internet con tu clave: Claude o DeepSeek. Sin clave, Apple Intelligence (si este \(esteAparato) la tiene).",
+                 "La de Apple es gratis (si este \(esteAparato) la tiene). Claude y DeepSeek contestan por internet con tu clave.",
                  \.asistenteMotor) { get, set in
-                .vista { m in AnyView(TarjetasDeQuienContesta(elegido: get(m) == "deepseek" ? "deepseek" : "claude") { set(m, $0) }) }
+                .vista { m in AnyView(TarjetasDeQuienContesta(elegido: QuienContesta.elegido(get(m))) { set(m, $0) }) }
             },
             FilaAjuste(id: "asistente-claves", seccion: .asistente, grupo: Lengua.t("ajustes2-g-claves"), titulo: "Claves de la nube",
                        ayuda: "Se guardan en el Llavero de este \(esteAparato), nunca en claro. Sácalas en console.anthropic.com o platform.deepseek.com.",
@@ -735,13 +735,41 @@ struct SelectorDeIdioma: View {
 }
 
 
-/// **Quién contesta**: Claude o DeepSeek, en dos tarjetas del mismo ancho; la
-/// elegida con borde de su color, fondo tenido y marca.
+/// Quien contesta de verdad con lo que dicen los ajustes: sin elegir, la nube
+/// que tenga clave y, sin ninguna, la de Apple.
+enum QuienContesta {
+    static let apple = "apple"
+
+    static func elegido(_ ajuste: String) -> String {
+        let v = iaQueMotor(ajustes: AjustesIa(motor: ajuste, pensar: nil, documentosALaNube: ""))
+        return !v.conClave && EstadoDeLaIaDeApple.hay ? apple : v.proveedor
+    }
+}
+
+/// **Quién contesta**: la de Apple (gratis), si el aparato la tiene, y debajo
+/// Claude y DeepSeek en dos tarjetas del mismo ancho; la elegida con borde de su
+/// color, fondo tenido y marca.
 struct TarjetasDeQuienContesta: View {
     let elegido: String
     let elegir: (String) -> Void
+    private let apple = EstadoDeLaIaDeApple.hay ? EstadoDeLaIaDeApple.ahora() : nil
+
+    init(elegido: String, elegir: @escaping (String) -> Void) {
+        self.elegido = elegido
+        self.elegir = elegir
+    }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let apple {
+                tarjeta(QuienContesta.apple, "Apple", apple.texto, Color(hex: 0x34C759))
+                if let ampliar = apple.ampliar { Button("Ver cómo tener más…", action: ampliar).buttonStyle(.borderless) }
+            }
+            lasDeClave
+        }
+    }
+
+    private var lasDeClave: some View {
         HStack(spacing: 10) {
             tarjeta("claude", "Claude", Lengua.t("ajustes2-proveedor-claude-desc"), Color(hex: 0xD97757))
             tarjeta("deepseek", "DeepSeek", Lengua.t("ajustes2-proveedor-deepseek-desc"), Color(hex: 0x4D6BFE))

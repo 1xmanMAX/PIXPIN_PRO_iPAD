@@ -45,8 +45,12 @@ No se los des a nadie ni los escribas en un chat. GitHub no los enseña ni los p
 - `PINDESK_CLAVE_ESRI`: la clave del mapa de satélite. El servidor abierto de Esri es para uso personal; una
   app que se vende usa su clave de **ArcGIS Location Platform** (location.arcgis.com, gratis hasta 2 millones
   de trozos de mapa al mes). Sin ella, la versión de la App Store no ofrece el satélite.
-- `PINDESK_NUBE_APPLE` = `YES`: solo cuando Apple te dé el permiso de Private Cloud Compute y lo marques en el
-  identificador. Antes, la firma fallaría.
+- `PINDESK_NUBE_APPLE` = `YES`: la IA grande de Apple (Private Cloud Compute), gratis para ti y para quien usa la app.
+  1. Inscríbete en el **App Store Small Business Program** (hace falta, y menos de 2 millones de primeras descargas).
+  2. Pide el permiso en developer.apple.com/contact/request/private-cloud-compute/ (con la cuenta titular).
+  3. Cuando lo den, márcalo en el App ID **PinDesk** y pon la variable. Antes, la firma fallaría.
+  Funciona en TestFlight. Pide iOS 27 y un aparato con Apple Intelligence; cada persona tiene un tope al día que Apple
+  no publica. Sin permiso, sin tope o sin iOS 27, contesta la del aparato.
 
 - `PINDESK_ICLOUD` = `YES`: cuando hayas hecho el apartado siguiente.
 

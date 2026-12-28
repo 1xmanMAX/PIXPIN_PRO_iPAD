@@ -21,9 +21,13 @@ struct CabeceraDelAsistente: View {
     @State private var rotuloJev: String?
 
     static let motores: [(id: String, nombre: String)] = [("claude", "Claude Haiku"), ("deepseek", "DeepSeek")]
+    /// La de Apple, delante, si este aparato la tiene.
+    static var ofrecidos: [(id: String, nombre: String)] {
+        (EstadoDeLaIaDeApple.hay ? [(QuienContesta.apple, "Apple")] : []) + motores
+    }
 
     static func nombre(de motor: String) -> String {
-        motores.first { $0.id == motor }?.nombre ?? "Claude Haiku"
+        motor == QuienContesta.apple ? "Apple" : motores.first { $0.id == motor }?.nombre ?? "Claude Haiku"
     }
 
     var body: some View {
@@ -32,7 +36,7 @@ struct CabeceraDelAsistente: View {
         // izquierda la pastilla del modelo. Sin sitio, solo el «+».
         HStack(spacing: 8) {
             Menu {
-                ForEach(Self.motores, id: \.id) { m in
+                ForEach(Self.ofrecidos, id: \.id) { m in
                     Button {
                         elegir(m.id)
                     } label: {
@@ -49,6 +53,13 @@ struct CabeceraDelAsistente: View {
             .buttonStyle(.borderless)
             .fixedSize()
             .help("Quién contesta (el mismo ajuste que Ajustes → Asistente)")
+            // Hablar de viva voz: contesta hablando.
+            Button { LlamadaConIa.llamar(nucleo: almacen.nucleo) } label: {
+                Image(systemName: "waveform").font(.caption).padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Color.accentColor.opacity(0.15), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Hablar con el asistente")
             ViewThatFits(in: .horizontal) {
                 botonNuevo(conRotulo: true)
                 botonNuevo(conRotulo: false)
@@ -77,9 +88,7 @@ struct CabeceraDelAsistente: View {
             // Vacio (o el `local` de antes): la nube que tenga clave, como al
             // contestar (`iaQueMotor`).
             let id = (try? almacen.nucleo.ajustes().asistenteMotor) ?? ""
-            motor = await Task.detached(priority: .utility) {
-                iaQueMotor(ajustes: AjustesIa(motor: id, pensar: nil, documentosALaNube: "")).proveedor
-            }.value
+            motor = await Task.detached(priority: .utility) { QuienContesta.elegido(id) }.value
             // El modelo que eligio Jev se mira cada poco (es leer memoria).
             while !Task.isCancelled {
                 rotuloJev = jevRotuloDelModelo(chat: chat) ?? jevRotuloDelModelo(chat: "")

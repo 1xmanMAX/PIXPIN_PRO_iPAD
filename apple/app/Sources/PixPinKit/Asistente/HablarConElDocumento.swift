@@ -104,6 +104,8 @@ struct HojaHablarConElDocumento: View {
     @State private var leido: TextoDelDocumento?
     @State private var leyendo = true
     @State private var quien: QuienDelDocumento?
+    /// Se eligio en el menu: entonces contesta siempre ese.
+    @State private var aMano = false
     @State private var pueden: [QuienDelDocumento] = []
     @State private var poniendoClave = false
     /// La charla de voz: al acabar de contestar, vuelve a escuchar.
@@ -157,7 +159,7 @@ struct HojaHablarConElDocumento: View {
     private var menuDeQuien: some View {
         Menu {
             ForEach(pueden, id: \.self) { q in
-                Button { quien = q } label: {
+                Button { quien = q; aMano = true } label: {
                     if q == quien { Label(nombre(q), systemImage: "checkmark") } else { Text(nombre(q)) }
                 }
             }
@@ -251,7 +253,8 @@ struct HojaHablarConElDocumento: View {
     private var aDondeVa: String {
         switch quien {
         case .apple(.aparato): "Contesta el modelo de este \(esteAparato). El documento no sale de él."
-        case .apple(.servidor): "Contesta Apple en su nube privada: se le manda el texto del documento para contestar y no lo guarda."
+        case .apple(.servidor): "Contesta Apple en su nube privada: se le manda el texto del documento para contestar y no lo guarda." + (aMano || !AppleQueContesta.aparato.disponible ? ""
+                : " Los resúmenes los hace este \(esteAparato), sin mandar nada.")
         case .nube: "Contesta \(modelo.motor?.nombre ?? "la nube") con tu clave: se le manda el texto del documento."
         case nil: ""
         }
@@ -309,7 +312,8 @@ struct HojaHablarConElDocumento: View {
         turno = Task {
             switch quien {
             case let .apple(a):
-                await modelo.preguntarAlDocumento(p, leido, nombre: doc.nombre, con: a)
+                let suyo = aMano ? a : ModeloAsistente.quienDeApple(p, letras: leido.letras) { $0.disponible } ?? a
+                await modelo.preguntarAlDocumento(p, leido, nombre: doc.nombre, con: suyo, siNo: [.servidor, .aparato].first { $0 != suyo && $0.disponible })
             case .nube:
                 modelo.adjuntarParaHablar(doc.url, nombre: doc.nombre)
                 await modelo.enviar(p)

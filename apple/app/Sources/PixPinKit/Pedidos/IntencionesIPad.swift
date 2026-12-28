@@ -331,25 +331,50 @@ public struct AbrirProyecto: AppIntent {
     }
 }
 
+/// **Hablar con el asistente por Siri**: contesta con la voz de Siri, sin
+/// abrir la app, y sigue la charla hasta que se despidan (`CharlaConSiri`).
 public struct PreguntarAlAsistente: AppIntent {
     public static let title: LocalizedStringResource = "Preguntar al asistente"
     public static let description = IntentDescription(
-        "Le pide algo al asistente de PinDesk y dice lo que contesta.")
-    public static let openAppWhenRun: Bool = true
+        "Le pide algo al asistente de PinDesk, dice lo que contesta y sigue la conversación.")
+    public static let openAppWhenRun: Bool = false
 
-    @Parameter(title: "Pregunta")
+    @Parameter(title: "Pregunta", requestValueDialog: "¿Qué necesitas?")
     public var texto: String
+
+    @Parameter(title: "Seguir conversando", default: true)
+    public var seguir: Bool
 
     public init() {}
 
     public static var parameterSummary: some ParameterSummary {
-        Summary("Preguntar \(\.$texto) al asistente")
+        Summary("Preguntar \(\.$texto) al asistente") {
+            \.$seguir
+        }
     }
 
     @MainActor
-    public func perform() async throws -> some IntentResult {
-        hacerPedido("asistente", ["texto": .texto(texto)])
-        return .result()
+    public func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
+        var dicho = ""
+        do {
+            let charla = try await CharlaConSiri.empezar(nucleo: AccionesApp.compartidas.nucleo())
+            var frase = texto
+            dicho = try await charla.contestar(frase)
+            for _ in 1 ..< CharlaConSiri.vueltas where seguir {
+                if charla.acabada(tras: frase) { break }
+                // Lo dice y se queda escuchando. Callarse o cancelar la acaba.
+                guard let otra = try? await $texto.requestValue("\(dicho)") else {
+                    await charla.colgar()
+                    return .result(value: dicho, dialog: "Hasta luego.")
+                }
+                frase = otra
+                dicho = try await charla.contestar(frase)
+            }
+            await charla.colgar()
+        } catch {
+            dicho = ModeloAsistente.texto(de: error)
+        }
+        return .result(value: dicho, dialog: "\(dicho)")
     }
 }
 

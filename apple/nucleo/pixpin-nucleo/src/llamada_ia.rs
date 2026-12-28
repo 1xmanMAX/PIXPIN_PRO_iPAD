@@ -203,18 +203,26 @@ impl Nucleo {
         desfase_ms: i64,
     ) -> Result<Arc<LlamadaIa>, ErrorNucleo> {
         let p = crate::asistente::turno::eleccion_publica(&ajustes.motor);
-        let rapido: Arc<dyn Motor> = match claves::leer(p) {
-            Some(clave) => Arc::new(MotorNube::nuevo(p, clave).ligero()),
-            // Sin clave propia, con la cuenta: por el servidor de PinDesk
-            // (Windows `llamada_con_ia.rs`).
-            None => Arc::new(
-                crate::cuenta::motor_por_el_servidor()
-                    .ok_or_else(|| ErrorNucleo::Asistente {
-                        detalle: format!("Falta la clave de {}", p.nombre()),
-                    })?
-                    .ligero(),
-            ),
+        // La IA de Apple (gratis), si se eligio o si no hay otra: aqui cabe
+        // hasta en la del aparato.
+        let apple = || crate::ia_apple::motor(0).map(|m| m as Arc<dyn Motor>);
+        let de_la_nube = || -> Option<Arc<dyn Motor>> {
+            match claves::leer(p) {
+                Some(clave) => Some(Arc::new(MotorNube::nuevo(p, clave).ligero())),
+                // Sin clave propia, con la cuenta: por el servidor de PinDesk
+                // (Windows `llamada_con_ia.rs`).
+                None => crate::cuenta::motor_por_el_servidor()
+                    .map(|m| Arc::new(m.ligero()) as Arc<dyn Motor>),
+            }
         };
+        let rapido = if ajustes.motor == crate::ia_apple::ID {
+            apple().or_else(de_la_nube)
+        } else {
+            de_la_nube().or_else(apple)
+        }
+        .ok_or_else(|| ErrorNucleo::Asistente {
+            detalle: format!("Falta la clave de {}", p.nombre()),
+        })?;
         let fuente = FuenteDelMac {
             nucleo: Arc::clone(&self),
             desfase_ms,

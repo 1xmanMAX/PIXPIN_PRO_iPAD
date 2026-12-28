@@ -103,11 +103,18 @@ static CANCELAR: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
 fn proveedor_real(motor: &str) -> (Box<dyn ProveedorDeIa + Send>, Disponibilidad) {
     use pindesk_ia::nube::{MotorNube, claves};
     let p = crate::asistente::turno::eleccion_publica(motor);
-    let nombre = p.nombre().to_string();
-    let m: Option<Arc<dyn pindesk_ia::motor::Motor>> = match claves::leer(p) {
+    let mut nombre = p.nombre().to_string();
+    let mut m: Option<Arc<dyn pindesk_ia::motor::Motor>> = match claves::leer(p) {
         Some(clave) => Some(Arc::new(MotorNube::nuevo(p, clave))),
         None => crate::cuenta::motor_por_el_servidor().map(|m| Arc::new(m) as Arc<dyn pindesk_ia::motor::Motor>),
     };
+    // La IA de Apple, si se eligio o si no hay otra.
+    if (m.is_none() || motor == crate::ia_apple::ID)
+        && let Some(apple) = crate::ia_apple::motor(crate::ia_apple::VENTANA_DEL_ASISTENTE)
+    {
+        nombre = apple.nombre().to_string();
+        m = Some(apple);
+    }
     let disp = if m.is_some() { Disponibilidad::Lista(nombre) } else { Disponibilidad::SinClave(nombre) };
     let d = disp.clone();
     let lee_pdf = p == pindesk_ia::nube::Proveedor::Claude;

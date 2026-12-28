@@ -39,7 +39,7 @@ use pindesk_sincro::anotado as an;
 use pindesk_sincro::disco::Disco;
 
 use super::chat::{self as ia_chat, Contestacion, EnVivo};
-use super::turno::{AjustesIa, AppIa, EjecutorDelMac, EnChat, Entorno, Extra, FotoIa, PeticionIa, RangoPaginas, VENTANA_NUBE};
+use super::turno::{AjustesIa, AppIa, EjecutorDelMac, EnChat, Entorno, Extra, FotoIa, PeticionIa, RangoPaginas};
 use super::{CorteIa, MensajeIa};
 use crate::chats::validar_chat;
 use crate::{ErrorNucleo, FichaChat, MensajeChat, Nucleo};
@@ -895,18 +895,14 @@ pub fn ia_turno_en_chat(
     // Con Jev, el rapido o el fuerte segun el pedido (Windows e51da39); la
     // pastilla del chat lo dice.
     let motor = motor.map(|(m, nombre)| {
+        if m.ventana_propia().is_some() {
+            return (m, nombre);
+        }
         let p = super::turno::eleccion_con(&ajustes.motor, |p| pindesk_ia::nube::claves::leer(p).is_some());
         (crate::jev::modelo::segun_jev(nucleo.ruta(), &chat, m, p, pensar, &pregunta, &[]), nombre)
     });
     let preparado = motor.map(|(motor, nombre)| {
-        let entorno = Entorno {
-            nombre,
-            nube: true,
-            pensar,
-            ventana: VENTANA_NUBE,
-            cada: Duration::from_millis(super::CADA_TANDA_MS),
-            guardar_con: Some(motor.clone()),
-        };
+        let entorno = Entorno::de(motor.as_ref(), nombre, pensar, Some(motor.clone()));
         (motor, entorno)
     });
     let (motor, entorno) = match preparado {
@@ -1013,7 +1009,9 @@ pub(crate) fn turno_en_chat_con(
     let ejecutor = EjecutorDelMac::nuevo(adjuntos, peticion.desfase_ms)
         .con_app(manos)
         .con_nucleo(Some(nucleo.clone()))
-        .en_la_nube(entorno.nube)
+        // Lo de Apple tambien sale del aparato: buscar en sus documentos
+        // pide el mismo permiso.
+        .en_la_nube(entorno.nube || motor.ventana_propia().is_some())
         .en_el_chat(EnChat::nuevo(nucleo.clone(), chat.clone(), destino));
     // Las dudas con opciones, en la tarjeta de la burbuja.
     let (b, c) = (burbuja.clone(), corte.clone());

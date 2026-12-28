@@ -123,12 +123,12 @@ public struct VistaAsistenteIPad: View {
                     .accessibilityLabel("Conversaciones")
             }
             Menu {
+                if EstadoDeLaIaDeApple.hay {
+                    Button { elegir(QuienContesta.apple) } label: { etiqueta("Apple (gratis)", QuienContesta.apple) }
+                }
                 Button { elegir("claude") } label: { etiqueta("Claude Haiku (nube)", "claude") }
                 Button { elegir("deepseek") } label: { etiqueta("DeepSeek (nube)", "deepseek") }
                 Divider()
-                // Sin modelo local (como Windows y el Mac): sin clave de la
-                // nube contesta Apple Intelligence, si este aparato la tiene.
-                Text("Sin clave: Apple Intelligence (en el \(esteAparato))")
                 Button { poniendoClave = true } label: { Label("Claves de la nube…", systemImage: "key") }
             } label: {
                 HStack(spacing: 6) {
