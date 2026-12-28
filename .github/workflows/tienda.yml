@@ -63,6 +63,7 @@ jobs:
           [[ "$PINDESK_NUMERO" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || { echo "::error::La version es de la forma 1.0.0"; exit 1; }
           [ "$(tr -d '[:space:]' < edicion.txt)" = completa ] || { echo "::error::La de la App Store sale de la edicion completa (main)"; exit 1; }
           python3 -c 'import json; d=json.load(open("xcode/Navegador/Recursos/manifest.json")); assert 0 < len(d["description"]) <= 112, "Apple rechaza la extension de Safari: su descripcion pasa de 112 letras"'
+          python3 herramientas/textos-de-atajos.py
           echo "PINDESK_COMPILACION=$(sed -n 's/.*CURRENT_PROJECT_VERSION: *"\([0-9]*\)".*/\1/p' xcode/project.yml).$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
           if [ "$SUBIR" = true ]; then
             for v in CLAVE_P8 CLAVE_ID EMISOR EQUIPO; do
