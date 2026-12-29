@@ -154,7 +154,7 @@ impl Nucleo {
         CompartidosEnDisco::nuevo(self.ruta())
     }
 
-    fn yo_compartido(&self) -> Result<compartidos::Yo, ErrorNucleo> {
+    pub(crate) fn yo_compartido(&self) -> Result<compartidos::Yo, ErrorNucleo> {
         let i = self.identidad()?;
         Ok(self.compartidos_en_disco().yo(&i.yo.id, &i.yo.nombre)?)
     }

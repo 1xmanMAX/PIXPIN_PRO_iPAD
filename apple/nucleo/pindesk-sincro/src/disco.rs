@@ -1818,6 +1818,13 @@ pub fn aplicar_en_lista(
                             .cloned()
                             .unwrap_or(Json::Nulo);
                         kotlin::poner(&mut n, "recuerdaEn", recuerda);
+                        for k in kotlin::AVISOS_QUE_VIAJAN {
+                            let mio = m.como_objeto().and_then(|o| o.obtener(k));
+                            let trae = n.como_objeto().is_some_and(|o| o.contiene(k));
+                            if let Some(v) = mio.filter(|_| !trae) {
+                                kotlin::poner(&mut n, k, v.clone());
+                            }
+                        }
                         salida.push(n);
                     }
                 }

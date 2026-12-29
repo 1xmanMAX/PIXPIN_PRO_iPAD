@@ -170,6 +170,30 @@ pub fn proyecto_de_texto(texto: &str) -> Option<Json> {
     normalizar_proyecto(&Json::analizar(texto).ok()?)
 }
 
+/// **La hora y como avisa, los que viajan** (iPhone y iPad): la llamada que
+/// pone una persona suena en todos los aparatos del chat. Los demas programas
+/// no los conocen y los tiran, asi que en el resumen comun no cuentan (cada
+/// vuelta por la Wi-Fi veria cambiado el mensaje) y, si no vienen, se quedan
+/// los de aqui ([crate::disco::aplicar_en_lista]). Quien si los compara es
+/// iCloud, donde solo hay aparatos de Apple ([resumen_con_avisos]).
+pub const AVISOS_QUE_VIAJAN: [&str; 2] = ["suenaEn", "avisaComo"];
+
+/// [resumen_de] contando ademas [AVISOS_QUE_VIAJAN].
+pub fn resumen_con_avisos(m: &Json) -> String {
+    let mut t = texto_de_base(m);
+    let solo = t.len();
+    for k in AVISOS_QUE_VIAJAN {
+        if let Some(v) = m.como_objeto().and_then(|o| o.obtener(k)) {
+            t.push_str(&canonico::de(&v.a_texto()));
+            t.push('\n');
+        }
+    }
+    if t.len() == solo {
+        return resumen_de(m);
+    }
+    canonico::sha256_hex(t.as_bytes())
+}
+
 /// `Disco.textoDeBase`: el mensaje sin lo que no cuenta (el recordatorio, que
 /// es de cada aparato, y dos de los codigos, que se ponen al sellar lo de
 /// antes y harian parecer cambiado todo lo ya sincronizado), canonico.
@@ -180,6 +204,9 @@ pub fn texto_de_base(m: &Json) -> String {
         if o.contiene(k) {
             o.poner(k, Json::Nulo);
         }
+    }
+    for k in AVISOS_QUE_VIAJAN {
+        o.quitar(k);
     }
     canonico::de(&Json::Objeto(o).a_texto())
 }
@@ -430,4 +457,32 @@ mod pruebas {
         assert_eq!(codigo_de("p:proyecto-1"), "VVT587BFCA");
         assert_eq!(codigo_de("h:hoja-7"), "2C8C39HXZ9");
     }
+
+    #[test]
+    fn la_hora_que_viaja_no_cuenta_para_los_demas_y_no_se_pierde() {
+        let sin = Json::analizar(DEL_MOVIL).unwrap();
+        let mut con = sin.clone();
+        poner(&mut con, "suenaEn", Json::numero(1_800_000_000_000));
+        poner(&mut con, "avisaComo", Json::analizar(r#"{"@mensaje":2}"#).unwrap());
+        assert_eq!(resumen_de(&con), resumen_de(&sin), "el movil calcula el mismo");
+        assert_eq!(resumen_con_avisos(&sin), resumen_de(&sin));
+        assert_ne!(resumen_con_avisos(&con), resumen_de(&sin));
+        // El movil lo cambia y lo devuelve sin lo que no conoce.
+        let mut suyo = sin.clone();
+        poner(&mut suyo, "texto", Json::cadena("cambiado"));
+        let chat = chat_de(&con);
+        let aplica = |hay: &Json, llega: &Json| {
+            crate::disco::aplicar_en_lista(vec![hay.clone()], &chat, std::slice::from_ref(llega), &Default::default())
+                .0
+                .remove(0)
+        };
+        let queda = aplica(&con, &suyo);
+        assert_eq!(cadena(&queda, "texto"), Some("cambiado"));
+        assert_eq!(numero(&queda, "suenaEn"), Some(1_800_000_000_000));
+        assert!(queda.como_objeto().unwrap().contiene("avisaComo"));
+        // Y si la trae, manda la que llega.
+        poner(&mut suyo, "suenaEn", Json::numero(0));
+        assert_eq!(numero(&aplica(&con, &suyo), "suenaEn"), Some(0));
+    }
+
 }

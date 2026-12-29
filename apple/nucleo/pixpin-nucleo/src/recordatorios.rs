@@ -37,6 +37,7 @@ use std::path::Path;
 
 use pindesk_proyecto::almacen::{self, Indice};
 use pindesk_proyecto::cuaderno::{self, Mensaje};
+use pindesk_proyecto::hora_del_mensaje::{self, leer as hora_de, poner as poner_hora, quitar as quitar_hora};
 use pindesk_proyecto::mini;
 
 use crate::chats::validar_chat;
@@ -45,10 +46,6 @@ use crate::tareas::{
     id_de_recordatorio, puede_ser_lista, sin_marca,
 };
 use crate::{ErrorNucleo, Nucleo};
-
-/// El nombre del campo en el JSONL. Es el de Android y **no se traduce ni se
-/// renombra**: es un dato guardado que ya viaja entre aparatos.
-pub const CAMPO: &str = "recuerdaEn";
 
 /// Lo que se pospone con «+10 min» (`notificaciones::POSPONER_MIN`).
 pub const POSPONER_MIN: u32 = 10;
@@ -97,30 +94,6 @@ pub(crate) struct ContextoDeAvisos {
     pub ahora_utc: i64,
 }
 
-/// La hora que tiene puesta un mensaje, si tiene alguna.
-///
-/// Se descarta lo que no sea un entero: el campo lo escribe otro aparato y
-/// una cadena o un `null` ahi significan «no hay hora», no un fallo.
-pub fn hora_de(m: &Mensaje) -> Option<i64> {
-    m.resto.get(CAMPO)?.as_i64()
-}
-
-/// Le pone (o le cambia) la hora a un mensaje. No escribe en disco.
-pub fn poner_hora(m: &mut Mensaje, cuando_utc_ms: i64) {
-    m.resto
-        .insert(CAMPO.to_string(), serde_json::Value::from(cuando_utc_ms));
-}
-
-/// Le quita la hora.
-///
-/// Se **borra la clave** en vez de dejarla a `null` para que el mensaje
-/// vuelva a ser byte a byte lo que era: el resumen de sincronizacion es un
-/// hash del JSON canonico, y un `"recuerdaEn": null` colgando haria viajar
-/// el mensaje entero en cada vuelta.
-pub fn quitar_hora(m: &mut Mensaje) -> bool {
-    m.resto.remove(CAMPO).is_some()
-}
-
 /// El recordatorio de un mensaje, si lo tiene (sin el chat).
 fn de_un_mensaje(m: &Mensaje) -> Option<(String, i64, String)> {
     Some((m.id.clone(), hora_de(m)?, m.resumen()))
@@ -151,7 +124,7 @@ fn de_una_lista(m: &Mensaje, desfase_local_ms: i64) -> Vec<(String, i64, String,
 /// Una linea que puede llevar un recordatorio. Lo que no, se salta sin
 /// leerla como JSON.
 fn puede_recordar(linea: &str) -> bool {
-    linea.contains(CAMPO) || (puede_ser_lista(linea) && linea.contains(RELOJ))
+    hora_del_mensaje::puede(linea) || (puede_ser_lista(linea) && linea.contains(RELOJ))
 }
 
 /// Los recordatorios de un cuaderno, en el orden del fichero.
@@ -176,7 +149,7 @@ fn del_cuaderno(
             continue;
         }
         if let Some((id, cuando, texto)) = de_un_mensaje(&m) {
-            let nivel = crate::avisos_de_tareas::como_avisa(&cx.niveles, &id);
+            let nivel = crate::avisos_de_tareas::como_avisa(&cx.niveles, &m);
             v.push(RecordatorioMac {
                 chat: ficha.id.clone(),
                 nombre_chat: ficha.nombre.clone(),
@@ -191,7 +164,7 @@ fn del_cuaderno(
         if es_lista(&m) {
             use pindesk_frase::avisos::{self, Nivel};
             for (id, cuando, texto, indice, sin) in de_una_lista(&m, desfase_local_ms) {
-                let nivel = avisos::nivel(&cx.niveles, &m.id, &sin, cx.de_serie);
+                let nivel = crate::avisos_de_tareas::nivel_de(&cx.niveles, &m, &sin, cx.de_serie);
                 let tarea = TareaRecordada {
                     lista: m.id.clone(),
                     indice,
@@ -486,6 +459,7 @@ impl Nucleo {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    use hora_del_mensaje::PROPIA as CAMPO;
 
     fn nota(id: &str, cuando: Option<i64>, texto: &str) -> Mensaje {
         let mut m = Mensaje {
@@ -512,9 +486,10 @@ mod pruebas {
     }
 
     #[test]
-    fn quitar_la_hora_deja_el_mensaje_como_estaba_y_no_un_nulo_colgando() {
+    fn quitar_una_hora_de_antes_deja_el_mensaje_como_estaba_y_no_un_nulo_colgando() {
         let limpio = serde_json::to_string(&nota("m1", None, "hola")).unwrap();
-        let mut m = nota("m1", Some(7), "hola");
+        let mut m = nota("m1", None, "hola");
+        m.resto.insert(CAMPO.into(), 7.into());
         assert!(quitar_hora(&mut m));
         assert_eq!(serde_json::to_string(&m).unwrap(), limpio);
         assert!(!quitar_hora(&mut m), "ya no habia nada que quitar");

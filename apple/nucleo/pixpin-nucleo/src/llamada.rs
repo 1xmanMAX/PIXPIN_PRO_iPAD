@@ -163,9 +163,11 @@ impl Nucleo {
         };
         let l = de_un_cuaderno(&c, self.ruta(), &chat, &mensaje, |r| self.resolver(&chat, r));
         // Un video corto solo llama si se eligio.
-        let video = c.mensajes.iter().any(|m| m.id == mensaje && es_video_corto(m));
-        if video && self.como_avisa_mensaje(mensaje) != 2 {
-            return Ok(None);
+        if let Some(m) = c.mensajes.iter().find(|m| m.id == mensaje && es_video_corto(m)) {
+            use crate::avisos_de_tareas::{como_avisa, niveles};
+            if como_avisa(&niveles(self.ruta()), m) != 2 {
+                return Ok(None);
+            }
         }
         Ok(l)
     }

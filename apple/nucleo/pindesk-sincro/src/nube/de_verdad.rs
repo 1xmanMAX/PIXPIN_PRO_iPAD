@@ -178,6 +178,7 @@ fn max_y_ana_por_la_nube_de_referencia() {
         ahora,
         retencion: &NadaRetenido,
         bajar,
+        avisos: false,
     };
     vuelta_de_chat(&max, &nmax, "p1", &op(30, false)).unwrap();
     let espacio = super::espacio_compartido(&ymax.id, "p1");

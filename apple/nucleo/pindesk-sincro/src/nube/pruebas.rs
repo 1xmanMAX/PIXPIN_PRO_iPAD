@@ -131,6 +131,7 @@ fn op<'a>(deltas: bool, ahora: i64, r: &'a dyn Retencion, bajar: bool) -> Opcion
         ahora,
         retencion: r,
         bajar,
+        avisos: false,
     }
 }
 

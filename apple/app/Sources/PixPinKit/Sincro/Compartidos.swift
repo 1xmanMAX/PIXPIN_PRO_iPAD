@@ -98,7 +98,16 @@ public final class ModeloCompartidos: ObservableObject {
 
     /// Quita a `id` de `chat` (o sale, si es uno mismo).
     public func quitar(chat: String, id: String) async {
+        if let c = ChatsPorICloud.compartidos.de(chat: chat), chats.first(where: { $0.chat == chat })?
+            .personas.first(where: { $0.id == id })?.soyYo == true {
+            // Salir de uno que va por iCloud: tambien de alli.
+            await ChatsPorICloud.compartidos.salir(c)
+            await trabajar("Hecho.") { _ = try? $0.quitarDeChatCompartido(chat: chat, id: id) }
+            await sincro?.refrescar()
+            return
+        }
         await trabajar("Hecho.") { _ = try $0.quitarDeChatCompartido(chat: chat, id: id) }
+        await ChatsPorICloud.compartidos.quitar(chat: chat, id: id)
         // iPad: si ya no queda ningun chat compartido (y no hay grupo), se
         // cierra la puerta; si quedan, sigue abierta.
         await sincro?.refrescar()
@@ -286,6 +295,8 @@ public struct VistaCompartidos: View {
     @State private var escaneando = false
     /// Un chat recien nacido compartido: se invita a el en cuanto se abre.
     @ObservedObject private var peticionInvitar = PeticionDeInvitar.compartida
+    /// Los que ademas van por iCloud.
+    @ObservedObject private var porICloud = ChatsPorICloud.compartidos
 
     public init(almacen: Almacen, sincro: Sincronizador?) {
         _almacen = ObservedObject(wrappedValue: almacen)
@@ -326,7 +337,8 @@ public struct VistaCompartidos: View {
             }
 
             Section(Lengua.t("cc-portada-titulo")) {
-                if modelo.chats.isEmpty {
+                ChatsDeICloudPorLlegar(yaEstan: Set(modelo.chats.map(\.chat)))
+                if modelo.chats.isEmpty, porICloud.chats.isEmpty {
                     Text("Ninguno todavía.").foregroundStyle(.secondary)
                 }
                 ForEach(modelo.chats, id: \.chat) { c in
@@ -336,7 +348,10 @@ public struct VistaCompartidos: View {
                             Spacer()
                             if c.estoyDentro {
                                 Button(Lengua.t("ajustes2-sec-sincro")) { Task { await modelo.sincronizar(c) } }
-                                if let ficha = c.ficha {
+                                if let ficha = c.ficha, porICloud.de(chat: c.chat) != nil {
+                                    Button("Personas…") { Task { await porICloud.invitar(ficha: ficha) } }
+                                        .disabled(porICloud.preparando != nil)
+                                } else if let ficha = c.ficha {
                                     Button("Invitar…") { Task { await modelo.invitar(ficha: ficha) } }
                                 }
                             } else {
@@ -345,19 +360,20 @@ public struct VistaCompartidos: View {
                         }
                         // Por donde va: la red local (lo de siempre) o la
                         // nube (Windows c5c94e4, `pintar_personas`).
-                        if c.estoyDentro {
-                            let modo = modelo.modos[c.chat] ?? .local
-                            Picker(TextosNube.modoTitulo, selection: Binding(
-                                get: { modo },
-                                set: { m in Task { await modelo.ponerModo(chat: c.chat, modo: m) } })) {
-                                Label(TextosNube.modoLocal, systemImage: "wifi").tag(ModoNube.local)
-                                Label(TextosNube.modoNube, systemImage: "icloud").tag(ModoNube.nube)
-                            }
-                            .pickerStyle(.segmented)
-                            Text(modo == .nube ? TextosNube.modoNubeDetalle : TextosNube.modoLocalDetalle)
+                        if c.estoyDentro, porICloud.de(chat: c.chat) != nil {
+                            Label("Por iCloud, y por la Wi‑Fi cuando estáis cerca. Las tareas, los avisos y las llamadas son de todas las personas del chat.",
+                                  systemImage: "icloud")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
+                        } else if c.estoyDentro {
+                            if ChatsPorICloud.disponible, let ficha = c.ficha {
+                                Button { Task { await porICloud.invitar(ficha: ficha) } } label: {
+                                    Label("Compartirlo también por iCloud", systemImage: "icloud")
+                                }
+                                .disabled(porICloud.preparando != nil)
+                            }
+                            if !ChatsPorICloud.disponible || modelo.hayNube { porDondeVa(c) }
                         }
                         ForEach(c.personas.filter(\.dentro), id: \.id) { p in
                             HStack {
@@ -389,6 +405,17 @@ public struct VistaCompartidos: View {
                     if let f = aCompartir { Task { await modelo.compartir(ficha: f) } }
                 }
                 .disabled(aCompartir == nil || modelo.trabajando)
+                if ChatsPorICloud.disponible {
+                    Button("Compartir por iCloud") {
+                        if let f = aCompartir {
+                            Task {
+                                await porICloud.invitar(ficha: f)
+                                await modelo.releer()
+                            }
+                        }
+                    }
+                    .disabled(aCompartir == nil || porICloud.preparando != nil)
+                }
             } header: {
                 Text("Compartir un chat")
             }
@@ -429,6 +456,7 @@ public struct VistaCompartidos: View {
             await modelo.releer()
             nombre = modelo.miNombre
         }
+        .onChange(of: porICloud.chats) { _, _ in Task { await modelo.releer() } }
         .onDisappear { modelo.cerrarInvitacion() }
         .navigationTitle(Lengua.t("cc-portada-titulo"))
         .fullScreenCover(isPresented: $escaneando) {
@@ -451,6 +479,22 @@ public struct VistaCompartidos: View {
                 quitando = nil
             }
         }
+    }
+
+    /// La red local o la nube propia.
+    @ViewBuilder private func porDondeVa(_ c: ChatCompartidoMac) -> some View {
+        let modo = modelo.modos[c.chat] ?? .local
+        Picker(TextosNube.modoTitulo, selection: Binding(
+            get: { modo },
+            set: { m in Task { await modelo.ponerModo(chat: c.chat, modo: m) } })) {
+            Label(TextosNube.modoLocal, systemImage: "wifi").tag(ModoNube.local)
+            Label(TextosNube.modoNube, systemImage: "icloud").tag(ModoNube.nube)
+        }
+        .pickerStyle(.segmented)
+        Text(modo == .nube ? TextosNube.modoNubeDetalle : TextosNube.modoLocalDetalle)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var textoDeQuitar: String {

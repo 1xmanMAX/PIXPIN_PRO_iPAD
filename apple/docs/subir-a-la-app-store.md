@@ -61,9 +61,15 @@ No se los des a nadie ni los escribas en un chat. GitHub no los enseña ni los p
    **Push Notifications** (son los avisos silenciosos con los que iCloud despierta tus otros aparatos).
 3. En **icloud.developer.apple.com** › CloudKit Database › ese contenedor › *Development* › Schema: importa
    `apple/docs/icloud-esquema.ckdb`, o crea a mano los tipos `Chat` y `Pieza`, los dos con los mismos tres campos:
-   `cabeza` (*Encrypted String*), `datos` (*Encrypted Bytes*) y `fichero` (*Asset*).
+   `cabeza` (*Encrypted String*), `datos` (*Encrypted Bytes*) y `fichero` (*Asset*). El fichero trae además
+   `cloudkit.share`, el tipo de Apple para las invitaciones: comprueba que sale en la lista. Si la consola no lo acepta
+   en el fichero, importa solo los otros dos; Apple crea ese tipo al compartir por primera vez en *Development*.
 4. **Deploy Schema Changes** a *Production*. Sin este paso, TestFlight y la App Store dicen que el tipo no existe.
 5. La variable `PINDESK_ICLOUD` = `YES`.
+
+Con esto salen dos cosas: **Sincronizar con iCloud** (tus aparatos) y **Chat compartido por iCloud** (con otras
+personas, hasta 100, en iPhone y iPad). Lo compartido ocupa el iCloud de quien lo comparte. Para probarlo hacen falta
+dos cuentas de iCloud distintas, las dos con la app de TestFlight.
 
 ## 6. Subir
 

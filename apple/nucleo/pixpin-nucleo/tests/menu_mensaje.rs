@@ -128,11 +128,11 @@ fn la_descripcion_se_pone_se_cambia_y_se_quita() {
 }
 
 #[test]
-fn quitar_la_hora_deja_el_mensaje_como_estaba() {
-    // `recordatorios`: se borra la clave, no se deja a `null`, para que el
-    // resumen de sincronizar no cambie.
+fn quitar_la_hora_la_quita_tambien_en_los_demas() {
+    // `hora_del_mensaje`: la del aparato se borra (no se deja a `null`) y la
+    // que viaja queda a cero, que es como se enteran los demas.
     let mut m = mensaje(Clase::Nota, None);
-    let antes = serde_json::to_string(&m).unwrap();
+    let antes = m.resto.clone();
     assert!(chats::aplicar(
         &mut m,
         &CambioMensaje::Recordar {
@@ -143,7 +143,9 @@ fn quitar_la_hora_deja_el_mensaje_como_estaba() {
     let puesta = serde_json::to_string(&m).unwrap();
     assert!(puesta.contains("\"recuerdaEn\":1758351600000"), "{puesta}");
     assert!(chats::aplicar(&mut m, &CambioMensaje::Recordar { cuando: None }));
-    assert_eq!(serde_json::to_string(&m).unwrap(), antes);
+    assert_eq!(chats::hora_de_recordar(&m), None);
+    assert_eq!(m.resto.remove("suenaEn"), Some(0.into()));
+    assert_eq!(m.resto, antes);
     // Caso negativo: quitar lo que no hay no cambia nada; una cadena no es
     // una hora.
     assert!(!chats::aplicar(&mut m, &CambioMensaje::Recordar { cuando: None }));

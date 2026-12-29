@@ -46,7 +46,7 @@ pub fn de(
 ) -> Vec<Proximo> {
     let mut v = Vec::new();
     for m in mensajes.iter().filter(|m| !m.en_buzon) {
-        if let Some(r) = m.resto.get("recuerdaEn").and_then(|v| v.as_i64())
+        if let Some(r) = crate::hora_del_mensaje::leer(m)
             && r > ahora_utc
         {
             let nombre = m.nombre.strip_suffix(".m4a").unwrap_or(&m.nombre).trim();

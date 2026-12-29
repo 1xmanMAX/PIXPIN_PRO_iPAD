@@ -115,11 +115,11 @@ mod pruebas {
         std::fs::write(&f, "x").unwrap();
         let m = n.adjuntar(chat.clone(), f.display().to_string(), None).unwrap();
         assert!(n.llamada_secreta(chat.clone(), m.id.clone()).unwrap().is_none());
-        n.poner_mensaje_llama(m.id.clone(), true).unwrap();
+        n.poner_mensaje_llama(chat.clone(), m.id.clone(), true).unwrap();
         let l = n.llamada_secreta(chat.clone(), m.id.clone()).unwrap().expect("llama");
         assert!(l.audio.ends_with(".mp4"));
         assert_eq!(l.nombre, "Mensaje de vídeo");
-        n.poner_mensaje_llama(m.id.clone(), false).unwrap();
+        n.poner_mensaje_llama(chat.clone(), m.id.clone(), false).unwrap();
         assert!(n.llamada_secreta(chat, m.id).unwrap().is_none());
         let _ = std::fs::remove_dir_all(&r);
     }
