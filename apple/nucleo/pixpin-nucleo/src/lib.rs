@@ -174,6 +174,7 @@ pub mod figuras_propias;
 pub mod funciones_que_uso;
 pub mod horario;
 pub mod informe_de_fallo;
+pub mod ia_apple;
 pub mod llamada_ia;
 pub mod memoria_de_clase;
 pub mod navegar;

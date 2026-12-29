@@ -354,6 +354,13 @@ pub trait Motor: Send + Sync {
         false
     }
 
+    /// **Lo que le cabe, si es poco** (la IA de Apple): el turno va con las
+    /// herramientas del pedido, lo hablado recortado y sin vueltas de mas.
+    /// `None`: el de la nube de siempre.
+    fn ventana_propia(&self) -> Option<u32> {
+        None
+    }
+
     /// **Si ve imagenes** (15-oct, los ojos del lienzo: `ojos.rs`). Claude
     /// y DeepSeek si. Sin vision, el turno no ofrece
     /// `ver_lienzo` ni revisa lo dibujado.

@@ -253,8 +253,10 @@ public final class AsistenteEnElChat: ObservableObject {
         guard let inicio else { return }
         almacen.anadir([inicio.respuesta], en: chat)
         if case .apple = motor, !orden {
-            await conApple(inicio, pregunta: m, chat: chat, almacen: almacen)
-            return
+            // Lo sencillo, el del aparato; lo demas (o si no puede), la nube.
+            let hay = iaAppleConHerramientas()
+            let sencillo = hay && AppleQueContesta.aparato.disponible && iaAppleSencillo(pedido: m.texto)
+            if !hay || sencillo, await conApple(inicio, pregunta: m, chat: chat, almacen: almacen, avisa: !hay) { return }
         }
         await contestar(inicio, chat: chat, almacen: almacen, corte: corte)
     }
@@ -348,7 +350,8 @@ public final class AsistenteEnElChat: ObservableObject {
 
     /// **Con Apple Intelligence** (no pasa por Rust): la respuesta entera y,
     /// si dibujo, su lienzo.
-    private func conApple(_ inicio: InicioIa, pregunta m: MensajeChat, chat: String, almacen: Almacen) async {
+    /// `false`: no contesto y no dejo nada escrito.
+    private func conApple(_ inicio: InicioIa, pregunta m: MensajeChat, chat: String, almacen: Almacen, avisa: Bool) async -> Bool {
         let nucleo = almacen.nucleo
         let historial = (almacen.mensajes[chat] ?? [])
             .filter { $0.clase == "NOTA" && $0.id != m.id && $0.id != inicio.respuesta.id && !$0.texto.isEmpty }
@@ -367,16 +370,19 @@ public final class AsistenteEnElChat: ObservableObject {
                 texto = r.texto
                 lienzo = r.lienzo
             } else {
+                guard avisa else { return false }
                 texto = ModeloAsistente.textoSinMotor
             }
         } catch {
-            texto = "⚠️ " + ModeloAsistente.texto(de: error)
+            guard avisa else { return false }
+            texto = "⚠️ " + IaDeAppleIPad.enPalabras(error)
         }
         let nota = inicio.respuesta.id
         let hecho = try? await Task.detached(priority: .userInitiated) {
             try nucleo.iaResponder(chat: chat, nota: nota, texto: texto, lienzo: lienzo)
         }.value
         if let hecho { await acabar(hecho, chat: chat, almacen: almacen) }
+        return true
     }
 
     // MARK: Lo pensado

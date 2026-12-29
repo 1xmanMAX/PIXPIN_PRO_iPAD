@@ -234,15 +234,19 @@ enum AppleQueContesta: String, Sendable {
         }
     }
 
+    /// Si esta version lleva el permiso de Apple para su nube privada
+    /// (`com.apple.developer.private-cloud-compute`: solo la de la tienda,
+    /// cuando lo den).
+    static var conNube: Bool {
+        (Bundle.main.object(forInfoDictionaryKey: "PinDeskNubeDeApple") as? String)?.uppercased() == "YES"
+    }
+
     /// Si contesta ahora mismo.
     var disponible: Bool {
         switch self {
         case .aparato: return motorAppleDisponible()
         case .servidor:
-            // Sin el permiso de Apple (`com.apple.developer.private-cloud-compute`,
-            // que solo lleva la version de la tienda cuando lo den) ni se mira.
-            guard (Bundle.main.object(forInfoDictionaryKey: "PinDeskNubeDeApple") as? String)?.uppercased() == "YES"
-            else { return false }
+            guard Self.conNube else { return false }
             #if compiler(>=6.4) && canImport(FoundationModels)
             if #available(iOS 27, macOS 27, *) { return ServidorDeApple.disponible }
             #endif
@@ -260,6 +264,24 @@ enum ServidorDeApple {
         return m.isAvailable && !m.quotaUsage.isLimitReached
     }
 
+    /// Si por hoy se acabo lo gratis.
+    static var gastado: Bool {
+        let m = PrivateCloudComputeLanguageModel()
+        return m.isAvailable && m.quotaUsage.isLimitReached
+    }
+
+    /// Cuando vuelve lo gratis: «hoy a las 18:00», «mañana a las 9:00».
+    static var vuelve: String? {
+        PrivateCloudComputeLanguageModel().quotaUsage.resetDate.map {
+            $0.formatted(.relative(presentation: .named)) + " (" + $0.formatted(date: .omitted, time: .shortened) + ")"
+        }
+    }
+
+    /// Lo que ofrece Apple para tener mas (iCloud+), si ofrece algo.
+    static func ampliar() -> (() -> Void)? {
+        PrivateCloudComputeLanguageModel().quotaUsage.limitIncreaseSuggestion.map { s in { s.show() } }
+    }
+
     static func hablar(_ instrucciones: String, _ pedido: String,
                        alTexto: @escaping @Sendable (String) -> Void) async throws -> String {
         let sesion = LanguageModelSession(model: PrivateCloudComputeLanguageModel(), instructions: instrucciones)
@@ -272,6 +294,28 @@ enum ServidorDeApple {
     }
 }
 #endif
+
+/// Como esta la IA de Apple, para Ajustes.
+struct EstadoDeLaIaDeApple {
+    var texto: String
+    var ampliar: (() -> Void)?
+
+    /// Si este aparato tiene alguna.
+    static var hay: Bool { AppleQueContesta.servidor.disponible || AppleQueContesta.aparato.disponible }
+
+    static func ahora() -> EstadoDeLaIaDeApple {
+        #if compiler(>=6.4) && canImport(FoundationModels)
+        if #available(iOS 27, macOS 27, *), AppleQueContesta.conNube, ServidorDeApple.gastado {
+            return EstadoDeLaIaDeApple(texto: "Por hoy se acabó la nube gratis" + (ServidorDeApple.vuelve.map { "; vuelve \($0)" } ?? "")
+                + ". Mientras, contesta la de este \(esteAparato).", ampliar: ServidorDeApple.ampliar())
+        }
+        #endif
+        if AppleQueContesta.servidor.disponible {
+            return EstadoDeLaIaDeApple(texto: "Gratis y sin clave. La nube privada de Apple, que no guarda nada; con un tope al día.")
+        }
+        return EstadoDeLaIaDeApple(texto: "Gratis y sin clave. En este \(esteAparato), también sin internet; para cosas sencillas.")
+    }
+}
 
 /// Un turno sin herramientas: `alTexto` recibe la respuesta entera hasta ahi
 /// cada vez que crece. Se corta cancelando la tarea.

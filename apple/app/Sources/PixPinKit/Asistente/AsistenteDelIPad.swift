@@ -43,6 +43,8 @@ public enum AsistenteDelIPad {
                 // no habia empezado se vuelve a lanzar.
                 await almacen.cargarChats()
                 await AsistenteEnElChat.compartido.retomarAlArrancar(almacen)
+                // Lo que se pidio hablando con Siri y la app cerrada.
+                CharlaConSiri.hacerLoPendiente(almacen)
             }
         }
     }

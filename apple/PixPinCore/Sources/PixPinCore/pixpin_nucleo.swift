@@ -7892,6 +7892,303 @@ public func FfiConverterTypeHojaDeCalculo_lower(_ value: HojaDeCalculo) -> UInt6
 
 
 /**
+ * **Los modelos de Apple**, implementado en Swift (Foundation Models).
+ */
+public protocol IaDeApple: AnyObject, Sendable {
+    
+    /**
+     * El mejor que puede contestar ahora; `None`: ninguno (sin Apple
+     * Intelligence, apagado o en un idioma que no habla).
+     */
+    func puede()  -> ApplePuede?
+    
+    /**
+     * Una vuelta del turno: espera a que acabe o a que pida herramientas.
+     */
+    func completar(peticion: PeticionDeApple, trozos: TrozosDeApple) throws  -> RespuestaDeApple
+    
+    /**
+     * El turno acabo: lo que quedara esperando se suelta.
+     */
+    func acabar(turno: UInt64) 
+    
+}
+/**
+ * **Los modelos de Apple**, implementado en Swift (Foundation Models).
+ */
+open class IaDeAppleImpl: IaDeApple, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_pixpin_nucleo_fn_clone_iadeapple(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_pixpin_nucleo_fn_free_iadeapple(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * El mejor que puede contestar ahora; `None`: ninguno (sin Apple
+     * Intelligence, apagado o en un idioma que no habla).
+     */
+open func puede() -> ApplePuede?  {
+    return try!  FfiConverterOptionTypeApplePuede.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_iadeapple_puede(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Una vuelta del turno: espera a que acabe o a que pida herramientas.
+     */
+open func completar(peticion: PeticionDeApple, trozos: TrozosDeApple)throws  -> RespuestaDeApple  {
+    return try  FfiConverterTypeRespuestaDeApple_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_iadeapple_completar(
+            self.uniffiCloneHandle(),
+        FfiConverterTypePeticionDeApple_lower(peticion),
+        FfiConverterTypeTrozosDeApple_lower(trozos),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * El turno acabo: lo que quedara esperando se suelta.
+     */
+open func acabar(turno: UInt64)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_iadeapple_acabar(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(turno),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceIaDeApple {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceIaDeApple = UniffiVTableCallbackInterfaceIaDeApple(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeIaDeApple.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface IaDeApple: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeIaDeApple.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface IaDeApple: handle missing in uniffiClone")
+            }
+        },
+        puede: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> ApplePuede? in
+                guard let uniffiObj = try? FfiConverterTypeIaDeApple.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.puede(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterOptionTypeApplePuede.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        completar: { (
+            uniffiHandle: UInt64,
+            peticion: RustBuffer,
+            trozos: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> RespuestaDeApple in
+                guard let uniffiObj = try? FfiConverterTypeIaDeApple.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.completar(
+                     peticion: try FfiConverterTypePeticionDeApple_lift(peticion),
+                     trozos: try FfiConverterTypeTrozosDeApple_lift(trozos)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterTypeRespuestaDeApple_lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeErrorNucleo_lower
+            )
+        },
+        acabar: { (
+            uniffiHandle: UInt64,
+            turno: UInt64,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeIaDeApple.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.acabar(
+                     turno: try FfiConverterUInt64.lift(turno)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceIaDeApple> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceIaDeApple>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitIaDeApple() {
+    uniffi_pixpin_nucleo_fn_init_callback_vtable_iadeapple(UniffiCallbackInterfaceIaDeApple.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeIaDeApple: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<IaDeApple>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = IaDeApple
+
+    public static func lift(_ handle: UInt64) throws -> IaDeApple {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return IaDeAppleImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: IaDeApple) -> UInt64 {
+         if let rustImpl = value as? IaDeAppleImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> IaDeApple {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: IaDeApple, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeIaDeApple_lift(_ handle: UInt64) throws -> IaDeApple {
+    return try FfiConverterTypeIaDeApple.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeIaDeApple_lower(_ value: IaDeApple) -> UInt64 {
+    return FfiConverterTypeIaDeApple.lower(value)
+}
+
+
+
+
+
+
+/**
  * **La puerta de una invitacion** (`invitacion::Puerta` de
  * `pindesk_sincro`, sin su hilo que sondea cada 100 ms: aqui `accept`
  * bloquea en un hilo de Swift y se despierta al cerrar). Atiende la
@@ -31500,6 +31797,153 @@ public func FfiConverterTypeTransporteApp_lower(_ value: TransporteApp) -> UInt6
 
 
 
+
+
+/**
+ * Por donde llega el texto mientras se escribe.
+ */
+public protocol TrozosDeAppleProtocol: AnyObject, Sendable {
+    
+    /**
+     * Si aun lo esperan.
+     */
+    func sigue()  -> Bool
+    
+    /**
+     * Texto nuevo. `false`: ya nadie lo quiere, se puede parar.
+     */
+    func texto(nuevo: String)  -> Bool
+    
+}
+/**
+ * Por donde llega el texto mientras se escribe.
+ */
+open class TrozosDeApple: TrozosDeAppleProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_pixpin_nucleo_fn_clone_trozosdeapple(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_pixpin_nucleo_fn_free_trozosdeapple(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Si aun lo esperan.
+     */
+open func sigue() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_trozosdeapple_sigue(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Texto nuevo. `false`: ya nadie lo quiere, se puede parar.
+     */
+open func texto(nuevo: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_trozosdeapple_texto(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(nuevo),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTrozosDeApple: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = TrozosDeApple
+
+    public static func lift(_ handle: UInt64) throws -> TrozosDeApple {
+        return TrozosDeApple(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: TrozosDeApple) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TrozosDeApple {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: TrozosDeApple, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTrozosDeApple_lift(_ handle: UInt64) throws -> TrozosDeApple {
+    return try FfiConverterTypeTrozosDeApple.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTrozosDeApple_lower(_ value: TrozosDeApple) -> UInt64 {
+    return FfiConverterTypeTrozosDeApple.lower(value)
+}
+
+
+
+
 /**
  * Lo que puede ir en un hueco.
  */
@@ -34006,6 +34450,75 @@ public func FfiConverterTypeApilado_lift(_ buf: RustBuffer) throws -> Apilado {
 #endif
 public func FfiConverterTypeApilado_lower(_ value: Apilado) -> RustBuffer {
     return FfiConverterTypeApilado.lower(value)
+}
+
+
+/**
+ * Quien de Apple contesta ahora mismo.
+ */
+public struct ApplePuede: Equatable, Hashable {
+    /**
+     * Lo que le cabe, en fichas.
+     */
+    public var ventana: UInt32
+    /**
+     * «Apple (nube privada)».
+     */
+    public var nombre: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Lo que le cabe, en fichas.
+         */ventana: UInt32, 
+        /**
+         * «Apple (nube privada)».
+         */nombre: String) {
+        self.ventana = ventana
+        self.nombre = nombre
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ApplePuede: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeApplePuede: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ApplePuede {
+        return
+            try ApplePuede(
+                ventana: FfiConverterUInt32.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ApplePuede, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.ventana, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApplePuede_lift(_ buf: RustBuffer) throws -> ApplePuede {
+    return try FfiConverterTypeApplePuede.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApplePuede_lower(_ value: ApplePuede) -> RustBuffer {
+    return FfiConverterTypeApplePuede.lower(value)
 }
 
 
@@ -52319,6 +52832,70 @@ public func FfiConverterTypeHerramientaAutomatizacion_lower(_ value: Herramienta
 }
 
 
+public struct HerramientaDeApple: Equatable, Hashable {
+    public var nombre: String
+    public var descripcion: String
+    /**
+     * Su JSON Schema.
+     */
+    public var parametros: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(nombre: String, descripcion: String, 
+        /**
+         * Su JSON Schema.
+         */parametros: String) {
+        self.nombre = nombre
+        self.descripcion = descripcion
+        self.parametros = parametros
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension HerramientaDeApple: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHerramientaDeApple: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HerramientaDeApple {
+        return
+            try HerramientaDeApple(
+                nombre: FfiConverterString.read(from: &buf), 
+                descripcion: FfiConverterString.read(from: &buf), 
+                parametros: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HerramientaDeApple, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.descripcion, into: &buf)
+        FfiConverterString.write(value.parametros, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHerramientaDeApple_lift(_ buf: RustBuffer) throws -> HerramientaDeApple {
+    return try FfiConverterTypeHerramientaDeApple.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHerramientaDeApple_lower(_ value: HerramientaDeApple) -> RustBuffer {
+    return FfiConverterTypeHerramientaDeApple.lower(value)
+}
+
+
 /**
  * Una herramienta de un conector, para su casilla en Ajustes.
  */
@@ -56004,6 +56581,70 @@ public func FfiConverterTypeListaTareas_lower(_ value: ListaTareas) -> RustBuffe
 }
 
 
+public struct LlamadaDeApple: Equatable, Hashable {
+    public var id: String
+    public var nombre: String
+    /**
+     * El JSON de los argumentos.
+     */
+    public var argumentos: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, nombre: String, 
+        /**
+         * El JSON de los argumentos.
+         */argumentos: String) {
+        self.id = id
+        self.nombre = nombre
+        self.argumentos = argumentos
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LlamadaDeApple: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLlamadaDeApple: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LlamadaDeApple {
+        return
+            try LlamadaDeApple(
+                id: FfiConverterString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                argumentos: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LlamadaDeApple, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterString.write(value.argumentos, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLlamadaDeApple_lift(_ buf: RustBuffer) throws -> LlamadaDeApple {
+    return try FfiConverterTypeLlamadaDeApple.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLlamadaDeApple_lower(_ value: LlamadaDeApple) -> RustBuffer {
+    return FfiConverterTypeLlamadaDeApple.lower(value)
+}
+
+
 /**
  * Una llamada que sonar: el audio, quien «llama» y de que mensaje es (para
  * volver a llamar mas tarde).
@@ -58088,6 +58729,90 @@ public func FfiConverterTypeMensajeChat_lift(_ buf: RustBuffer) throws -> Mensaj
 #endif
 public func FfiConverterTypeMensajeChat_lower(_ value: MensajeChat) -> RustBuffer {
     return FfiConverterTypeMensajeChat.lower(value)
+}
+
+
+public struct MensajeDeApple: Equatable, Hashable {
+    /**
+     * `system`, `user`, `assistant`, `tool`.
+     */
+    public var rol: String
+    public var texto: String
+    public var foto: FotoIa?
+    /**
+     * Las herramientas que pidio (del asistente).
+     */
+    public var llamadas: [LlamadaDeApple]
+    /**
+     * A que llamada responde (de una herramienta).
+     */
+    public var idLlamada: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * `system`, `user`, `assistant`, `tool`.
+         */rol: String, texto: String, foto: FotoIa?, 
+        /**
+         * Las herramientas que pidio (del asistente).
+         */llamadas: [LlamadaDeApple], 
+        /**
+         * A que llamada responde (de una herramienta).
+         */idLlamada: String?) {
+        self.rol = rol
+        self.texto = texto
+        self.foto = foto
+        self.llamadas = llamadas
+        self.idLlamada = idLlamada
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MensajeDeApple: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMensajeDeApple: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MensajeDeApple {
+        return
+            try MensajeDeApple(
+                rol: FfiConverterString.read(from: &buf), 
+                texto: FfiConverterString.read(from: &buf), 
+                foto: FfiConverterOptionTypeFotoIa.read(from: &buf), 
+                llamadas: FfiConverterSequenceTypeLlamadaDeApple.read(from: &buf), 
+                idLlamada: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MensajeDeApple, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.rol, into: &buf)
+        FfiConverterString.write(value.texto, into: &buf)
+        FfiConverterOptionTypeFotoIa.write(value.foto, into: &buf)
+        FfiConverterSequenceTypeLlamadaDeApple.write(value.llamadas, into: &buf)
+        FfiConverterOptionString.write(value.idLlamada, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMensajeDeApple_lift(_ buf: RustBuffer) throws -> MensajeDeApple {
+    return try FfiConverterTypeMensajeDeApple.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMensajeDeApple_lower(_ value: MensajeDeApple) -> RustBuffer {
+    return FfiConverterTypeMensajeDeApple.lower(value)
 }
 
 
@@ -63356,6 +64081,80 @@ public func FfiConverterTypePestanaFicha_lower(_ value: PestanaFicha) -> RustBuf
 }
 
 
+public struct PeticionDeApple: Equatable, Hashable {
+    /**
+     * Las peticiones de un mismo turno llevan el mismo: la sesion que espera
+     * el resultado de una herramienta sigue por donde iba.
+     */
+    public var turno: UInt64
+    public var mensajes: [MensajeDeApple]
+    public var herramientas: [HerramientaDeApple]
+    public var maxTokens: UInt32
+    public var pensar: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Las peticiones de un mismo turno llevan el mismo: la sesion que espera
+         * el resultado de una herramienta sigue por donde iba.
+         */turno: UInt64, mensajes: [MensajeDeApple], herramientas: [HerramientaDeApple], maxTokens: UInt32, pensar: Bool) {
+        self.turno = turno
+        self.mensajes = mensajes
+        self.herramientas = herramientas
+        self.maxTokens = maxTokens
+        self.pensar = pensar
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PeticionDeApple: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeticionDeApple: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeticionDeApple {
+        return
+            try PeticionDeApple(
+                turno: FfiConverterUInt64.read(from: &buf), 
+                mensajes: FfiConverterSequenceTypeMensajeDeApple.read(from: &buf), 
+                herramientas: FfiConverterSequenceTypeHerramientaDeApple.read(from: &buf), 
+                maxTokens: FfiConverterUInt32.read(from: &buf), 
+                pensar: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PeticionDeApple, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.turno, into: &buf)
+        FfiConverterSequenceTypeMensajeDeApple.write(value.mensajes, into: &buf)
+        FfiConverterSequenceTypeHerramientaDeApple.write(value.herramientas, into: &buf)
+        FfiConverterUInt32.write(value.maxTokens, into: &buf)
+        FfiConverterBool.write(value.pensar, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeticionDeApple_lift(_ buf: RustBuffer) throws -> PeticionDeApple {
+    return try FfiConverterTypePeticionDeApple.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeticionDeApple_lower(_ value: PeticionDeApple) -> RustBuffer {
+    return FfiConverterTypePeticionDeApple.lower(value)
+}
+
+
 /**
  * **Lo que se le pide** en un turno.
  */
@@ -67009,6 +67808,60 @@ public func FfiConverterTypeRepasoDeGrupos_lift(_ buf: RustBuffer) throws -> Rep
 #endif
 public func FfiConverterTypeRepasoDeGrupos_lower(_ value: RepasoDeGrupos) -> RustBuffer {
     return FfiConverterTypeRepasoDeGrupos.lower(value)
+}
+
+
+public struct RespuestaDeApple: Equatable, Hashable {
+    public var texto: String
+    public var llamadas: [LlamadaDeApple]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(texto: String, llamadas: [LlamadaDeApple]) {
+        self.texto = texto
+        self.llamadas = llamadas
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RespuestaDeApple: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRespuestaDeApple: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RespuestaDeApple {
+        return
+            try RespuestaDeApple(
+                texto: FfiConverterString.read(from: &buf), 
+                llamadas: FfiConverterSequenceTypeLlamadaDeApple.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RespuestaDeApple, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.texto, into: &buf)
+        FfiConverterSequenceTypeLlamadaDeApple.write(value.llamadas, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRespuestaDeApple_lift(_ buf: RustBuffer) throws -> RespuestaDeApple {
+    return try FfiConverterTypeRespuestaDeApple.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRespuestaDeApple_lower(_ value: RespuestaDeApple) -> RustBuffer {
+    return FfiConverterTypeRespuestaDeApple.lower(value)
 }
 
 
@@ -86236,6 +87089,30 @@ fileprivate struct FfiConverterOptionTypeAnuncioBonjour: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeApplePuede: FfiConverterRustBuffer {
+    typealias SwiftType = ApplePuede?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeApplePuede.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeApplePuede.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeArchivoLlegando: FfiConverterRustBuffer {
     typealias SwiftType = ArchivoLlegando?
 
@@ -93248,6 +94125,31 @@ fileprivate struct FfiConverterSequenceTypeHerramientaAutomatizacion: FfiConvert
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeHerramientaDeApple: FfiConverterRustBuffer {
+    typealias SwiftType = [HerramientaDeApple]
+
+    public static func write(_ value: [HerramientaDeApple], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeHerramientaDeApple.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [HerramientaDeApple] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [HerramientaDeApple]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeHerramientaDeApple.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeHerramientaDeConector: FfiConverterRustBuffer {
     typealias SwiftType = [HerramientaDeConector]
 
@@ -93798,6 +94700,31 @@ fileprivate struct FfiConverterSequenceTypeListaTareas: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeLlamadaDeApple: FfiConverterRustBuffer {
+    typealias SwiftType = [LlamadaDeApple]
+
+    public static func write(_ value: [LlamadaDeApple], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLlamadaDeApple.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LlamadaDeApple] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LlamadaDeApple]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLlamadaDeApple.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeMarcaDeNota: FfiConverterRustBuffer {
     typealias SwiftType = [MarcaDeNota]
 
@@ -94040,6 +94967,31 @@ fileprivate struct FfiConverterSequenceTypeMensajeChat: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeMensajeChat.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeMensajeDeApple: FfiConverterRustBuffer {
+    typealias SwiftType = [MensajeDeApple]
+
+    public static func write(_ value: [MensajeDeApple], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMensajeDeApple.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MensajeDeApple] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MensajeDeApple]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMensajeDeApple.read(from: &buf))
         }
         return seq
     }
@@ -100127,6 +101079,42 @@ public func rejillaDelLibro(ruta: String, hoja: UInt32, columnas: UInt32, filas:
 })
 }
 /**
+ * Si el asistente entero puede contestar con Apple (el de sus servidores).
+ */
+public func iaAppleConHerramientas() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_ia_apple_con_herramientas(uniffiCallStatus
+    )
+})
+}
+/**
+ * **Si el pedido es rapido y sencillo** (el usuario, 28-dic-2026: «la version
+ * en el celular, para funciones rapidas y sencillas»): charlar, resumir,
+ * traducir o corregir un texto que va en el mensaje y las preguntas cortas.
+ * Eso lo hace el modelo del aparato, al momento y sin gastar el tope del dia
+ * de la nube. No: lo que use herramientas, haya que pensar o sea un dato (el
+ * modelo pequeno se los inventa).
+ */
+public func iaAppleSencillo(pedido: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_ia_apple_sencillo(
+        FfiConverterString.lower(pedido),uniffiCallStatus
+    )
+})
+}
+/**
+ * Lo pone la app al arrancar.
+ */
+public func instalarIaDeApple(ia: IaDeApple)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_instalar_ia_de_apple(
+        FfiConverterTypeIaDeApple_lower(ia),uniffiCallStatus
+    )
+}
+}
+/**
  * **Al arrancar**: pone la carpeta (`<datos>/registros`), el gancho del
  * panico (que guarda el informe y sigue con el gancho de antes), recoge el
  * apunta en el registro si la sesion anterior no se cerro bien y abre la
@@ -103544,6 +104532,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_rejilla_del_libro() != 18163) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_func_ia_apple_con_herramientas() != 32547) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_ia_apple_sencillo() != 7260) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_instalar_ia_de_apple() != 39905) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_func_informe_al_arrancar() != 23237) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -106283,6 +107280,21 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_semanahorario_soltar() != 54008) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_iadeapple_puede() != 13880) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_iadeapple_completar() != 58866) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_iadeapple_acabar() != 60606) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_trozosdeapple_sigue() != 4524) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_trozosdeapple_texto() != 390) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_reunionjev_a_la_nota() != 58316) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -107636,6 +108648,7 @@ private let initializationResult: InitializationResult = {
     uniffiCallbackInitAvanceDeMemoria()
     uniffiCallbackInitBovedaMac()
     uniffiCallbackInitFrasesDeLlamada()
+    uniffiCallbackInitIaDeApple()
     uniffiCallbackInitLlaveroApp()
     uniffiCallbackInitManosAutomatizacion()
     uniffiCallbackInitNavegadorMac()

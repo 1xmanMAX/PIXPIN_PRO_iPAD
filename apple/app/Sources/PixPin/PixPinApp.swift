@@ -120,7 +120,8 @@ struct AtajosDeLaApp: AppShortcutsProvider {
         AppShortcut(intent: BuscarEnPixPin(), phrases: ["Buscar en \(.applicationName)", "Busca algo en \(.applicationName)"],
                     shortTitle: "Buscar", systemImageName: "magnifyingglass")
         AppShortcut(intent: PreguntarAlAsistente(),
-                    phrases: ["Preguntar al asistente de \(.applicationName)", "Pregunta a \(.applicationName)"],
+                    phrases: ["Preguntar al asistente de \(.applicationName)", "Pregunta a \(.applicationName)",
+                              "Habla con \(.applicationName)", "Quiero hablar con \(.applicationName)"],
                     shortTitle: "Preguntar al asistente", systemImageName: "sparkles")
         AppShortcut(intent: GrabarNotaDeVoz(),
                     phrases: ["Grabar una nota de voz en \(.applicationName)", "Graba con \(.applicationName)"],

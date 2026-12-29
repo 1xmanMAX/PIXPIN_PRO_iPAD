@@ -705,7 +705,9 @@ struct ReplanteoIPad: View {
             abajo
         }
         .overlay { BotonDeLimpio(quietud: quietud, puede: m.perfil == nil && m.modoVista != .perfil, opciones: rapidas,
-                                 cerrarVisor: cerrar, tapado: tapadoAbajo) }
+                                 cerrarVisor: cerrar,
+                                 // Buscando, la ✕ es la de la busqueda; el teclado sube lo de abajo.
+                                 cerrable: !buscador.abierto, tapado: tapadoAbajo) }
         .pantallaCompleta(quietud.moviendo)
         .alBuscar(buscador)
         .onChange(of: EdgeInsets(top: arribaMedido + reloj, leading: 0, bottom: ficha + geo.safeAreaInsets.bottom, trailing: 0),

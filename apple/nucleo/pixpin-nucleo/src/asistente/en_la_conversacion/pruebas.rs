@@ -11,6 +11,7 @@ use pindesk_proyecto::cuaderno::Clase;
 use serde_json::Value;
 
 use super::*;
+use crate::asistente::turno::VENTANA_NUBE;
 
 /// Las manos de la app, apuntadas.
 #[derive(Default)]

@@ -210,6 +210,7 @@ public final class ModeloAsistente: ObservableObject {
         LlaveroDelSistema.instalar(enPruebas ? LlaveroDelSistema.dePruebas : LlaveroDelSistema())
         if !enPruebas { ClaveDeBrave.preparar(LlaveroDelSistema()) }
         TransporteHttps.instalar()
+        if !enPruebas { IaDeAppleIPad.instalar() }
     }
 
     // MARK: Ajustes y motor
@@ -379,8 +380,12 @@ public final class ModeloAsistente: ObservableObject {
         // Las ordenes simples las hace el nucleo sin modelo (ni clave).
         let orden = iaEsOrdenRapida(pedido: pedido)
         switch motor {
-        case .apple where !orden:
-            await conApple(pedido, historial: Array(historialTexto.suffix(ModeloAsistente.historialMaximo)))
+        case .apple where !orden && (!iaAppleConHerramientas()
+                || (nuevos.isEmpty && AppleQueContesta.aparato.disponible && iaAppleSencillo(pedido: pedido))):
+            // Lo sencillo, el del aparato; si no puede, la nube.
+            let hay = iaAppleConHerramientas()
+            if await conApple(pedido, historial: Array(historialTexto.suffix(ModeloAsistente.historialMaximo)), avisa: !hay) { break }
+            if hay { await turno(pedido, historial: historialTexto, foto: nil) }
         case let .nube(nombre, conClave) where !conClave && !orden:
             burbujas.append(Burbuja(delUsuario: false, texto: ModeloAsistente.faltaLaClave(nombre), esAviso: true))
         default:
@@ -389,19 +394,22 @@ public final class ModeloAsistente: ObservableObject {
         }
     }
 
-    /// Un turno con Foundation Models.
-    private func conApple(_ pedido: String, historial: [MensajeIa]) async {
+    /// Un turno con el modelo del aparato. `false`: no contesto (`avisa`: con
+    /// su aviso puesto).
+    private func conApple(_ pedido: String, historial: [MensajeIa], avisa: Bool) async -> Bool {
         do {
             guard let r = try await preguntarAApple(pedido, historial: historial) else {
-                burbujas.append(Burbuja(delUsuario: false, texto: ModeloAsistente.textoSinMotor, esAviso: true))
-                return
+                if avisa { burbujas.append(Burbuja(delUsuario: false, texto: ModeloAsistente.textoSinMotor, esAviso: true)) }
+                return false
             }
             var b = Burbuja(delUsuario: false, texto: r.texto,
                             herramientas: r.herramientas.map(ModeloAsistente.hecha), lienzo: r.lienzo)
-            b.motor = Motor.apple.nombre
+            b.motor = AppleQueContesta.aparato.nombre
             burbujas.append(b)
+            return true
         } catch {
-            burbujas.append(Burbuja(delUsuario: false, texto: ModeloAsistente.texto(de: error), esAviso: true))
+            if avisa { burbujas.append(Burbuja(delUsuario: false, texto: IaDeAppleIPad.enPalabras(error), esAviso: true)) }
+            return false
         }
     }
 
@@ -633,48 +641,103 @@ extension ModeloAsistente {
             + "PREGUNTA: " + pregunta
     }
 
-    /// **Un turno sobre el documento** con el modelo de Apple.
-    func preguntarAlDocumento(_ texto: String, _ doc: TextoDelDocumento, nombre: String, con quien: AppleQueContesta) async {
+    /// Hasta donde resume el del aparato: unas veinte paginas, a trozos.
+    nonisolated static let partesDelResumen = 9
+
+    /// **Quien de Apple hace esto**, sin haber elegido a mano: los resumenes que
+    /// no son muy largos, el de este aparato (al momento y sin gastar el tope de
+    /// la nube); lo demas, el de la nube.
+    nonisolated static func quienDeApple(_ pregunta: String, letras: Int, hay: (AppleQueContesta) -> Bool) -> AppleQueContesta? {
+        let cabe = letras <= AppleQueContesta.aparato.letras * partesDelResumen
+        if hay(.aparato), cabe, TextoDelDocumento.esResumen(pregunta) { return .aparato }
+        return hay(.servidor) ? .servidor : hay(.aparato) ? .aparato : nil
+    }
+
+    /// **Un turno sobre el documento** con el modelo de Apple. `siNo`: quien lo
+    /// intenta si ese no puede.
+    func preguntarAlDocumento(_ texto: String, _ doc: TextoDelDocumento, nombre: String, con quien: AppleQueContesta,
+                              siNo: AppleQueContesta? = nil) async {
         let pregunta = texto.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !pregunta.isEmpty, !ocupado else { return }
         let hablado = burbujas.filter { !$0.esAviso && !$0.texto.isEmpty }.map { MensajeIa(delUsuario: $0.delUsuario, texto: $0.texto) }
         burbujas.append(Burbuja(delUsuario: true, texto: pregunta))
-        var mia = Burbuja(delUsuario: false, texto: "")
-        mia.motor = quien.nombre
+        let mia = Burbuja(delUsuario: false, texto: "")
         let id = mia.id
         burbujas.append(mia)
         ocupado = true
         defer { ocupado = false }
+        for q in [quien, siNo].compactMap({ $0 }) {
+            ponerEn(id) {
+                $0.texto = ""
+                $0.motor = q.nombre
+            }
+            do {
+                let r = try await contestarDelDocumento(pregunta, doc, hablado, nombre: nombre, con: q, en: id)
+                return ponerEn(id) { $0.texto = r }
+            } catch {
+                if Task.isCancelled || error is CancellationError {
+                    return ponerEn(id) { if $0.texto.isEmpty { $0.texto = "(parado)" } }
+                }
+                if siNo != nil, q == quien, siNo != quien { continue }
+                return ponerEn(id) {
+                    $0.texto = IaDeAppleIPad.enPalabras(error)
+                    $0.esAviso = true
+                }
+            }
+        }
+    }
+
+    private func contestarDelDocumento(_ pregunta: String, _ doc: TextoDelDocumento, _ hablado: [MensajeIa], nombre: String,
+                                       con quien: AppleQueContesta, en id: UUID) async throws -> String {
         let instrucciones = ModeloAsistente.instruccionesDelDocumento(nombre, idioma: Lengua.catalogo.nombreDelIdioma())
+        if quien == .aparato, doc.letras > quien.letras, TextoDelDocumento.esResumen(pregunta) {
+            return try await resumirPorPartes(pregunta, doc, instrucciones, en: id)
+        }
         var caben = quien.letras
         for vez in 0 ..< 3 {
             let pedido = ModeloAsistente.pedidoDelDocumento(pregunta, doc, historial: hablado, caben: caben)
             do {
-                let r = try await hablarConApple(quien, instrucciones: instrucciones, pedido: pedido) { [weak self] t in
-                    Task { @MainActor in
-                        // Lo que llegue tarde no pisa lo ultimo.
-                        guard let self, self.ocupado, let i = self.burbujas.firstIndex(where: { $0.id == id }),
-                              t.count > self.burbujas[i].texto.count else { return }
-                        self.burbujas[i].texto = t
-                    }
-                }
-                ponerEn(id) { $0.texto = r }
-                return
-            } catch is CancellationError {
-                return ponerEn(id) { if $0.texto.isEmpty { $0.texto = "(parado)" } }
+                return try await hablarConApple(quien, instrucciones: instrucciones, pedido: pedido, alTexto: alEscribir(id))
             } catch {
-                if Task.isCancelled { return ponerEn(id) { if $0.texto.isEmpty { $0.texto = "(parado)" } } }
                 // Casi siempre es que no cupo (cada idioma gasta distinto):
                 // con menos documento.
-                if vez < 2 {
-                    caben /= 2
-                    ponerEn(id) { $0.texto = "" }
-                    continue
-                }
-                ponerEn(id) {
-                    $0.texto = ModeloAsistente.texto(de: error)
-                    $0.esAviso = true
-                }
+                guard vez < 2, !Task.isCancelled else { throw error }
+                caben /= 2
+                ponerEn(id) { $0.texto = "" }
+            }
+        }
+        throw CancellationError()
+    }
+
+    /// **El resumen con el del aparato**: lo que no le cabe de una vez, por
+    /// partes, y al final el de todas juntas.
+    private func resumirPorPartes(_ pregunta: String, _ doc: TextoDelDocumento, _ instrucciones: String, en id: UUID) async throws -> String {
+        let partes = doc.enPartes(de: AppleQueContesta.aparato.letras - 600)
+        var notas: [String] = []
+        for (i, p) in partes.enumerated() {
+            try Task.checkCancellation()
+            ponerEn(id) { $0.llamando = "Leyendo la parte \(i + 1) de \(partes.count)…" }
+            notas.append(try await hablarConApple(.aparato, instrucciones: instrucciones,
+                                                  pedido: "PARTE \(i + 1) DE \(partes.count) DEL DOCUMENTO:\n" + TextoDelDocumento.escrito(p)
+                                                      + "\n\nDi en dos o tres frases lo importante de esta parte, con su página.") { _ in })
+        }
+        ponerEn(id) { $0.llamando = nil }
+        // Si las notas tampoco caben, recortadas por igual.
+        let cada = AppleQueContesta.aparato.letras / max(1, notas.count)
+        return try await hablarConApple(.aparato, instrucciones: instrucciones,
+                                        pedido: "LO IMPORTANTE DE CADA PARTE DEL DOCUMENTO, EN ORDEN:\n"
+                                            + notas.map { "- " + String($0.prefix(cada)) }.joined(separator: "\n")
+                                            + "\n\nPREGUNTA: " + pregunta, alTexto: alEscribir(id))
+    }
+
+    /// Lo que va escribiendo, a su burbuja.
+    private func alEscribir(_ id: UUID) -> @Sendable (String) -> Void {
+        { [weak self] t in
+            Task { @MainActor in
+                // Lo que llegue tarde no pisa lo ultimo.
+                guard let self, self.ocupado, let i = self.burbujas.firstIndex(where: { $0.id == id }),
+                      t.count > self.burbujas[i].texto.count else { return }
+                self.burbujas[i].texto = t
             }
         }
     }
