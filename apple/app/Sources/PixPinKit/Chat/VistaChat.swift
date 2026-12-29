@@ -1277,6 +1277,19 @@ struct CabeceraChat: View {
     var nuevaCarpeta: (() -> Void)?
     var figuras: (() -> Void)?
 
+    /// Compartirlo con otras personas por iCloud, o ver quien esta.
+    @ViewBuilder private var compartirPorICloud: some View {
+        if ChatsPorICloud.disponible, let ficha, !ficha.esGuardados, !ficha.esAsistente {
+            Button { Task { await ChatsPorICloud.compartidos.invitar(ficha: ficha.id) } } label: {
+                if ChatsPorICloud.compartidos.de(ficha: ficha.id) != nil {
+                    Label("Personas del chat", systemImage: "person.2")
+                } else {
+                    Label("Compartir por iCloud", systemImage: "person.2.badge.plus")
+                }
+            }
+        }
+    }
+
     var body: some View {
         HStack(spacing: 10) {
             if let alVolver {
@@ -1348,15 +1361,7 @@ struct CabeceraChat: View {
                     if let figuras {
                         Button(action: figuras) { Label("Figuras", systemImage: "square.on.square") }
                     }
-                    if ChatsPorICloud.disponible, let ficha, !ficha.esGuardados, !ficha.esAsistente {
-                        Button { Task { await ChatsPorICloud.compartidos.invitar(ficha: ficha.id) } } label: {
-                            if ChatsPorICloud.compartidos.de(ficha: ficha.id) != nil {
-                                Label("Personas del chat", systemImage: "person.2")
-                            } else {
-                                Label("Compartir por iCloud", systemImage: "person.2.badge.plus")
-                            }
-                        }
-                    }
+                    compartirPorICloud
                     Section("Tamaño del chat") {
                         Button { cambiar("+") } label: { Label("Más grande", systemImage: "plus.magnifyingglass") }
                         Button { cambiar("-") } label: { Label("Más pequeño", systemImage: "minus.magnifyingglass") }

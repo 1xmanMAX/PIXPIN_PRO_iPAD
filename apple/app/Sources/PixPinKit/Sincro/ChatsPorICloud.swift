@@ -199,7 +199,7 @@ public final class ChatsPorICloud: ObservableObject {
         if c.dueno.isEmpty {
             await quitarATodos(c)
         } else if let nucleo, let chat = c.chat, let ficha = c.ficha,
-                  let yo = (try? nucleo.chatCompartido(ficha: ficha))??.personas.first(where: \.soyYo)?.id {
+                  let yo = (try? nucleo.chatCompartido(ficha: ficha))?.personas.first(where: \.soyYo)?.id {
             // Que los demas sepan que me fui, antes de perder el paso.
             _ = try? nucleo.quitarDeChatCompartido(chat: chat, id: yo)
             _ = try? await sincronizar(c, mirar: false)
@@ -273,7 +273,7 @@ public final class ChatsPorICloud: ObservableObject {
     /// diga `sobra`. Mis otros aparatos no: son mi misma cuenta.
     private func quitarDeLaLista(_ c: ChatPorICloud, _ sobra: (String) -> Bool) async {
         guard let nucleo, let chat = c.chat, let ficha = c.ficha,
-              let l = (try? nucleo.chatCompartido(ficha: ficha)) ?? nil else { return }
+              let l = try? nucleo.chatCompartido(ficha: ficha) else { return }
         let yo = try? await contenedor.userRecordID().recordName
         guard let yo else { return }
         for p in l.personas where p.dentro && !p.soyYo && p.puedoQuitar {
