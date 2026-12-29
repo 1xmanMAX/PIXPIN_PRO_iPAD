@@ -200,7 +200,7 @@ pub fn original_de<'a>(lista: &'a [Mensaje], v: &Mensaje) -> Option<&'a Mensaje>
 /// organizacion del chat (recordatorio, unido a las hojas, de donde vino, la
 /// hoja del texto). Los demas (fijado, etiqueta, buzon, letra, origen) son
 /// campos propios del mensaje.
-const NO_SE_COPIAN: [&str; 4] = ["recuerdaEn", "unido", "recibidoDe", "hojaDelTexto"];
+const NO_SE_COPIAN: [&str; 5] = ["recuerdaEn", "suenaEn", "unido", "recibidoDe", "hojaDelTexto"];
 
 /// **La version de `original`, sin archivos**: otro mensaje, mio, que
 /// contesta al original y dice de cual es. Codigos nuevos (con los del

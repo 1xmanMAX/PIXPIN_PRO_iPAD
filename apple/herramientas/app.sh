@@ -140,7 +140,9 @@ pide_permisos() {
                     -c "Add :$i-services array" -c "Add :$i-services:0 string CloudKit" \
                     -c "Add :$i-container-environment string Production" \
                     -c "Add :aps-environment string production" "$limpio/$nombre.plist"
-                /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string remote-notification" "$app/Info.plist"
+                # Y las invitaciones a un chat compartido abren la app.
+                /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string remote-notification" \
+                    -c "Add :CKSharingSupported bool true" "$app/Info.plist"
             fi
         fi
         codesign --force --sign - --entitlements "$limpio/$nombre.plist" --generate-entitlement-der "$p"

@@ -51,6 +51,7 @@ public final class ICloudDePinDesk: ObservableObject {
     private var enMarcha: Task<Void, Never>?
     private var otra: (hay: Bool, mirar: Bool) = (false, false)
     private var fallos = 0
+    private var fallosDeCompartidos = 0
     private var tareaDeFondo = UIBackgroundTaskIdentifier.invalid
     /// Se cambia desde el hilo principal y se lee desde el de la ronda.
     private let parar = Interruptor()
@@ -63,13 +64,32 @@ public final class ICloudDePinDesk: ObservableObject {
         guard Self.disponible, self.nucleo == nil else { return }
         self.nucleo = nucleo
         self.alTraer = alTraer
-        if encendida { poner() }
+        compartidos.nucleo = nucleo
+        compartidos.releer()
+        if activa { poner() }
+    }
+
+    /// Los chats compartidos por iCloud van aunque no se sincronice lo demas.
+    private var compartidos: ChatsPorICloud { .compartidos }
+    private var activa: Bool { encendida || !compartidos.chats.isEmpty }
+
+    /// Se compartio un chat, llego una invitacion o cambio quien esta.
+    func hayCompartidos() {
+        guard activa, nucleo != nil else { return }
+        if observadores.isEmpty { poner() } else { pedir(mirar: true) }
     }
 
     func cambiar(_ si: Bool) {
         guard Self.disponible, si != encendida else { return }
         guardar(encendida: si)
-        if si { poner() } else { quitar() }
+        if si {
+            estado = .sincronizando(hechos: 0, total: 0)
+            if observadores.isEmpty { poner() } else { pedir(mirar: true) }
+        } else if activa {
+            estado = .apagada
+        } else {
+            quitar()
+        }
     }
 
     private func guardar(encendida si: Bool) {
@@ -109,7 +129,7 @@ public final class ICloudDePinDesk: ObservableObject {
                 if UIApplication.shared.applicationState == .active { self?.pedir(mirar: true) }
             }
         }
-        estado = .sincronizando(hechos: 0, total: 0)
+        if encendida { estado = .sincronizando(hechos: 0, total: 0) }
         pedir(mirar: true)
     }
 
@@ -127,9 +147,10 @@ public final class ICloudDePinDesk: ObservableObject {
     /// **Borra de iCloud lo de PinDesk** y apaga la sincronizacion. En los
     /// aparatos no se borra nada.
     func borrarLoDeICloud() async throws {
-        quitar()
         guardar(encendida: false)
+        parar.poner(true)
         await enMarcha?.value
+        if activa { estado = .apagada } else { quitar() }
         do {
             _ = try await contenedor.privateCloudDatabase.deleteRecordZone(withID: ArmarioDeICloud.zona)
         } catch let e as CKError where ArmarioDeICloud.sinZona(e) {
@@ -158,14 +179,14 @@ public final class ICloudDePinDesk: ObservableObject {
     }
 
     private func pedir(mirar: Bool) {
-        guard encendida, nucleo != nil else { return }
+        guard activa, nucleo != nil else { return }
         guard enMarcha == nil else {
             otra = (true, otra.mirar || mirar)
             return
         }
         enMarcha = Task { [weak self] in
             var mira = mirar
-            while let self, self.encendida {
+            while let self, self.activa {
                 self.otra = (false, false)
                 await self.ronda(mirar: mira)
                 guard self.otra.hay else { break }
@@ -201,13 +222,20 @@ public final class ICloudDePinDesk: ObservableObject {
 
     /// iCloud avisa de que otro aparato cambio algo. `true` si trajo algo.
     func llegoUnAviso(_ datos: [AnyHashable: Any]) async -> Bool {
-        guard encendida, let n = CKNotification(fromRemoteNotificationDictionary: datos),
-              n.subscriptionID == ArmarioDeICloud.suscripcion else { return false }
+        guard let n = CKNotification(fromRemoteNotificationDictionary: datos),
+              n.subscriptionID == ArmarioDeICloud.suscripcion
+                || n.subscriptionID == ArmarioDeICloud.suscripcionDeCompartidos else { return false }
         // Recien despertada, la app tarda un momento en abrir sus datos.
         for _ in 0..<25 where nucleo == nil { try? await Task.sleep(for: .milliseconds(200)) }
+        guard activa, let nucleo else { return false }
         let antes = ultima
+        let dormida = UIApplication.shared.applicationState != .active
+        let puestos = dormida ? await Set(Recordatorios.puestos(nucleo).map(\.clave)) : []
         pedir(mirar: true)
         await enMarcha?.value
+        // Con la app cerrada, las llamadas y avisos que pusieron en otro
+        // aparato se dejan ya en el sistema: iOS la vuelve a dormir enseguida.
+        if dormida { await Recordatorios.compartido.programarYa(nucleo: nucleo, antes: puestos) }
         return ultima != antes
     }
 
@@ -222,6 +250,36 @@ public final class ICloudDePinDesk: ObservableObject {
             return
         }
         parar.poner(false)
+        if encendida { await rondaPropia(nucleo, mirar: mirar) }
+        await rondaDeCompartidos(nucleo, mirar: mirar)
+    }
+
+    private func rondaDeCompartidos(_ nucleo: Nucleo, mirar: Bool) async {
+        // Con lo propio en iCloud, tambien lo que comparti desde otro aparato.
+        if mirar, encendida { await compartidos.descubrir() }
+        guard !compartidos.chats.isEmpty else { return }
+        do {
+            let r = try await compartidos.ronda(mirar: mirar)
+            if r.trajo {
+                nucleo.vaciarCaches()
+                alTraer?()
+            }
+            compartidos.releer()
+            fallosDeCompartidos = 0
+            if !encendida {
+                fallos = 0
+                ultima = Date()
+                estado = .apagada
+            }
+            if r.quedan { volver(en: 10, mirar: true) }
+        } catch {
+            fallosDeCompartidos += 1
+            decir(ArmarioDeICloud.enPalabras(error))
+            volver(tras: fallosDeCompartidos)
+        }
+    }
+
+    private func rondaPropia(_ nucleo: Nucleo, mirar: Bool) async {
         let armario = ArmarioDeICloud(base: contenedor.privateCloudDatabase) { [parar] hechos, total in
             // Una ronda de uno o dos chats no se ensena: es un momento.
             if total > 2 {
@@ -268,14 +326,22 @@ public final class ICloudDePinDesk: ObservableObject {
 
     private func poner(fallo f: FalloICloud) {
         fallos += 1
+        decir(f)
+        volver(tras: fallos)
+    }
+
+    private func decir(_ f: FalloICloud) {
         switch f {
         case .SinRed: estado = .sinRed
         case .SinCuenta: estado = .sinCuenta
         case .SinSitio: estado = .sinSitio
-        case .Conflicto: estado = .sincronizando(hechos: 0, total: 0)
+        case .Conflicto, .Cerrado: estado = .sincronizando(hechos: 0, total: 0)
         case let .Otro(detalle): estado = .fallo(detalle)
         }
-        // 10 s, 20, 40… hasta 10 min.
+    }
+
+    /// 10 s, 20, 40… hasta 10 min.
+    private func volver(tras fallos: Int) {
         volver(en: min(600, 5 * pow(2, Double(min(fallos, 8)))), mirar: true)
     }
 
@@ -300,20 +366,26 @@ public final class ICloudDePinDesk: ObservableObject {
         if let guardada, guardada != yo {
             // Otra cuenta de iCloud: no se le sube lo de la anterior sin que
             // la persona lo diga.
-            quitar()
             guardar(encendida: false)
+            compartidos.olvidar()
+            quitar()
             olvidar()
             estado = .fallo("Cambió la cuenta de iCloud de este aparato. Enciéndelo otra vez para usar la nueva.")
             return false
         }
         UserDefaults.standard.set(yo, forKey: Self.claveCuenta)
         if UserDefaults.standard.string(forKey: Self.claveSuscrita) != yo {
-            let s = CKDatabaseSubscription(subscriptionID: ArmarioDeICloud.suscripcion)
-            s.recordType = "Chat"
-            let como = CKSubscription.NotificationInfo()
-            como.shouldSendContentAvailable = true
-            s.notificationInfo = como
-            _ = try await contenedor.privateCloudDatabase.save(s)
+            for (base, nombre) in [
+                (contenedor.privateCloudDatabase, ArmarioDeICloud.suscripcion),
+                (contenedor.sharedCloudDatabase, ArmarioDeICloud.suscripcionDeCompartidos),
+            ] {
+                let s = CKDatabaseSubscription(subscriptionID: nombre)
+                s.recordType = "Chat"
+                let como = CKSubscription.NotificationInfo()
+                como.shouldSendContentAvailable = true
+                s.notificationInfo = como
+                _ = try await base.save(s)
+            }
             UserDefaults.standard.set(yo, forKey: Self.claveSuscrita)
         }
         return true
@@ -365,7 +437,7 @@ struct SeccionICloud: View {
                                 titleVisibility: .visible) {
                 Button("Borrar de iCloud", role: .destructive) { borrar() }
             } message: {
-                Text("En tus aparatos no se borra nada. iCloud se apaga en este; apágalo también en los demás o volverán a subirlo.")
+                Text("En tus aparatos no se borra nada, y los chats que compartes con otras personas siguen. iCloud se apaga en este; apágalo también en los demás o volverán a subirlo.")
             }
         }
     }

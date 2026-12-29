@@ -52,6 +52,20 @@ pub struct Opciones<'a> {
     pub retencion: &'a dyn Retencion,
     /// Bajar antes de subir (llego una novedad de este chat).
     pub bajar: bool,
+    /// Comparar tambien la hora y como avisa cada mensaje
+    /// ([kotlin::AVISOS_QUE_VIAJAN]): solo donde todos los conocen.
+    pub avisos: bool,
+}
+
+impl Opciones<'_> {
+    /// El resumen de un mensaje, como cuenta aqui.
+    fn resumen(&self, m: &Json) -> String {
+        if self.avisos {
+            kotlin::resumen_con_avisos(m)
+        } else {
+            kotlin::resumen_de(m)
+        }
+    }
 }
 
 /// Lo que hizo una vuelta.
@@ -137,7 +151,7 @@ fn bytes_de_texto(rel: &str, texto: &str) -> Vec<u8> {
 }
 
 /// El resumen de la lista firmada de un compartido.
-fn resumen_de_compartido(c: &ChatCompartido) -> String {
+pub(super) fn resumen_de_compartido(c: &ChatCompartido) -> String {
     sha(serde_json::to_string(c).unwrap_or_default().as_bytes())
 }
 
@@ -151,7 +165,7 @@ fn resumen_de_proyecto(p: &Json) -> String {
 }
 
 /// La lista firmada del chat, si es compartido.
-fn compartido_de<D: Disco + ?Sized>(d: &D, chat: &str) -> Option<ChatCompartido> {
+pub(super) fn compartido_de<D: Disco + ?Sized>(d: &D, chat: &str) -> Option<ChatCompartido> {
     CompartidosEnDisco::nuevo(&d.raiz()).de(chat)
 }
 
@@ -197,7 +211,7 @@ fn preparar<D: Disco + ?Sized>(
     let mut vistos = HashSet::new();
     for m in &mensajes {
         let k = id_de(m);
-        let r = kotlin::resumen_de(m);
+        let r = op.resumen(m);
         if est.mensajes.get(&k) != Some(&r) {
             p.mensajes.poner.push(m.a_valor());
             nuevo.mensajes.insert(k.clone(), r);
@@ -590,7 +604,7 @@ fn bajar_entero<D: Disco + ?Sized>(
         Err(FalloNube::NoEsta) => return Ok(()),
         Err(e) => return Err(e),
     };
-    let p = parche_de_inventario(est, &inv);
+    let p = parche_de_inventario(est, &inv, op);
     aplicar_parche(d, nube, chat, est, op, &p, &mut Valla::default())?;
     if let Some(r) = inv.revision {
         est.revision = r;
@@ -603,7 +617,7 @@ fn bajar_entero<D: Disco + ?Sized>(
 }
 
 /// **Un inventario como parche** contra lo sabido: lo que difiere.
-pub fn parche_de_inventario(est: &EstadoDeChat, inv: &Inventario) -> Parche {
+pub fn parche_de_inventario(est: &EstadoDeChat, inv: &Inventario, op: &Opciones<'_>) -> Parche {
     let mut p = Parche {
         base: est.revision,
         tocado: inv.tocado.unwrap_or(0),
@@ -616,7 +630,7 @@ pub fn parche_de_inventario(est: &EstadoDeChat, inv: &Inventario) -> Parche {
     for v in &inv.mensajes {
         let m = Json::de_valor(v);
         let k = id_de(&m);
-        if est.mensajes.get(&k) != Some(&kotlin::resumen_de(&m)) {
+        if est.mensajes.get(&k) != Some(&op.resumen(&m)) {
             p.mensajes.poner.push(v.clone());
         }
         vistos.insert(k);
@@ -743,25 +757,25 @@ fn aplicar_parche<D: Disco + ?Sized>(
             let m = Json::de_valor(v);
             let m = kotlin::normalizar_mensaje(&m).unwrap_or(m);
             let k = id_de(&m);
-            let r = kotlin::resumen_de(&m);
+            let r = op.resumen(&m);
             if !locales.contains_key(&k)
                 && marcas
                     .get(&kotlin::unico(&m))
-                    .is_some_and(|v| v.as_deref() == Some(r.as_str()))
+                    .is_some_and(|v| v.as_deref() == Some(kotlin::resumen_de(&m).as_str()))
             {
                 est.mensajes.insert(k, r);
                 continue;
             }
             let fin = match locales.get(&k) {
                 Some(l)
-                    if est.mensajes.get(&k) != Some(&kotlin::resumen_de(l))
-                        && kotlin::resumen_de(l) != r =>
+                    if est.mensajes.get(&k) != Some(&op.resumen(l))
+                        && op.resumen(l) != r =>
                 {
                     fusion::json(None, Some(l), Some(&m), &criterio, &mut cuenta).unwrap_or(m)
                 }
                 _ => m,
             };
-            if locales.get(&k).map(kotlin::resumen_de) != Some(kotlin::resumen_de(&fin)) {
+            if locales.get(&k).map(|l| op.resumen(l)) != Some(op.resumen(&fin)) {
                 poner.push(fin.a_texto());
             }
             est.mensajes.insert(k, r);
@@ -769,7 +783,7 @@ fn aplicar_parche<D: Disco + ?Sized>(
         let mut quitar = Vec::new();
         for k in &p.mensajes.quitar {
             if let Some(l) = locales.get(k)
-                && est.mensajes.get(k) == Some(&kotlin::resumen_de(l))
+                && est.mensajes.get(k) == Some(&op.resumen(l))
             {
                 quitar.push(kotlin::unico(l));
             } else if let Some(l) = locales.get(k)

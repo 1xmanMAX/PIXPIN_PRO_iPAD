@@ -66,6 +66,9 @@ enum AvisosDelChat {
     /// Lo elegido; sin elegir (puesta en otro aparato), una nota de voz llama y
     /// lo demas avisa.
     static func llama(_ m: MensajeChat, nucleo: Nucleo) -> Bool {
+        // Lo que dice el mensaje manda: vale igual en todos los aparatos y
+        // para todas las personas del chat.
+        if m.avisa != 0 { return m.avisa == 2 }
         if let ya = llaman[m.id] { return ya }
         let elegido = nucleo.comoAvisaMensaje(mensaje: m.id)
         let si = elegido == 2 || (elegido == 0 && QuienLlama.esLlamada(m))
@@ -102,7 +105,7 @@ enum AvisosDelChat {
         let nucleo = almacen.nucleo
         let (id, llamada) = (m.id, e.forma != .notificacion)
         await Task.detached(priority: .userInitiated) {
-            try? nucleo.ponerMensajeLlama(mensaje: id, si: llamada)
+            try? nucleo.ponerMensajeLlama(chat: chat, mensaje: id, si: llamada)
         }.value
         llaman[id] = llamada
         let ms = Int64((e.cuando.timeIntervalSince1970 * 1000).rounded())

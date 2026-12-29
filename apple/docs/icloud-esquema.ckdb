@@ -1,5 +1,14 @@
 DEFINE SCHEMA
 
+    // El de las invitaciones de iCloud (los chats compartidos). Es de Apple:
+    // sin el en Production, invitar dice «Cannot create new type cloudkit.share».
+    RECORD TYPE "cloudkit.share" (
+        "cloudkit.title"  STRING,
+        "cloudkit.type"   STRING,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud"
+    );
+
     RECORD TYPE Chat (
         cabeza   ENCRYPTED STRING,
         datos    ENCRYPTED BYTES,

@@ -13,6 +13,7 @@
 // Y lo que el sistema pone en marcha al arrancar: `SistemaDelIPad.activar()`
 // (el buzon del App Group, los widgets).
 
+import CloudKit
 import Foundation
 import UIKit
 
@@ -85,6 +86,10 @@ public final class DelegadoAppIPad: NSObject, UIApplicationDelegate {
             let tipo = item.type
             MainActor.assumeIsolated { _ = AccionesRapidas.hacer(tipo) }
         }
+        // Se abrio tocando la invitacion a un chat compartido por iCloud.
+        if let invitacion = options.cloudKitShareMetadata {
+            MainActor.assumeIsolated { ChatsPorICloud.compartidos.aceptar(invitacion) }
+        }
         // La pantalla externa (proyector) la monta la vista del orador por su
         // cuenta: sin el delegado de las ventanas.
         if sesion.role == .windowExternalDisplayNonInteractive {
@@ -113,5 +118,11 @@ public final class DelegadoEscenaIPad: NSObject, UIWindowSceneDelegate {
         let tipo = shortcutItem.type
         let hecho = MainActor.assumeIsolated { AccionesRapidas.hacer(tipo) }
         completionHandler(hecho)
+    }
+
+    /// La invitacion a un chat compartido por iCloud, con la app ya abierta.
+    public func windowScene(_ windowScene: UIWindowScene,
+                            userDidAcceptCloudKitShareWith invitacion: CKShare.Metadata) {
+        MainActor.assumeIsolated { ChatsPorICloud.compartidos.aceptar(invitacion) }
     }
 }

@@ -1348,6 +1348,15 @@ struct CabeceraChat: View {
                     if let figuras {
                         Button(action: figuras) { Label("Figuras", systemImage: "square.on.square") }
                     }
+                    if ChatsPorICloud.disponible, let ficha, !ficha.esGuardados, !ficha.esAsistente {
+                        Button { Task { await ChatsPorICloud.compartidos.invitar(ficha: ficha.id) } } label: {
+                            if ChatsPorICloud.compartidos.de(ficha: ficha.id) != nil {
+                                Label("Personas del chat", systemImage: "person.2")
+                            } else {
+                                Label("Compartir por iCloud", systemImage: "person.2.badge.plus")
+                            }
+                        }
+                    }
                     Section("Tamaño del chat") {
                         Button { cambiar("+") } label: { Label("Más grande", systemImage: "plus.magnifyingglass") }
                         Button { cambiar("-") } label: { Label("Más pequeño", systemImage: "minus.magnifyingglass") }

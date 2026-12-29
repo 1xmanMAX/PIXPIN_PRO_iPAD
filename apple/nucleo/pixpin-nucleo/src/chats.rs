@@ -26,6 +26,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::SystemTime;
 
+use pindesk_proyecto::hora_del_mensaje;
 use pindesk_proyecto::almacen::{self, Indice};
 use pindesk_proyecto::cuaderno::{self, Mensaje, Sello};
 
@@ -149,6 +150,10 @@ pub struct MensajeChat {
     /// 0.223): la chapa «Editado · 10:32». `None`: nunca.
     #[uniffi(default = None)]
     pub editado: Option<crate::editar_fuera::EditadoFuera>,
+    /// Como avisa a su hora, si lo dice el mensaje: 1 avisa, 2 llama; 0 no lo
+    /// dice. Es igual para todas las personas del chat.
+    #[uniffi(default = 0)]
+    pub avisa: u8,
 }
 
 /// Una pagina de mensajes, del mas antiguo al mas nuevo.
@@ -232,6 +237,7 @@ impl From<Mensaje> for MensajeChat {
             aparato: crate::conversacion::aparato_corto(&m),
             en_buzon: m.en_buzon,
             recuerda_en: hora_de_recordar(&m),
+            avisa: crate::avisos_de_tareas::dice_el_mensaje(&m),
             se_puede_renombrar: se_puede_renombrar(&m),
             se_puede_describir: se_puede_describir(&m),
             es_leccion,
@@ -706,10 +712,6 @@ impl Nucleo {
 // el cerrojo tomado y copia tal cual las lineas que no entiende: los mismos
 // campos y el mismo formato que Windows y el movil, para que viajen.
 
-/// El campo del recordatorio. Es el del movil y **no se traduce**: ya viaja
-/// entre aparatos (`recordatorios::CAMPO` de Windows).
-pub const CAMPO_RECORDAR: &str = "recuerdaEn";
-
 /// Lo mas largo de un nombre (`renombrar::TOPE` de Windows, el del movil).
 const TOPE_DE_NOMBRE: usize = 120;
 
@@ -748,7 +750,7 @@ pub enum CambioMensaje {
 /// La hora de recordar que lleva un mensaje. Lo que no sea un entero (una
 /// cadena, un `null` de otro aparato) es «no hay hora».
 pub fn hora_de_recordar(m: &Mensaje) -> Option<i64> {
-    m.resto.get(CAMPO_RECORDAR)?.as_i64()
+    hora_del_mensaje::leer(m)
 }
 
 /// Si a `m` se le puede cambiar el nombre (`renombrar::se_puede`): un
@@ -854,15 +856,9 @@ pub fn aplicar(m: &mut Mensaje, cambio: &CambioMensaje) -> bool {
         CambioMensaje::Recordar { cuando } => {
             let antes = hora_de_recordar(m);
             match cuando {
-                Some(t) => {
-                    m.resto
-                        .insert(CAMPO_RECORDAR.to_string(), serde_json::Value::from(*t));
-                }
-                // Se BORRA la clave (no `null`): el mensaje vuelve a ser
-                // byte a byte el de antes y no viaja entero en cada vuelta
-                // (`recordatorios::quitar_hora`).
+                Some(t) => hora_del_mensaje::poner(m, *t),
                 None => {
-                    m.resto.remove(CAMPO_RECORDAR);
+                    hora_del_mensaje::quitar(m);
                 }
             }
             antes != *cuando

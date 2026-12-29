@@ -9,15 +9,16 @@
 //! - **4, con mi voz** (Windows e766ffbd): la llamada en la que suena la
 //!   grabacion de la tarea ([`Nucleo::grabacion_de_tarea`]); sin ella, lee.
 //!
-//! El nivel de cada tarea es **solo de este equipo** (como en Windows y el
-//! movil): `<datos>/niveles-de-aviso.txt`, fuera de los chats, que no viaja.
-//! El de serie, las antelaciones y el sonido van en `[avisos]` del TOML.
+//! El nivel elegido **viaja dentro del mensaje** ([`CAMPO`]): la llamada que
+//! pone una persona suena en todos sus aparatos y en los de las personas del
+//! chat compartido. Antes era solo de este equipo
+//! (`<datos>/niveles-de-aviso.txt`, como en Windows y el movil): eso se sigue
+//! leyendo para lo que ya estaba puesto. El de serie, las antelaciones y el sonido van en `[avisos]` del TOML.
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use pindesk_frase::avisos::{self, Nivel, Niveles};
-use pindesk_proyecto::cuaderno;
+use pindesk_proyecto::cuaderno::{self, Mensaje};
 use pindesk_proyecto::mini;
 use pindesk_store::ajustes;
 
@@ -25,7 +26,10 @@ use crate::{ErrorNucleo, Nucleo};
 
 const FICHERO: &str = "niveles-de-aviso.txt";
 
-static CERROJO: Mutex<()> = Mutex::new(());
+/// El campo del mensaje donde viaja: `{"<tarea sin hora>": 2}`, o
+/// `{"@mensaje": 2}` si es del mensaje entero. Los demas programas lo guardan
+/// tal cual aunque no lo entiendan.
+pub const CAMPO: &str = "avisaComo";
 
 fn ruta(raiz: &Path) -> PathBuf {
     raiz.join(FICHERO)
@@ -41,10 +45,51 @@ pub(crate) fn niveles(raiz: &Path) -> Niveles {
 /// Lo que va en el sitio de la tarea cuando el nivel es del mensaje entero.
 const EL_MENSAJE: &str = "@mensaje";
 
+/// Lo elegido para `sitio`: lo que dice el mensaje y, si no dice nada, lo que
+/// se guardo antes en este equipo.
+fn elegido(niveles: &Niveles, m: &Mensaje, sitio: &str) -> Option<Nivel> {
+    m.resto
+        .get(CAMPO)
+        .and_then(|v| v.get(sitio.trim())?.as_u64())
+        .and_then(|n| Nivel::de_numero(u8::try_from(n).ok()?))
+        .or_else(|| niveles.get(&avisos::clave(&m.id, sitio)).copied())
+}
+
+/// El nivel de la tarea `sin_hora` de la lista `m`, o el de serie.
+pub(crate) fn nivel_de(niveles: &Niveles, m: &Mensaje, sin_hora: &str, de_serie: Nivel) -> Nivel {
+    elegido(niveles, m, sin_hora).unwrap_or(de_serie)
+}
+
+/// Lo apunta en el mensaje. `false` si ya lo decia.
+fn apuntar(m: &mut Mensaje, sitio: &str, n: Nivel) -> bool {
+    let mut v = match m.resto.get(CAMPO) {
+        Some(serde_json::Value::Object(o)) => o.clone(),
+        _ => serde_json::Map::new(),
+    };
+    // Lo de las tareas que ya no estan no se lleva a cuestas.
+    let hay: Vec<String> = mini::leer_tareas(&m.texto)
+        .iter()
+        .map(|t| crate::tareas::sin_hora(&t.texto).trim().to_string())
+        .collect();
+    v.retain(|k, _| k == EL_MENSAJE || hay.contains(k));
+    v.insert(sitio.trim().to_string(), n.numero().into());
+    let v = serde_json::Value::Object(v);
+    if m.resto.get(CAMPO) == Some(&v) {
+        return false;
+    }
+    m.resto.insert(CAMPO.into(), v);
+    true
+}
+
+/// Como dice el propio mensaje que avise (0: no lo dice).
+pub(crate) fn dice_el_mensaje(m: &Mensaje) -> u8 {
+    como_avisa(&Niveles::new(), m)
+}
+
 /// Como avisa un mensaje con hora, si se eligio a mano: 1 avisa, 2 llama y 0
 /// sin elegir (una nota avisa; una de voz, llama).
-pub(crate) fn como_avisa(niveles: &Niveles, mensaje: &str) -> u8 {
-    match niveles.get(&avisos::clave(mensaje, EL_MENSAJE)) {
+pub(crate) fn como_avisa(niveles: &Niveles, m: &Mensaje) -> u8 {
+    match elegido(niveles, m, EL_MENSAJE) {
         Some(Nivel::Llamada) => 2,
         Some(_) => 1,
         None => 0,
@@ -80,8 +125,8 @@ impl Nucleo {
         ajustes::cargar(&self.ubicacion()).map(|a| a.avisos).unwrap_or_default()
     }
 
-    /// El texto sin hora de la tarea `indice` de la lista `lista` de `chat`.
-    fn tarea_sin_hora(&self, chat: &str, lista: &str, indice: u32) -> Result<Option<String>, ErrorNucleo> {
+    /// La lista `lista` de `chat` y el texto sin hora de su tarea `indice`.
+    fn tarea_sin_hora(&self, chat: &str, lista: &str, indice: u32) -> Result<Option<(Mensaje, String)>, ErrorNucleo> {
         let carpeta = self.carpeta_de_chat(chat)?;
         let c = match cuaderno::Cuaderno::leer_de(&carpeta) {
             Ok(c) => c,
@@ -90,10 +135,12 @@ impl Nucleo {
         };
         Ok(c
             .mensajes
-            .iter()
+            .into_iter()
             .find(|m| m.id == lista)
-            .and_then(|m| mini::leer_tareas(&m.texto).into_iter().nth(indice as usize))
-            .map(|t| crate::tareas::sin_hora(&t.texto)))
+            .and_then(|m| {
+                let t = mini::leer_tareas(&m.texto).into_iter().nth(indice as usize)?;
+                Some((m, crate::tareas::sin_hora(&t.texto)))
+            }))
     }
 }
 
@@ -122,10 +169,10 @@ impl Nucleo {
     /// elegida o la de serie.
     pub fn nivel_de_tarea(&self, chat: String, lista: String, indice: u32) -> Result<u8, ErrorNucleo> {
         let de_serie = self.ajustes_de_avisos_del_toml().nivel();
-        let Some(sin) = self.tarea_sin_hora(&chat, &lista, indice)? else {
+        let Some((m, sin)) = self.tarea_sin_hora(&chat, &lista, indice)? else {
             return Ok(de_serie.numero());
         };
-        Ok(avisos::nivel(&niveles(self.ruta()), &lista, &sin, de_serie).numero())
+        Ok(nivel_de(&niveles(self.ruta()), &m, &sin, de_serie).numero())
     }
 
     /// **La grabacion de la tarea** (Windows e766ffbd, nivel 4 «con mi
@@ -153,34 +200,40 @@ impl Nucleo {
         Ok(avisos::recado(Nivel::Voz, ruta, String::new()).0.map(|r| r.display().to_string()))
     }
 
-    /// **Como avisa** un mensaje con hora (solo de este equipo, como el nivel de
-    /// las tareas): 1 avisa, 2 llama, 0 si no se eligio.
+    /// **Como avisa** un mensaje con hora segun lo guardado antes en este
+    /// equipo: 1 avisa, 2 llama, 0 si no se eligio. Manda lo que diga el propio
+    /// mensaje ([`crate::MensajeChat::avisa`]).
     pub fn como_avisa_mensaje(&self, mensaje: String) -> u8 {
-        como_avisa(&niveles(self.ruta()), &mensaje)
+        let m = Mensaje { id: mensaje, ..Mensaje::default() };
+        como_avisa(&niveles(self.ruta()), &m)
     }
 
-    /// Que el mensaje llame a su hora, o solo avise.
-    pub fn poner_mensaje_llama(&self, mensaje: String, si: bool) -> Result<(), ErrorNucleo> {
-        let _g = CERROJO.lock().unwrap_or_else(|e| e.into_inner());
+    /// Que el mensaje llame a su hora, o solo avise. Viaja con el.
+    pub fn poner_mensaje_llama(&self, chat: String, mensaje: String, si: bool) -> Result<(), ErrorNucleo> {
         let n = if si { Nivel::Llamada } else { Nivel::Tarjeta };
-        let v = avisos::con_nivel(&niveles(self.ruta()), &mensaje, EL_MENSAJE, n);
-        std::fs::write(ruta(self.ruta()), avisos::escribir_niveles(&v))?;
-        Ok(())
+        self.apuntar_aviso(&chat, &mensaje, EL_MENSAJE, n)
     }
 
-    /// **Que la tarea avise con `nivel`** (1, 2, 3 o 4, «con mi voz»). `false` si la tarea ya
-    /// no esta o el nivel no vale.
+    /// **Que la tarea avise con `nivel`** (1, 2, 3 o 4, «con mi voz»). Viaja con
+    /// su lista. `false` si la tarea ya no esta o el nivel no vale.
     pub fn poner_nivel_de_tarea(&self, chat: String, lista: String, indice: u32, nivel: u8) -> Result<bool, ErrorNucleo> {
         let Some(n) = Nivel::de_numero(nivel) else {
             return Ok(false);
         };
-        let Some(sin) = self.tarea_sin_hora(&chat, &lista, indice)? else {
+        let Some((_, sin)) = self.tarea_sin_hora(&chat, &lista, indice)? else {
             return Ok(false);
         };
-        let _g = CERROJO.lock().unwrap_or_else(|e| e.into_inner());
-        let v = avisos::con_nivel(&niveles(self.ruta()), &lista, &sin, n);
-        std::fs::write(ruta(self.ruta()), avisos::escribir_niveles(&v))?;
+        self.apuntar_aviso(&chat, &lista, &sin, n)?;
         Ok(true)
+    }
+}
+
+impl Nucleo {
+    fn apuntar_aviso(&self, chat: &str, mensaje: &str, sitio: &str, n: Nivel) -> Result<(), ErrorNucleo> {
+        let carpeta = self.carpeta_de_chat(chat)?;
+        cuaderno::cambiar(&carpeta, mensaje, |m| apuntar(m, sitio, n))?;
+        self.soltar_cuaderno(&carpeta);
+        Ok(())
     }
 }
 
@@ -214,16 +267,22 @@ mod pruebas {
         let n = Nucleo::abrir(r.display().to_string(), "Mac".into()).unwrap();
         let chat = n.crear_chat("Obra".into()).unwrap().id;
         let m = n.escribir_nota(chat.clone(), "llamar a Ana".into(), None).unwrap();
-        n.volver_a_recordar(chat, m.id.clone(), crate::ahora_ms() + 3_600_000).unwrap();
+        n.volver_a_recordar(chat.clone(), m.id.clone(), crate::ahora_ms() + 3_600_000).unwrap();
         // Sin elegir nada, solo avisa.
-        assert_eq!(n.como_avisa_mensaje(m.id.clone()), 0);
+        let dice = || n.mensajes(chat.clone(), 0, 9).unwrap().mensajes.iter().find(|x| x.id == m.id).unwrap().avisa;
+        assert_eq!(dice(), 0);
         assert_eq!(n.recordatorios(0).unwrap()[0].nivel, 0);
-        n.poner_mensaje_llama(m.id.clone(), true).unwrap();
-        assert_eq!(n.como_avisa_mensaje(m.id.clone()), 2);
+        n.poner_mensaje_llama(chat.clone(), m.id.clone(), true).unwrap();
+        assert_eq!(dice(), 2);
         assert_eq!(n.recordatorios(0).unwrap()[0].nivel, 2);
-        n.poner_mensaje_llama(m.id.clone(), false).unwrap();
-        assert_eq!(n.como_avisa_mensaje(m.id), 1);
+        n.poner_mensaje_llama(chat.clone(), m.id.clone(), false).unwrap();
+        assert_eq!(dice(), 1);
         assert_eq!(n.recordatorios(0).unwrap()[0].nivel, 1);
+        // Lo que se guardo antes, solo en este equipo, se sigue leyendo.
+        let otra = n.escribir_nota(chat.clone(), "otra".into(), None).unwrap();
+        let v = avisos::con_nivel(&Niveles::new(), &otra.id, EL_MENSAJE, Nivel::Llamada);
+        std::fs::write(ruta(&r), avisos::escribir_niveles(&v)).unwrap();
+        assert_eq!(n.como_avisa_mensaje(otra.id), 2);
         let _ = std::fs::remove_dir_all(&r);
     }
 

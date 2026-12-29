@@ -6,10 +6,12 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use super::apple::{
-    Armario, COMPACTAR, Cabezas, Clase, FalloArmario, Leer, Novedades, Registro, Ronda, ronda,
+    Ambito, Armario, COMPACTAR, Cabezas, Clase, FalloArmario, Leer, Novedades, Registro, Ronda,
+    chat_de_la_zona, presentarse, ronda, ronda_de, zona_de,
 };
 use super::pruebas::{anadir_trazo, ids, leer_lienzo, mensaje, montar, textos};
 use super::sin_conexion::NadaRetenido;
+use crate::compartidos::{self, CompartidosEnDisco};
 use crate::disco::Disco;
 use crate::disco_android::DiscoAndroid;
 
@@ -342,4 +344,110 @@ fn un_fichero_grande_va_a_trozos_y_llega_igual() {
     Aparato::de(&banco.a).ronda(&n, 13);
     Aparato::de(&banco.b).ronda(&n, 14);
     assert_eq!(textos(&banco.b), textos(&banco.a));
+}
+
+/// Una ronda del chat compartido `p1`.
+fn compartida(x: &Aparato<'_>, n: &EnMemoria, ajeno: bool, ahora: i64) -> Ronda {
+    let que = Ambito {
+        carpeta: x.d.sincro().join("icloud-chats/p1"),
+        solo: Some("p1"),
+        ajeno,
+        fuera: &Default::default(),
+    };
+    ronda_de(x.d, n, &que, &x.c, &NadaRetenido, ahora, true, &|_, _| true).unwrap()
+}
+
+/// `banco.a` comparte `p1` y `c`, el iPhone de otra persona, entra.
+fn dos_personas<'a>(a: &'a DiscoAndroid, c: &'a DiscoAndroid, n: &EnMemoria) -> (Aparato<'a>, Aparato<'a>) {
+    crate::disco_android::prueba::presentar(c, "id-c", "iPhone de Ana");
+    let yo = |d| CompartidosEnDisco::nuevo(&Disco::raiz(d)).yo_de(d).unwrap();
+    CompartidosEnDisco::nuevo(&Disco::raiz(a))
+        .poner(&compartidos::crear("p1", "Obra", &yo(a), 5))
+        .unwrap();
+    let (a, c) = (Aparato::de(a), Aparato::de(c));
+    assert_eq!(compartida(&a, n, false, 10).fallo, None);
+    let zona = zona_de("p1", 7);
+    assert_eq!(chat_de_la_zona(n, &zona).unwrap().as_deref(), Some("p1"));
+    assert_eq!(chat_de_la_zona(n, &zona_de("general", 7)).unwrap(), None);
+    presentarse(n, &yo(c.d), 11).unwrap();
+    compartida(&c, n, true, 12);
+    compartida(&a, n, false, 13);
+    compartida(&c, n, true, 14);
+    (a, c)
+}
+
+#[test]
+fn compartir_un_chat_lleva_ese_y_ninguno_mas_y_todos_saben_quien_es_quien() {
+    let banco = montar("icloud-juntos");
+    let n = EnMemoria::default();
+    let c = DiscoAndroid::nuevo(banco.a.raiz().join("../../c/files"), "c");
+    let (a, c) = dos_personas(&banco.a, &c, &n);
+    assert_eq!(n.nombres("c-").len(), 1, "solo el compartido");
+    assert!(banco.a.chats().unwrap().len() > 1, "y hay mas");
+    assert_eq!(textos(c.d), textos(a.d));
+    for d in [a.d, c.d] {
+        let l = CompartidosEnDisco::nuevo(&d.raiz()).de("p1").unwrap();
+        assert!(l.personas.len() == 2 && l.personas.iter().all(|p| p.dentro()), "{l:?}");
+    }
+    // Una tarea que pone la otra persona, aqui; y al tacharla, alli.
+    mensaje(c.d, "t1", "- [ ] Comprar cemento ⏰ 2027-01-05 09:00", "NOTA", None);
+    compartida(&c, &n, true, 20);
+    compartida(&a, &n, false, 21);
+    assert!(textos(a.d).iter().any(|t| t.contains("cemento")));
+    mensaje(a.d, "t1", "- [x] Comprar cemento ⏰ 2027-01-05 09:00", "NOTA", None);
+    compartida(&a, &n, false, 22);
+    compartida(&c, &n, true, 23);
+    assert!(textos(c.d).iter().any(|t| t.starts_with("- [x] Comprar")));
+    // Quieto, solo pregunta.
+    compartida(&a, &n, false, 24);
+    n.cuenta();
+    compartida(&a, &n, false, 25);
+    assert_eq!(n.cuenta(), (0, 1, 0));
+    // A quien quitan no vuelve a entrar por lo que dejo escrito.
+    let cd = CompartidosEnDisco::nuevo(&a.d.raiz());
+    let sin = compartidos::quitar(&cd.de("p1").unwrap(), &cd.yo_de(a.d).unwrap(), "id-c", 30).unwrap();
+    cd.poner(&sin).unwrap();
+    std::fs::remove_dir_all(a.d.sincro().join("icloud-chats/p1")).unwrap();
+    compartida(&a, &n, false, 31);
+    assert!(!compartidos::dentro(&cd.de("p1").unwrap(), "id-c"));
+}
+
+#[test]
+fn irse_no_borra_el_chat_a_los_demas_y_si_lo_borra_el_dueno_queda_la_copia() {
+    let banco = montar("icloud-irse");
+    let n = EnMemoria::default();
+    let c = DiscoAndroid::nuevo(banco.a.raiz().join("../../c/files"), "c");
+    let (a, c) = dos_personas(&banco.a, &c, &n);
+    c.d.borrar_chat("p1", "prueba", 50, "id-c").unwrap();
+    let r = compartida(&c, &n, true, 51);
+    assert!(r.me_voy && r.fallo.is_none());
+    compartida(&a, &n, false, 52);
+    assert_eq!(textos(a.d).len(), 201);
+
+    let otro = DiscoAndroid::nuevo(banco.a.raiz().join("../../d/files"), "d");
+    crate::disco_android::prueba::presentar(&otro, "id-d", "iPad de Luis");
+    let otro = Aparato::de(&otro);
+    compartida(&otro, &n, true, 60);
+    a.d.borrar_chat("p1", "prueba", 70, "id-a").unwrap();
+    assert!(compartida(&a, &n, false, 71).enterrado);
+    assert_eq!(compartida(&otro, &n, true, 72).fallo, Some(FalloArmario::Cerrado));
+    assert_eq!(textos(otro.d).len(), 201, "su copia se queda");
+}
+
+#[test]
+fn lo_que_va_por_su_zona_no_va_tambien_con_lo_demas() {
+    let banco = montar("icloud-fuera");
+    let n = EnMemoria::default();
+    let c = Cabezas::default();
+    let que = Ambito {
+        carpeta: banco.a.sincro().join("icloud"),
+        solo: None,
+        ajeno: false,
+        fuera: &["p1".to_string()].into(),
+    };
+    let r = ronda_de(&banco.a, &n, &que, &c, &NadaRetenido, 9, true, &|_, _| true).unwrap();
+    assert_eq!((r.fallo, r.quedan), (None, 0));
+    let h = zona_de("p1", 0);
+    let h = h.trim_start_matches("chat-").trim_end_matches("-0");
+    assert!(!n.nombres("c-").contains(&format!("c-{h}")));
 }

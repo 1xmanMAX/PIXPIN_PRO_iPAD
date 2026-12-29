@@ -569,6 +569,7 @@ fn una_vuelta(
         ahora: crate::ahora_ms(),
         retencion: sc,
         bajar,
+        avisos: false,
     };
     match vuelta::vuelta_de_chat(d, n, chat, &op) {
         Ok(i) => {

@@ -40,6 +40,7 @@ use super::tipos::{Archivo, Inventario, Parche};
 use super::vuelta::{self, Opciones};
 use crate::borrados;
 use crate::canonico::sha256_hex;
+use crate::compartidos::{self, CompartidosEnDisco, Persona, Yo};
 use crate::disco::{self, Disco, GENERAL};
 use crate::mensajes::LapidaDeChat;
 use crate::protocolo;
@@ -103,6 +104,9 @@ pub enum FalloArmario {
     SinSitio,
     #[error("otro aparato escribio antes")]
     Conflicto,
+    /// El chat ya no se comparte (o ya no con esta persona).
+    #[error("ya no se comparte")]
+    Cerrado,
     #[error("{0}")]
     Otro(String),
 }
@@ -841,7 +845,7 @@ impl<'a> EnICloud<'a> {
             FalloArmario::SinRed => return Err(e.to_string()),
             FalloArmario::SinCuenta => 401,
             FalloArmario::SinSitio => 413,
-            FalloArmario::Conflicto | FalloArmario::Otro(_) => 500,
+            FalloArmario::Conflicto | FalloArmario::Cerrado | FalloArmario::Otro(_) => 500,
         };
         contestar(codigo, json!({"error": e.to_string()})).map_err(|e| e.to_string())
     }
@@ -1007,7 +1011,94 @@ impl EnICloud<'_> {
     }
 }
 
+// -------------------------------------------------------- chats compartidos
+
+/// **El sitio propio de un chat compartido** (una zona de CloudKit por chat:
+/// se comparte entera y nada mas que ella). `vez` la hace unica: volver a
+/// compartir un chat empieza de nuevo.
+pub fn zona_de(chat: &str, vez: i64) -> String {
+    format!("{PREFIJO_DE_ZONA}{}-{vez}", de_chat(chat))
+}
+
+/// Como empiezan las zonas de los chats compartidos.
+pub const PREFIJO_DE_ZONA: &str = "chat-";
+
+/// Lo que deja en la zona quien entra, para que alguien de dentro firme su
+/// entrada en la lista del chat (`compartidos.json`): asi todos saben su
+/// nombre, y de quien es cada mensaje.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Anuncio {
+    persona: Persona,
+    /// Cuando pidio entrar: a quien quitaron despues no le vale.
+    cuando: i64,
+}
+
+/// El registro donde se presenta el aparato `id`.
+pub fn nombre_de_persona(id: &str) -> String {
+    format!("p-{}", de_chat(id))
+}
+
+/// **Que chat hay en la zona `zona`**, o `None` si aun no subio nada. Solo
+/// vale el que le toca por el nombre: quien invita no puede hacer pasar un
+/// chat por otro.
+pub fn chat_de_la_zona(armario: &dyn Armario, zona: &str) -> Result<Option<String>, FalloArmario> {
+    let n = armario.novedades(&[])?;
+    Ok(n.cabezas
+        .iter()
+        .filter_map(|t| serde_json::from_str::<Cabeza>(t).ok())
+        .map(|c| c.chat)
+        .find(|c| {
+            !c.is_empty() && zona.starts_with(&format!("{PREFIJO_DE_ZONA}{}-", de_chat(c)))
+        }))
+}
+
+/// **Se presenta en la zona** de un chat compartido.
+pub fn presentarse(armario: &dyn Armario, yo: &Yo, ahora: i64) -> Result<(), FalloArmario> {
+    let a = Anuncio {
+        persona: yo.ficha(ahora),
+        cuando: ahora,
+    };
+    let mut r = Registro::nuevo(nombre_de_persona(&yo.id), Clase::Chat);
+    r.cabeza = Some(serde_json::to_string(&a).map_err(|e| FalloArmario::Otro(e.to_string()))?);
+    let antes = armario.leer(std::slice::from_ref(&r.nombre), Leer::Cabeza)?;
+    r.etiqueta = antes.into_iter().next().and_then(|x| x.etiqueta);
+    armario.guardar(&[r], &[]).map(|_| ())
+}
+
+/// Firma la entrada de quien se presento. Solo sirve si este aparato esta
+/// dentro; si no, ya lo hara otro.
+fn admitir<D: Disco + ?Sized>(d: &D, chat: &str, a: &Anuncio, ahora: i64) -> std::io::Result<()> {
+    let cd = CompartidosEnDisco::nuevo(&d.raiz());
+    let yo = cd.yo_de(d)?;
+    cd.cambiar(|l| -> std::io::Result<_> {
+        Ok(l.into_iter()
+            .map(|c| {
+                let ido = c.persona(&a.persona.id).map_or(0, |p| p.fuera);
+                if c.chat != chat || a.cuando <= ido {
+                    return c;
+                }
+                compartidos::invitar(&c, &yo, &a.persona, ahora).unwrap_or(c)
+            })
+            .collect())
+    })
+    .map(|_| ())
+}
+
 // ----------------------------------------------------------------- la ronda
+
+/// **Que lleva una ronda**: todos los chats de la persona, a su iCloud, o uno
+/// compartido, a su zona.
+pub struct Ambito<'a> {
+    /// Donde se guarda lo sabido entre rondas.
+    pub carpeta: PathBuf,
+    /// Solo este chat.
+    pub solo: Option<&'a str>,
+    /// La zona es de otra persona: borrar el chat aqui es irse, y no se
+    /// borra nada porque lo borre su dueno.
+    pub ajeno: bool,
+    /// Los que van por su propia zona.
+    pub fuera: &'a HashSet<String>,
+}
 
 /// Lo que se recuerda entre rondas (`sincro/icloud/ronda.json`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1027,21 +1118,21 @@ pub fn carpeta(sincro: &Path) -> PathBuf {
     sincro.join("icloud")
 }
 
-fn ruta_del_recuerdo(sincro: &Path) -> PathBuf {
-    carpeta(sincro).join("ronda.json")
+fn ruta_del_recuerdo(suyo: &Path) -> PathBuf {
+    suyo.join("ronda.json")
 }
 
 impl Recuerdo {
-    fn leer(sincro: &Path) -> Recuerdo {
-        std::fs::read(ruta_del_recuerdo(sincro))
+    fn leer(suyo: &Path) -> Recuerdo {
+        std::fs::read(ruta_del_recuerdo(suyo))
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default()
     }
 
-    fn guardar(&self, sincro: &Path) -> std::io::Result<()> {
+    fn guardar(&self, suyo: &Path) -> std::io::Result<()> {
         let b = serde_json::to_vec(self).map_err(std::io::Error::other)?;
-        disco::escribir_atomico(&ruta_del_recuerdo(sincro), &b)
+        disco::escribir_atomico(&ruta_del_recuerdo(suyo), &b)
     }
 }
 
@@ -1061,6 +1152,10 @@ pub struct Ronda {
     /// Chats que quedan para la siguiente.
     pub quedan: usize,
     pub fallo: Option<FalloArmario>,
+    /// Un chat compartido de otra persona se borro aqui: toca salir de el.
+    pub me_voy: bool,
+    /// Un chat compartido propio quedo borrado en todos mis aparatos.
+    pub enterrado: bool,
 }
 
 /// Lo que va diciendo una ronda; `false` la para en el siguiente chat.
@@ -1087,13 +1182,48 @@ pub fn ronda<D: Disco + ?Sized>(
     mirar: bool,
     avance: Avance<'_>,
 ) -> std::io::Result<Ronda> {
+    let todo = Ambito {
+        carpeta: carpeta(&d.sincro()),
+        solo: None,
+        ajeno: false,
+        fuera: &HashSet::new(),
+    };
+    ronda_de(d, armario, &todo, cabezas, retencion, ahora, mirar, avance)
+}
+
+/// [`ronda`] de lo que diga `que`.
+#[allow(clippy::too_many_arguments)]
+pub fn ronda_de<D: Disco + ?Sized>(
+    d: &D,
+    armario: &dyn Armario,
+    que: &Ambito<'_>,
+    cabezas: &Cabezas,
+    retencion: &dyn Retencion,
+    ahora: i64,
+    mirar: bool,
+    avance: Avance<'_>,
+) -> std::io::Result<Ronda> {
     let sincro = d.sincro();
-    let suyo = carpeta(&sincro);
+    let suyo = que.carpeta.clone();
+    // Lo de este ambito: nunca la conversacion general por una zona de otro.
+    let toca = |chat: &str| match que.solo {
+        Some(s) => chat == s && chat != GENERAL,
+        None => !chat.is_empty(),
+    };
     let tmp = suyo.join("tmp");
     let _ = std::fs::remove_dir_all(&tmp);
-    let mut rec = Recuerdo::leer(&sincro);
+    let mut rec = Recuerdo::leer(&suyo);
     let mut inf = Ronda::default();
     let de = |chat: &str| EnICloud::nuevo(armario, cabezas, &tmp, chat);
+
+    if let Some(chat) = que.solo.filter(|_| que.ajeno)
+        && rec.vistos.contains_key(chat)
+        && !d.archivado(chat)
+        && !d.chats()?.iter().any(|c| c.id == chat)
+    {
+        inf.me_voy = true;
+        return Ok(inf);
+    }
 
     let mut enterrados: Vec<(String, LapidaDeChat)> = Vec::new();
     if mirar || rec.marca.is_empty() {
@@ -1103,7 +1233,13 @@ pub fn ronda<D: Disco + ?Sized>(
                     .cabezas
                     .iter()
                     .filter_map(|t| serde_json::from_str(t).ok())
+                    .filter(|c: &Cabeza| toca(&c.chat))
                     .collect();
+                if let Some(chat) = que.solo {
+                    for a in n.cabezas.iter().filter_map(|t| serde_json::from_str(t).ok()) {
+                        admitir(d, chat, &a, ahora)?;
+                    }
+                }
                 if n.desde_cero && !rec.marca.is_empty() {
                     // iCloud se vacio (la persona borro lo de la app): lo que
                     // ya no esta se vuelve a comparar y a subir.
@@ -1122,6 +1258,10 @@ pub fn ronda<D: Disco + ?Sized>(
                         continue;
                     }
                     match c.borrado {
+                        Some(_) if que.ajeno => {
+                            inf.fallo = Some(FalloArmario::Cerrado);
+                            return Ok(inf);
+                        }
                         Some(l) => enterrados.push((c.chat, l)),
                         None => {
                             rec.por_bajar.insert(c.chat);
@@ -1169,6 +1309,7 @@ pub fn ronda<D: Disco + ?Sized>(
             d.borrar_chat(&chat, "icloud", l.cuando, &l.aparato)?;
             disco::anotar_lapida_entera_en(&sincro, &l)?;
             inf.traidos += 1;
+            inf.enterrado = que.solo.is_some();
         }
         // Si aqui se toco despues, manda: vuelve a subir entero.
     }
@@ -1187,7 +1328,10 @@ pub fn ronda<D: Disco + ?Sized>(
         };
         let est = EstadoDeChat::leer(&suyo, &chat);
         match de(&chat).enterrar(est.revision, l) {
-            Ok(()) => inf.subidos += 1,
+            Ok(()) => {
+                inf.subidos += 1;
+                inf.enterrado = que.solo.is_some();
+            }
             Err(FalloArmario::Conflicto) => {
                 // Otro escribio en el despues: sigue vivo, y vuelve.
                 borrados::levantar_lapida(d, &chat, true)?;
@@ -1195,14 +1339,14 @@ pub fn ronda<D: Disco + ?Sized>(
             }
             Err(e) => {
                 inf.fallo = Some(e);
-                rec.guardar(&sincro)?;
+                rec.guardar(&suyo)?;
                 return Ok(inf);
             }
         }
         EstadoDeChat::olvidar(&suyo, &chat);
         rec.vistos.remove(&chat);
     }
-    rec.guardar(&sincro)?;
+    rec.guardar(&suyo)?;
 
     // Primero lo tocado hace menos; lo que aun no esta aqui, al final.
     chats.sort_by_key(|c| std::cmp::Reverse(c.tocado));
@@ -1211,14 +1355,17 @@ pub fn ronda<D: Disco + ?Sized>(
         .map(|c| c.id)
         .filter(|c| {
             !d.archivado(c)
+                && toca(c)
+                && !que.fuera.contains(c)
                 && (rec.por_bajar.contains(c)
-                    || rec.vistos.get(c).is_none_or(|n| vista.cambio(c, *n)))
+                    || rec.vistos.get(c).is_none_or(|n| vista.cambio(c, *n))
+                    || que.solo.is_some() && otras_personas(d, &suyo, c))
         })
         .collect();
     cola.extend(
         rec.por_bajar
             .iter()
-            .filter(|c| !vivos.contains(*c) && !d.archivado(c))
+            .filter(|c| !vivos.contains(*c) && !d.archivado(c) && !que.fuera.contains(*c))
             .cloned(),
     );
     let total = cola.len();
@@ -1254,7 +1401,7 @@ pub fn ronda<D: Disco + ?Sized>(
                 inf.subidos += usize::from(x.subido);
                 rec.por_bajar.remove(chat);
                 rec.vistos.insert(chat.clone(), vista.ultimo);
-                rec.guardar(&sincro)?;
+                rec.guardar(&suyo)?;
             }
             Err(e) => {
                 inf.quedan += 1;
@@ -1274,11 +1421,19 @@ pub fn ronda<D: Disco + ?Sized>(
     Ok(inf)
 }
 
+/// Si la lista de personas de `chat` cambio desde la ultima vuelta (el diario
+/// solo habla de lo de dentro del chat).
+fn otras_personas<D: Disco + ?Sized>(d: &D, suyo: &Path, chat: &str) -> bool {
+    vuelta::compartido_de(d, chat).map(|c| vuelta::resumen_de_compartido(&c))
+        != EstadoDeChat::leer(suyo, chat).compartido
+}
+
 fn opciones(ahora: i64, retencion: &dyn Retencion, bajar: bool) -> Opciones<'_> {
     Opciones {
         deltas: true,
         ahora,
         retencion,
         bajar,
+        avisos: true,
     }
 }

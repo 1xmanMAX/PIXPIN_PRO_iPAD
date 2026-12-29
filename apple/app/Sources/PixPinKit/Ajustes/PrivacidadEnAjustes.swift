@@ -21,7 +21,7 @@ struct SeccionPrivacidad: View {
             parrafo("Lo tuyo se queda aquí",
                     "Chats, archivos, dibujos, grabaciones y tareas se guardan en este \(esteAparato). PinDesk no lleva anuncios ni rastreadores, y pasar la voz a texto se hace en el aparato.")
             parrafo("Con tus otros aparatos", "Al sincronizar van directos por tu red, cifrados, sin pasar por un servidor."
-                + (ICloudDePinDesk.disponible ? " Si enciendes iCloud, van también a tu iCloud privado, cifrados: solo tú los ves." : "")
+                + (ICloudDePinDesk.disponible ? " Si enciendes iCloud, van también a tu iCloud privado, cifrados: solo tú los ves. Un chat que compartes por iCloud lo ven también las personas que invites." : "")
                 + (DibujarJuntos.disponible ? " Al dibujar juntos en una llamada, el documento y lo que dibujas les llega a los que participan." : ""))
             Divider()
             Text("Con tu permiso, a otros servicios").font(.subheadline.weight(.semibold))

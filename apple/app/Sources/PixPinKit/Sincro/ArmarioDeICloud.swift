@@ -20,15 +20,25 @@ final class ArmarioDeICloud: ArmarioICloud, @unchecked Sendable {
     static let contenedor = "iCloud." + BuzonCompartido.base
     static let zona = CKRecordZone.ID(zoneName: "PinDesk", ownerName: CKCurrentUserDefaultName)
     static let suscripcion = "chats"
+    /// Los chats que otras personas comparten con esta.
+    static let suscripcionDeCompartidos = "compartidos"
     private static let cabeza = "cabeza"
     private static let datos = "datos"
     private static let fichero = "fichero"
 
     let base: CKDatabase
+    /// La zona de este armario: la de todos los chats propios, o la de un chat
+    /// compartido.
+    private let zona: CKRecordZone.ID
+    /// De un chat compartido: si no esta, es que se dejo de compartir.
+    private let compartida: Bool
     private let alAvanzar: @Sendable (Int, Int) -> Bool
 
-    init(base: CKDatabase, alAvanzar: @escaping @Sendable (Int, Int) -> Bool) {
+    init(base: CKDatabase, zona: CKRecordZone.ID = ArmarioDeICloud.zona, compartida: Bool = false,
+         alAvanzar: @escaping @Sendable (Int, Int) -> Bool) {
         self.base = base
+        self.zona = zona
+        self.compartida = compartida
         self.alAvanzar = alAvanzar
     }
 
@@ -41,7 +51,7 @@ final class ArmarioDeICloud: ArmarioICloud, @unchecked Sendable {
     }
 
     private func leerUnaVez(_ nombres: [String], todo: Bool) throws -> [RegistroICloud] {
-        let op = CKFetchRecordsOperation(recordIDs: nombres.map(Self.id))
+        let op = CKFetchRecordsOperation(recordIDs: nombres.map(id))
         op.desiredKeys = todo ? [Self.cabeza, Self.datos, Self.fichero] : [Self.cabeza]
         let salida = Salida<[String: RegistroICloud]>([:])
         op.perRecordResultBlock = { id, r in
@@ -63,7 +73,7 @@ final class ArmarioDeICloud: ArmarioICloud, @unchecked Sendable {
         do {
             let v = try hacer(op, salida)
             return nombres.compactMap { v[$0] }
-        } catch let e as CKError where Self.sinZona(e) {
+        } catch let e as CKError where Self.sinZona(e) && !compartida {
             return []
         }
     }
@@ -74,7 +84,7 @@ final class ArmarioDeICloud: ArmarioICloud, @unchecked Sendable {
         try repitiendo {
             do {
                 return try self.guardarUnaVez(poner, quitar)
-            } catch let e as CKError where Self.sinZona(e) {
+            } catch let e as CKError where Self.sinZona(e) && !self.compartida {
                 try self.crearZona()
                 return try self.guardarUnaVez(poner, quitar)
             }
@@ -82,8 +92,8 @@ final class ArmarioDeICloud: ArmarioICloud, @unchecked Sendable {
     }
 
     private func guardarUnaVez(_ poner: [RegistroICloud], _ quitar: [String]) throws -> [Data] {
-        let registros = try poner.map(Self.aCloudKit)
-        let op = CKModifyRecordsOperation(recordsToSave: registros, recordIDsToDelete: quitar.map(Self.id))
+        let registros = try poner.map(aCloudKit)
+        let op = CKModifyRecordsOperation(recordsToSave: registros, recordIDsToDelete: quitar.map(id))
         op.isAtomic = true
         op.savePolicy = .ifServerRecordUnchanged
         let salida = Salida<[String: Data]>([:])
@@ -109,7 +119,7 @@ final class ArmarioDeICloud: ArmarioICloud, @unchecked Sendable {
     }
 
     private func crearZona() throws {
-        let op = CKModifyRecordZonesOperation(recordZonesToSave: [CKRecordZone(zoneID: Self.zona)],
+        let op = CKModifyRecordZonesOperation(recordZonesToSave: [CKRecordZone(zoneID: zona)],
                                               recordZoneIDsToDelete: nil)
         let salida = Salida<Void>(())
         op.modifyRecordZonesResultBlock = { r in
@@ -131,7 +141,7 @@ final class ArmarioDeICloud: ArmarioICloud, @unchecked Sendable {
                 return try self.cambios(desde: desde)
             } catch let e as CKError where e.code == .changeTokenExpired {
                 return try self.cambios(desde: nil)
-            } catch let e as CKError where Self.sinZona(e) {
+            } catch let e as CKError where Self.sinZona(e) && !self.compartida {
                 try self.crearZona()
                 return NovedadesICloud(marca: Data(), cabezas: [], desdeCero: true)
             }
@@ -141,8 +151,8 @@ final class ArmarioDeICloud: ArmarioICloud, @unchecked Sendable {
     private func cambios(desde: CKServerChangeToken?) throws -> NovedadesICloud {
         let como = CKFetchRecordZoneChangesOperation.ZoneConfiguration(
             previousServerChangeToken: desde, resultsLimit: nil, desiredKeys: [Self.cabeza])
-        let op = CKFetchRecordZoneChangesOperation(recordZoneIDs: [Self.zona],
-                                                   configurationsByRecordZoneID: [Self.zona: como])
+        let op = CKFetchRecordZoneChangesOperation(recordZoneIDs: [zona],
+                                                   configurationsByRecordZoneID: [zona: como])
         op.fetchAllChanges = true
         let salida = Salida<(marca: CKServerChangeToken?, cabezas: [String: String])>((nil, [:]))
         op.recordWasChangedBlock = { id, r in
@@ -167,7 +177,7 @@ final class ArmarioDeICloud: ArmarioICloud, @unchecked Sendable {
 
     // MARK: - Los registros
 
-    private static func id(_ nombre: String) -> CKRecord.ID { CKRecord.ID(recordName: nombre, zoneID: zona) }
+    private func id(_ nombre: String) -> CKRecord.ID { CKRecord.ID(recordName: nombre, zoneID: zona) }
 
     private static func etiqueta(_ r: CKRecord) -> Data {
         let a = NSKeyedArchiver(requiringSecureCoding: true)
@@ -193,7 +203,7 @@ final class ArmarioDeICloud: ArmarioICloud, @unchecked Sendable {
                               datos: r.encryptedValues[datos] as? Data, fichero: camino)
     }
 
-    private static func aCloudKit(_ r: RegistroICloud) throws -> CKRecord {
+    private func aCloudKit(_ r: RegistroICloud) throws -> CKRecord {
         let registro: CKRecord
         if let e = r.etiqueta {
             let d = try NSKeyedUnarchiver(forReadingFrom: e)
@@ -204,9 +214,9 @@ final class ArmarioDeICloud: ArmarioICloud, @unchecked Sendable {
         } else {
             registro = CKRecord(recordType: r.esChat ? "Chat" : "Pieza", recordID: id(r.nombre))
         }
-        if let c = r.cabeza { registro.encryptedValues[cabeza] = c }
-        if let d = r.datos { registro.encryptedValues[datos] = d }
-        if let f = r.fichero { registro[fichero] = CKAsset(fileURL: URL(filePath: f)) }
+        if let c = r.cabeza { registro.encryptedValues[Self.cabeza] = c }
+        if let d = r.datos { registro.encryptedValues[Self.datos] = d }
+        if let f = r.fichero { registro[Self.fichero] = CKAsset(fileURL: URL(filePath: f)) }
         return registro
     }
 
@@ -260,6 +270,9 @@ final class ArmarioDeICloud: ArmarioICloud, @unchecked Sendable {
             } catch let e as FalloICloud {
                 throw e
             } catch {
+                if compartida, let e = error as? CKError, Self.sinZona(e) || e.code == .permissionFailure {
+                    throw FalloICloud.Cerrado
+                }
                 if intento < 3, let s = (error as? CKError)?.retryAfterSeconds, s <= 20 {
                     intento += 1
                     Thread.sleep(forTimeInterval: s)
@@ -271,6 +284,7 @@ final class ArmarioDeICloud: ArmarioICloud, @unchecked Sendable {
     }
 
     static func enPalabras(_ error: Error) -> FalloICloud {
+        if let ya = error as? FalloICloud { return ya }
         guard let e = error as? CKError else { return .Otro(detalle: error.localizedDescription) }
         switch e.code {
         case .networkUnavailable, .networkFailure, .serviceUnavailable, .requestRateLimited, .zoneBusy,

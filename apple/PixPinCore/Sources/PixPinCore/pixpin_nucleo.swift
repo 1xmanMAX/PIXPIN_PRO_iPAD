@@ -15059,8 +15059,9 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func ajustesDeAvisos()  -> AjustesDeAvisos
     
     /**
-     * **Como avisa** un mensaje con hora (solo de este equipo, como el nivel de
-     * las tareas): 1 avisa, 2 llama, 0 si no se eligio.
+     * **Como avisa** un mensaje con hora segun lo guardado antes en este
+     * equipo: 1 avisa, 2 llama, 0 si no se eligio. Manda lo que diga el propio
+     * mensaje ([`crate::MensajeChat::avisa`]).
      */
     func comoAvisaMensaje(mensaje: String)  -> UInt8
     
@@ -15083,13 +15084,13 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func nivelDeTarea(chat: String, lista: String, indice: UInt32) throws  -> UInt8
     
     /**
-     * Que el mensaje llame a su hora, o solo avise.
+     * Que el mensaje llame a su hora, o solo avise. Viaja con el.
      */
-    func ponerMensajeLlama(mensaje: String, si: Bool) throws 
+    func ponerMensajeLlama(chat: String, mensaje: String, si: Bool) throws 
     
     /**
-     * **Que la tarea avise con `nivel`** (1, 2, 3 o 4, «con mi voz»). `false` si la tarea ya
-     * no esta o el nivel no vale.
+     * **Que la tarea avise con `nivel`** (1, 2, 3 o 4, «con mi voz»). Viaja con
+     * su lista. `false` si la tarea ya no esta o el nivel no vale.
      */
     func ponerNivelDeTarea(chat: String, lista: String, indice: UInt32, nivel: UInt8) throws  -> Bool
     
@@ -17045,16 +17046,62 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func ponerModoDeChatCompartido(chat: String, modo: ModoNube) throws 
     
     /**
+     * **Una zona encontrada en iCloud**: la de una invitacion aceptada o la
+     * que abrio otro aparato de esta persona. `false`: ya se conocia, o no es
+     * de un chat.
+     */
+    func icloudApuntar(zona: String, dueno: String, nombre: String) throws  -> Bool
+    
+    /**
+     * Los chats compartidos por iCloud que conoce este aparato.
+     */
+    func icloudCompartidos()  -> [ChatPorICloud]
+    
+    /**
+     * **Comparte por iCloud el chat de la ficha `ficha`**: queda como chat
+     * compartido (en la misma lista que los de la Wi-Fi) y con su zona
+     * apuntada. Si ya iba por iCloud, el que hay.
+     */
+    func icloudCompartir(ficha: String) throws  -> ChatPorICloud
+    
+    /**
+     * **«Juntarlos»**: el chat que ya habia aqui es el mismo que me comparten.
+     */
+    func icloudJuntar(zona: String, dueno: String) throws 
+    
+    /**
      * Olvida lo sabido de iCloud (otra cuenta, o se borro lo de alli). Los
      * chats de aqui no se tocan.
      */
     func icloudOlvidar() 
     
     /**
+     * Otra cuenta de iCloud: ningun chat va ya por la de antes. Se quedan.
+     */
+    func icloudOlvidarCompartidos() throws 
+    
+    /**
+     * El registro de iCloud donde se presento la persona `id` (para saber
+     * que cuenta de iCloud es).
+     */
+    func icloudRegistroDePersona(id: String)  -> String
+    
+    /**
      * **Una ronda con iCloud** (bloquea: red). Con `mirar`, pregunta antes
      * que hay de nuevo; sin el, solo sube lo cambiado aqui.
      */
     func icloudRonda(armario: ArmarioICloud, mirar: Bool) throws  -> RondaICloud
+    
+    /**
+     * **Una ronda de un chat compartido** con su zona (bloquea: red).
+     * `armario` es el de esa zona.
+     */
+    func icloudRondaCompartido(armario: ArmarioICloud, zona: String, dueno: String, mirar: Bool) throws  -> RondaICloud
+    
+    /**
+     * Ese chat deja de ir por iCloud en este aparato. El chat se queda.
+     */
+    func icloudSoltar(zona: String, dueno: String) throws 
     
     /**
      * **La pagina de un cronograma o presupuesto** (`ruta`), escrita en la
@@ -18846,8 +18893,9 @@ open func ajustesDeAvisos() -> AjustesDeAvisos  {
 }
     
     /**
-     * **Como avisa** un mensaje con hora (solo de este equipo, como el nivel de
-     * las tareas): 1 avisa, 2 llama, 0 si no se eligio.
+     * **Como avisa** un mensaje con hora segun lo guardado antes en este
+     * equipo: 1 avisa, 2 llama, 0 si no se eligio. Manda lo que diga el propio
+     * mensaje ([`crate::MensajeChat::avisa`]).
      */
 open func comoAvisaMensaje(mensaje: String) -> UInt8  {
     return try!  FfiConverterUInt8.lift(try! rustCall() {
@@ -18905,12 +18953,13 @@ open func nivelDeTarea(chat: String, lista: String, indice: UInt32)throws  -> UI
 }
     
     /**
-     * Que el mensaje llame a su hora, o solo avise.
+     * Que el mensaje llame a su hora, o solo avise. Viaja con el.
      */
-open func ponerMensajeLlama(mensaje: String, si: Bool)throws   {try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+open func ponerMensajeLlama(chat: String, mensaje: String, si: Bool)throws   {try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_nucleo_poner_mensaje_llama(
             self.uniffiCloneHandle(),
+        FfiConverterString.lower(chat),
         FfiConverterString.lower(mensaje),
         FfiConverterBool.lower(si),uniffiCallStatus
     )
@@ -18918,8 +18967,8 @@ open func ponerMensajeLlama(mensaje: String, si: Bool)throws   {try rustCallWith
 }
     
     /**
-     * **Que la tarea avise con `nivel`** (1, 2, 3 o 4, «con mi voz»). `false` si la tarea ya
-     * no esta o el nivel no vale.
+     * **Que la tarea avise con `nivel`** (1, 2, 3 o 4, «con mi voz»). Viaja con
+     * su lista. `false` si la tarea ya no esta o el nivel no vale.
      */
 open func ponerNivelDeTarea(chat: String, lista: String, indice: UInt32, nivel: UInt8)throws  -> Bool  {
     return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
@@ -23331,6 +23380,63 @@ open func ponerModoDeChatCompartido(chat: String, modo: ModoNube)throws   {try r
 }
     
     /**
+     * **Una zona encontrada en iCloud**: la de una invitacion aceptada o la
+     * que abrio otro aparato de esta persona. `false`: ya se conocia, o no es
+     * de un chat.
+     */
+open func icloudApuntar(zona: String, dueno: String, nombre: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_icloud_apuntar(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(zona),
+        FfiConverterString.lower(dueno),
+        FfiConverterString.lower(nombre),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Los chats compartidos por iCloud que conoce este aparato.
+     */
+open func icloudCompartidos() -> [ChatPorICloud]  {
+    return try!  FfiConverterSequenceTypeChatPorICloud.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_icloud_compartidos(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Comparte por iCloud el chat de la ficha `ficha`**: queda como chat
+     * compartido (en la misma lista que los de la Wi-Fi) y con su zona
+     * apuntada. Si ya iba por iCloud, el que hay.
+     */
+open func icloudCompartir(ficha: String)throws  -> ChatPorICloud  {
+    return try  FfiConverterTypeChatPorICloud_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_icloud_compartir(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ficha),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **«Juntarlos»**: el chat que ya habia aqui es el mismo que me comparten.
+     */
+open func icloudJuntar(zona: String, dueno: String)throws   {try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_icloud_juntar(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(zona),
+        FfiConverterString.lower(dueno),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * Olvida lo sabido de iCloud (otra cuenta, o se borro lo de alli). Los
      * chats de aqui no se tocan.
      */
@@ -23340,6 +23446,31 @@ open func icloudOlvidar()  {try! rustCall() {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Otra cuenta de iCloud: ningun chat va ya por la de antes. Se quedan.
+     */
+open func icloudOlvidarCompartidos()throws   {try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_icloud_olvidar_compartidos(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * El registro de iCloud donde se presento la persona `id` (para saber
+     * que cuenta de iCloud es).
+     */
+open func icloudRegistroDePersona(id: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_icloud_registro_de_persona(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -23355,6 +23486,36 @@ open func icloudRonda(armario: ArmarioICloud, mirar: Bool)throws  -> RondaICloud
         FfiConverterBool.lower(mirar),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * **Una ronda de un chat compartido** con su zona (bloquea: red).
+     * `armario` es el de esa zona.
+     */
+open func icloudRondaCompartido(armario: ArmarioICloud, zona: String, dueno: String, mirar: Bool)throws  -> RondaICloud  {
+    return try  FfiConverterTypeRondaICloud_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_icloud_ronda_compartido(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeArmarioICloud_lower(armario),
+        FfiConverterString.lower(zona),
+        FfiConverterString.lower(dueno),
+        FfiConverterBool.lower(mirar),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Ese chat deja de ir por iCloud en este aparato. El chat se queda.
+     */
+open func icloudSoltar(zona: String, dueno: String)throws   {try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_icloud_soltar(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(zona),
+        FfiConverterString.lower(dueno),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -39333,6 +39494,103 @@ public func FfiConverterTypeChatNuevo_lift(_ buf: RustBuffer) throws -> ChatNuev
 #endif
 public func FfiConverterTypeChatNuevo_lower(_ value: ChatNuevo) -> RustBuffer {
     return FfiConverterTypeChatNuevo.lower(value)
+}
+
+
+/**
+ * Un chat compartido por iCloud, para la ventana «Chats compartidos».
+ */
+public struct ChatPorICloud: Equatable, Hashable {
+    public var zona: String
+    /**
+     * De quien es su zona de iCloud. Vacio: mio.
+     */
+    public var dueno: String
+    /**
+     * El id que viaja. `nil`: aun no llego nada.
+     */
+    public var chat: String?
+    /**
+     * Su ficha, si ya esta aqui.
+     */
+    public var ficha: String?
+    public var nombre: String
+    /**
+     * Aqui ya hay un chat igual: hay que decir si se juntan.
+     */
+    public var porConfirmar: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(zona: String, 
+        /**
+         * De quien es su zona de iCloud. Vacio: mio.
+         */dueno: String, 
+        /**
+         * El id que viaja. `nil`: aun no llego nada.
+         */chat: String?, 
+        /**
+         * Su ficha, si ya esta aqui.
+         */ficha: String?, nombre: String, 
+        /**
+         * Aqui ya hay un chat igual: hay que decir si se juntan.
+         */porConfirmar: Bool) {
+        self.zona = zona
+        self.dueno = dueno
+        self.chat = chat
+        self.ficha = ficha
+        self.nombre = nombre
+        self.porConfirmar = porConfirmar
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ChatPorICloud: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeChatPorICloud: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ChatPorICloud {
+        return
+            try ChatPorICloud(
+                zona: FfiConverterString.read(from: &buf), 
+                dueno: FfiConverterString.read(from: &buf), 
+                chat: FfiConverterOptionString.read(from: &buf), 
+                ficha: FfiConverterOptionString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
+                porConfirmar: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ChatPorICloud, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.zona, into: &buf)
+        FfiConverterString.write(value.dueno, into: &buf)
+        FfiConverterOptionString.write(value.chat, into: &buf)
+        FfiConverterOptionString.write(value.ficha, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterBool.write(value.porConfirmar, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeChatPorICloud_lift(_ buf: RustBuffer) throws -> ChatPorICloud {
+    return try FfiConverterTypeChatPorICloud.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeChatPorICloud_lower(_ value: ChatPorICloud) -> RustBuffer {
+    return FfiConverterTypeChatPorICloud.lower(value)
 }
 
 
@@ -58486,6 +58744,11 @@ public struct MensajeChat: Equatable, Hashable {
      * 0.223): la chapa «Editado · 10:32». `None`: nunca.
      */
     public var editado: EditadoFuera?
+    /**
+     * Como avisa a su hora, si lo dice el mensaje: 1 avisa, 2 llama; 0 no lo
+     * dice. Es igual para todas las personas del chat.
+     */
+    public var avisa: UInt8
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -58585,7 +58848,11 @@ public struct MensajeChat: Equatable, Hashable {
         /**
          * **Editado en otra aplicacion** (Windows «Editar en Word…», Android
          * 0.223): la chapa «Editado · 10:32». `None`: nunca.
-         */editado: EditadoFuera? = nil) {
+         */editado: EditadoFuera? = nil, 
+        /**
+         * Como avisa a su hora, si lo dice el mensaje: 1 avisa, 2 llama; 0 no lo
+         * dice. Es igual para todas las personas del chat.
+         */avisa: UInt8 = UInt8(0)) {
         self.id = id
         self.cuando = cuando
         self.clase = clase
@@ -58621,6 +58888,7 @@ public struct MensajeChat: Equatable, Hashable {
         self.menuLeccion = menuLeccion
         self.asignatura = asignatura
         self.editado = editado
+        self.avisa = avisa
     }
 
     
@@ -58673,7 +58941,8 @@ public struct FfiConverterTypeMensajeChat: FfiConverterRustBuffer {
                 menuRecordar: FfiConverterOptionTypeSitioEnElMenu.read(from: &buf), 
                 menuLeccion: FfiConverterOptionTypeSitioEnElMenu.read(from: &buf), 
                 asignatura: FfiConverterOptionString.read(from: &buf), 
-                editado: FfiConverterOptionTypeEditadoFuera.read(from: &buf)
+                editado: FfiConverterOptionTypeEditadoFuera.read(from: &buf), 
+                avisa: FfiConverterUInt8.read(from: &buf)
         )
     }
 
@@ -58713,6 +58982,7 @@ public struct FfiConverterTypeMensajeChat: FfiConverterRustBuffer {
         FfiConverterOptionTypeSitioEnElMenu.write(value.menuLeccion, into: &buf)
         FfiConverterOptionString.write(value.asignatura, into: &buf)
         FfiConverterOptionTypeEditadoFuera.write(value.editado, into: &buf)
+        FfiConverterUInt8.write(value.avisa, into: &buf)
     }
 }
 
@@ -69727,6 +69997,10 @@ public struct RondaICloud: Equatable, Hashable {
      */
     public var quedan: UInt32
     public var fallo: FalloICloud?
+    /**
+     * Solo de un chat compartido de otra persona: aqui se borro, toca salir.
+     */
+    public var meVoy: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -69736,11 +70010,15 @@ public struct RondaICloud: Equatable, Hashable {
          */traidos: UInt32, subidos: UInt32, 
         /**
          * Chats que quedan para la siguiente.
-         */quedan: UInt32, fallo: FalloICloud?) {
+         */quedan: UInt32, fallo: FalloICloud?, 
+        /**
+         * Solo de un chat compartido de otra persona: aqui se borro, toca salir.
+         */meVoy: Bool) {
         self.traidos = traidos
         self.subidos = subidos
         self.quedan = quedan
         self.fallo = fallo
+        self.meVoy = meVoy
     }
 
     
@@ -69762,7 +70040,8 @@ public struct FfiConverterTypeRondaICloud: FfiConverterRustBuffer {
                 traidos: FfiConverterUInt32.read(from: &buf), 
                 subidos: FfiConverterUInt32.read(from: &buf), 
                 quedan: FfiConverterUInt32.read(from: &buf), 
-                fallo: FfiConverterOptionTypeFalloICloud.read(from: &buf)
+                fallo: FfiConverterOptionTypeFalloICloud.read(from: &buf), 
+                meVoy: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -69771,6 +70050,7 @@ public struct FfiConverterTypeRondaICloud: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.subidos, into: &buf)
         FfiConverterUInt32.write(value.quedan, into: &buf)
         FfiConverterOptionTypeFalloICloud.write(value.fallo, into: &buf)
+        FfiConverterBool.write(value.meVoy, into: &buf)
     }
 }
 
@@ -80817,6 +81097,10 @@ enum FalloICloud: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
      * La etiqueta de un registro ya no es la suya: no entro nada.
      */
     case Conflicto
+    /**
+     * El chat compartido ya no lo esta (o ya no con esta persona).
+     */
+    case Cerrado
     case Otro(detalle: String
     )
 
@@ -80852,7 +81136,8 @@ public struct FfiConverterTypeFalloICloud: FfiConverterRustBuffer {
         case 2: return .SinCuenta
         case 3: return .SinSitio
         case 4: return .Conflicto
-        case 5: return .Otro(
+        case 5: return .Cerrado
+        case 6: return .Otro(
             detalle: try FfiConverterString.read(from: &buf)
             )
 
@@ -80883,8 +81168,12 @@ public struct FfiConverterTypeFalloICloud: FfiConverterRustBuffer {
             writeInt(&buf, Int32(4))
         
         
-        case let .Otro(detalle):
+        case .Cerrado:
             writeInt(&buf, Int32(5))
+        
+        
+        case let .Otro(detalle):
+            writeInt(&buf, Int32(6))
             FfiConverterString.write(detalle, into: &buf)
             
         }
@@ -91992,6 +92281,31 @@ fileprivate struct FfiConverterSequenceTypeChatCompartidoMac: FfiConverterRustBu
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeChatCompartidoMac.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeChatPorICloud: FfiConverterRustBuffer {
+    typealias SwiftType = [ChatPorICloud]
+
+    public static func write(_ value: [ChatPorICloud], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeChatPorICloud.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ChatPorICloud] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ChatPorICloud]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeChatPorICloud.read(from: &buf))
         }
         return seq
     }
@@ -105369,7 +105683,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_ajustes_de_avisos() != 23173) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_method_nucleo_como_avisa_mensaje() != 28486) {
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_como_avisa_mensaje() != 34571) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_grabacion_de_tarea() != 33509) {
@@ -105381,10 +105695,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_nivel_de_tarea() != 44486) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_method_nucleo_poner_mensaje_llama() != 31935) {
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_poner_mensaje_llama() != 16508) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_method_nucleo_poner_nivel_de_tarea() != 52725) {
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_poner_nivel_de_tarea() != 48887) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_bandeja() != 52964) {
@@ -106242,10 +106556,34 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_poner_modo_de_chat_compartido() != 65369) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_icloud_apuntar() != 6762) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_icloud_compartidos() != 55857) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_icloud_compartir() != 48837) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_icloud_juntar() != 64047) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_icloud_olvidar() != 34003) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_icloud_olvidar_compartidos() != 35494) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_icloud_registro_de_persona() != 61416) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_icloud_ronda() != 10693) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_icloud_ronda_compartido() != 41043) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_icloud_soltar() != 39449) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_pagina_de_obra() != 10549) {
