@@ -72,6 +72,7 @@ final class AnotadorPlanoIPad {
         encaje = plano.encaje()
         let referencia = "plano|" + plano.rutaDeLaCapa()
         modelo = ModeloEditorLienzo(editor: editor, referencia: referencia, nucleo: nucleo, titulo: titulo, nocheDeLaApp: true)
+        modelo.noSirven = ["vinculo"]
         modelo.elegir(HerramientaTintaPlano.lapiz.rawValue)
         // Trazo limpio: sobre un plano se senala, no se boceta.
         modelo.cambiarEstilo(.rugosidad(valor: 0))

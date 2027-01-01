@@ -56,6 +56,11 @@ extension ModeloEditorLienzo {
         refrescarMarcas()
     }
 
+    func nombrarMarca(_ id: Int64, _ nombre: String) {
+        guard let m = marcasDelLienzo, m.nombrar(id: id, nombre: nombre) else { return }
+        refrescarMarcas()
+    }
+
     func quitarMarca(_ id: Int64) {
         guard let m = marcasDelLienzo, m.quitar(id: id) else { return }
         refrescarMarcas()
@@ -171,7 +176,8 @@ struct RielMarcasLienzo: View {
                 if !modelo.marcas.isEmpty {
                     ListaDelVisor(
                         filas: modelo.marcas.enumerated().map { i, m in
-                            FilaDeVisor(id: "\(m.id)", insignia: m.emoji, titulo: "Marcador \(i + 1)")
+                            FilaDeVisor(id: "\(m.id)", insignia: m.emoji, titulo: m.nombre.isEmpty ? "Marcador \(i + 1)" : m.nombre,
+                                        nombre: m.nombre)
                         },
                         quitado: "Marcador quitado",
                         ir: { i in
@@ -181,6 +187,9 @@ struct RielMarcasLienzo: View {
                         quitar: { i in
                             if modelo.marcas.indices.contains(i) { modelo.quitarMarca(modelo.marcas[i].id) }
                             return nil
+                        },
+                        nombrar: { i, n in
+                            if modelo.marcas.indices.contains(i) { modelo.nombrarMarca(modelo.marcas[i].id, n) }
                         })
                         .padding([.horizontal, .bottom], 10)
                 }

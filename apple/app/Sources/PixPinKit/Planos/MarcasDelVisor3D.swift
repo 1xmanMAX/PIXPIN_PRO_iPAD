@@ -123,6 +123,7 @@ extension VisorConMarcas3D {
         let r = nucleo.rutaDeTintaDeMarcador3d(modelo: ruta, id: m)
         guard let ed = try? EditorLienzo.deFichero(ruta: r, crear: true) else { return }
         let modelo = ModeloEditorLienzo(editor: ed, referencia: "modelo3d|" + r, nucleo: nucleo, titulo: titulo, nocheDeLaApp: true)
+        modelo.noSirven = ["vinculo"]
         modelo.elegir("lapiz")
         // Trazo limpio: sobre un modelo se senala, no se boceta.
         modelo.cambiarEstilo(.rugosidad(valor: 0))

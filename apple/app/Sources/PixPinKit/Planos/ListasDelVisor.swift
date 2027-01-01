@@ -16,6 +16,22 @@ struct FilaDeVisor: Identifiable, Equatable {
     let id: String
     let insignia: String
     let titulo: String
+    /// Donde esta, a la derecha: «pág. 3».
+    var detalle = ""
+    /// Como lo llamo quien lo puso (vacio, sin nombre).
+    var nombre = ""
+    /// No se le puede cambiar el nombre (el verde de la voz).
+    var fijo = false
+
+    /// **La fila de un marcador**: lo que guarda (`emoji`, con su nombre si
+    /// lo tiene) y donde esta. Con nombre, el sitio va a la derecha.
+    static func marcador(_ id: String, _ emoji: String, sitio: String) -> FilaDeVisor {
+        var (e, n) = NombreDeMarca.partes(emoji)
+        // Los de los planos del PC llevaban el nombre en vez del emoticono.
+        if n.isEmpty, e.contains(where: \.isLetter) { (e, n) = ("📍", e) }
+        return FilaDeVisor(id: id, insignia: Self.emoji(de: e), titulo: n.isEmpty ? sitio : n,
+                           detalle: n.isEmpty ? "" : sitio, nombre: n, fijo: e == VozAlta.emojiDeVoz)
+    }
 
     /// La insignia de un marcador: el emoticono con que se puso (su nombre en
     /// los planos y el 3D, como Android) o, si no lo tiene, el 📍.
@@ -23,6 +39,31 @@ struct FilaDeVisor: Identifiable, Equatable {
         let n = nombre.trimmingCharacters(in: .whitespaces)
         let vale = !n.isEmpty && n.count <= 4 && !n.contains { $0.isLetter || $0.isNumber }
         return vale ? n : "📍"
+    }
+}
+
+/// **El nombre de un marcador**: va con su emoticono, en lo mismo que se
+/// guarda y viaja (`marcas::SEPARA_EL_NOMBRE`, Rust).
+enum NombreDeMarca {
+    static func partes(_ emoji: String) -> (emoji: String, nombre: String) {
+        let p = partesDeMarca(emoji: emoji)
+        return (p.first ?? emoji, p.count > 1 ? p[1] : "")
+    }
+
+    static func poner(_ nombre: String, a emoji: String) -> String {
+        marcaConNombre(emoji: FilaDeVisor.emoji(de: partes(emoji).emoji), nombre: nombre)
+    }
+
+    /// En que orden salen las filas: como vienen (por donde estan) o por su
+    /// nombre, con los que no tienen detras. «Tema 2» va antes que «Tema 10».
+    static func orden(_ filas: [FilaDeVisor], porNombre: Bool) -> [Int] {
+        guard porNombre else { return Array(filas.indices) }
+        return filas.indices.sorted { a, b in
+            let (x, y) = (filas[a].nombre, filas[b].nombre)
+            if x.isEmpty != y.isEmpty { return y.isEmpty }
+            let c = x.localizedStandardCompare(y)
+            return c == .orderedSame ? a < b : c == .orderedAscending
+        }
     }
 }
 
@@ -37,7 +78,14 @@ struct ListaDelVisor: View {
     let ir: (Int) -> Void
     /// Quita la fila y da con que devolverla (nil: no hay vuelta).
     let quitar: (Int) -> (() -> Void)?
+    /// Les pone nombre (los marcadores): cada fila lleva «⋯» en vez de la
+    /// papelera, con cambiarlo, ordenar y quitar.
+    var nombrar: ((Int, String) -> Void)?
 
+    @AppStorage("pindesk-marcadores-por-nombre") private var porNombre = false
+    /// A cual se le esta cambiando el nombre.
+    @State private var nombrando: Int?
+    @State private var escrito = ""
     @State private var pendiente: (devolver: () -> Void, turno: Int)?
     @State private var turno = 0
     @Environment(\.horizontalSizeClass) private var clase
@@ -51,9 +99,10 @@ struct ListaDelVisor: View {
                 if !filas.isEmpty {
                     ScrollView(.vertical) {
                         VStack(spacing: 0) {
-                            ForEach(Array(filas.enumerated()), id: \.element.id) { i, f in
-                                fila(f, i)
-                                if i + 1 < filas.count { Divider().padding(.leading, 52) }
+                            let orden = NombreDeMarca.orden(filas, porNombre: porNombre && nombrar != nil)
+                            ForEach(Array(orden.enumerated()), id: \.element) { n, i in
+                                fila(filas[i], i)
+                                if n + 1 < filas.count { Divider().padding(.leading, 52) }
                             }
                         }
                     }
@@ -83,6 +132,11 @@ struct ListaDelVisor: View {
             // tamano no se adapta solo a lo que tiene detras.
             .environment(\.colorScheme, noche.activo ? .dark : esquema)
             .frame(maxWidth: clase == .compact ? .infinity : nil, alignment: .leading)
+            .alert("Nombre del marcador", isPresented: Binding(get: { nombrando != nil }, set: { if !$0 { nombrando = nil } })) {
+                TextField("Nombre", text: $escrito)
+                Button("Guardar") { if let i = nombrando { nombrar?(i, escrito) } }
+                Button("Cancelar", role: .cancel) {}
+            }
         }
     }
 
@@ -100,6 +154,9 @@ struct ListaDelVisor: View {
                     }
                     Text(f.titulo).font(.callout).foregroundStyle(Color.primary).lineLimit(1)
                     Spacer(minLength: 0)
+                    if !f.detalle.isEmpty {
+                        Text(f.detalle).font(.footnote).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                    }
                 }
                 .padding(.leading, 14)
                 .frame(maxHeight: .infinity)
@@ -107,6 +164,30 @@ struct ListaDelVisor: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("Ir ahí")
+            if nombrar != nil {
+                Menu {
+                    if !f.fijo {
+                        Button("Cambiar el nombre", systemImage: "pencil") {
+                            escrito = f.nombre
+                            nombrando = i
+                        }
+                    }
+                    if filas.count > 1 {
+                        Picker("Ordenar", selection: $porNombre) {
+                            Text("Por su sitio").tag(false)
+                            Text("Por nombre").tag(true)
+                        }
+                    }
+                    Button("Quitar", systemImage: "trash", role: .destructive) { borrar(i) }
+                } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(.secondary)
+                        .frame(width: 44)
+                        .frame(maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Opciones de \(f.titulo)")
+            } else {
             Button { borrar(i) } label: {
                 Image(systemName: "trash").font(.system(size: 15)).foregroundStyle(Paleta.v2.rojo)
                     .frame(width: 48)
@@ -115,6 +196,7 @@ struct ListaDelVisor: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Quitar \(f.titulo)")
+            }
         }
         .frame(height: Self.altoFila)
     }
@@ -138,13 +220,14 @@ struct PanelDeMarcadores: View {
     let filas: [FilaDeVisor]
     let ir: (Int) -> Void
     let quitar: (Int) -> (() -> Void)?
+    var nombrar: ((Int, String) -> Void)?
     let poner: (String) -> Void
     /// Con el verde delante: «leer desde aquí» (los que se escuchan).
     var conVerde = false
 
     var body: some View {
         VStack(spacing: 8) {
-            ListaDelVisor(filas: filas, quitado: "Marcador quitado", ir: ir, quitar: quitar)
+            ListaDelVisor(filas: filas, quitado: "Marcador quitado", ir: ir, quitar: quitar, nombrar: nombrar)
             TiraEmojisMarca(elegir: poner, conVerde: conVerde)
         }
         .padding(.horizontal, 12)

@@ -248,6 +248,7 @@ pub mod ventanas_del_mac;
 pub mod version;
 /// Las vistas de Tareas (Tarjetas, Kanban, Horario) y las chapitas de la
 /// semana (Windows 5dab99a, 25-oct).
+pub mod vinculos;
 pub mod vista_tareas;
 pub mod voz;
 pub mod habla;

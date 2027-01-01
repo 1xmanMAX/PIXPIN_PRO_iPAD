@@ -207,14 +207,15 @@ impl EditorLienzo {
         ex::hojas(&escena, que.alcance(), st.gesto.seleccion.ids(), papel)
             .iter()
             .map(|h| {
-                exportar_svg::svg(
+                let svg = exportar_svg::svg(
                     h,
                     OpcionesSvg {
                         fondo,
                         marcos: false,
                     },
                     &incrustada,
-                )
+                );
+                pindesk_motor2d::vinculo::con_enlaces(svg, &escena, h.caja)
             })
             .collect()
     }

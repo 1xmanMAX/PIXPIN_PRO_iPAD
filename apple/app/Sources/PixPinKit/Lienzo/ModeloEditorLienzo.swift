@@ -241,6 +241,8 @@ public final class ModeloEditorLienzo: ObservableObject {
 
     /// Pone en el editor y en la barra lo de Ajustes → Lienzo.
     func aplicarAjustes() {
+        // Una captura y un pin salen como foto: un vinculo no llevaria a nada.
+        let noSirven = ["pin", "pantalla"].contains(sitioHerramientas) ? noSirven.union(["vinculo"]) : noSirven
         guard let a = AjustesOrganizarIPad.vigentes else { return ponerOcultas(noSirven) }
         editor.ponerIman(activo: a.imanActivo, esquinas: a.imanEsquinas, medios: a.imanMedios,
                          centros: a.imanCentros, radioPx: Float(a.imanRadioPx))
@@ -252,6 +254,17 @@ public final class ModeloEditorLienzo: ObservableObject {
         if !AjustesOrganizarIPad.sale("figuras", en: sitio, con: a) { nuevas.insert("figuras") }
         ponerOcultas(nuevas.union(noSirven))
     }
+
+    /// Los vinculos entre zonas del dibujo.
+    private(set) lazy var vinculos: ModeloVinculos = {
+        let v = ModeloVinculos()
+        v.todas = { [weak self] in self?.editor.vinculos() ?? [] }
+        v.editor = { [weak self] _ in self?.editor }
+        v.repintar = { [weak self] in self?.vista?.setNeedsDisplay() }
+        v.alCambiar = { [weak self] _ in self?.vista?.trasCambio() }
+        v.irA = { [weak self] z in self?.vista?.ir(aZona: z.caja) }
+        return v
+    }()
 
     /// Si el lienzo se esta moviendo (entonces, a pantalla completa).
     let quietud = QuietudDelVisor()

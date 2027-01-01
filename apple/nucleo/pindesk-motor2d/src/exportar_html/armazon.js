@@ -668,7 +668,7 @@ if(pastilla){
     var eranVarios=dedos>1;
     dedos=Math.max(0,dedos-1);
     if(dedos===0) noPerderse();
-    if(!enModoPasar()||!toque||eranVarios){ toque=null; return; }
+    if(!enModoPasar()||!toque||eranVarios||siguioVinculo){ toque=null; return; }
     var dx=e.clientX-toque.x, dy=e.clientY-toque.y, t=Date.now()-toque.t; toque=null;
     // Un barrido es rápido y derecho; uno lento es que estabas moviendo el dibujo y se respeta.
     if(t<500&&Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5){ pasar(dx<0?1:-1); return; }
@@ -689,6 +689,60 @@ if(pastilla){
     else if(k==='Escape'){ e.stopImmediatePropagation(); dejarDePresentar(); }
   },true);
 }
+
+// ---- Los vínculos ----
+// Una zona que no se ve (`a[data-va]`) lleva a otra (`[data-pv]`), en esta hoja o en otra. Con el
+// lápiz, el borrador o midiendo no: ahí el dedo hace otra cosa. El visor captura el puntero, así
+// que no llega un clic al enlace: se mira qué había debajo al levantar.
+var siguioVinculo=false;
+(function(){
+  var t=null, varios=0;
+  function bajo(x,y){
+    var l=document.elementsFromPoint(x,y);
+    for(var i=0;i<l.length;i++){ var a=l[i].closest&&l[i].closest('a[data-va]'); if(a&&cajaLienzo.contains(a)) return a; }
+    return null;
+  }
+  function mirando(){ return actual&&(!actual.modoActual||actual.modoActual==='mano'); }
+  function destello(d){
+    d.setAttribute('fill-opacity','0.35');
+    setTimeout(function(){ d.setAttribute('fill-opacity','0'); },900);
+  }
+  function seguir(a){
+    var q='[data-pv="'+a.getAttribute('data-va')+'"]', i=iHoja, d=hojas[i].querySelector(q);
+    for(var k=0;!d&&k<hojas.length;k++){ d=hojas[k].querySelector(q); i=k; }
+    if(!d) return;
+    if(i!==iHoja) irA(i);
+    requestAnimationFrame(function(){
+      if(actual.ponerVista){
+        // Sin acercar más de la cuenta ni dejar el destino como una mota.
+        var b=d.getBBox(), v=actual.vista();
+        var menos=Math.max(b.width*1.15/v.w,b.height*1.15/v.h), mas=Math.max(b.width*4/v.w,b.height*4/v.h);
+        var s=Math.min(Math.max(1,menos),mas), w=v.w*s, h=v.h*s;
+        actual.ponerVista({x:b.x+b.width/2-w/2,y:b.y+b.height/2-h/2,w:w,h:h});
+      } else d.scrollIntoView({block:'center',inline:'nearest',behavior:'smooth'});
+      destello(d);
+    });
+  }
+  document.addEventListener('pointerdown',function(e){
+    varios++; siguioVinculo=false;
+    t=varios===1&&mirando()&&e.button===0?{x:e.clientX,y:e.clientY,t:Date.now()}:null;
+  },true);
+  document.addEventListener('pointercancel',function(){ varios=Math.max(0,varios-1); t=null; },true);
+  document.addEventListener('pointerup',function(e){
+    varios=Math.max(0,varios-1);
+    var d=t; t=null;
+    if(!d||Date.now()-d.t>600||Math.hypot(e.clientX-d.x,e.clientY-d.y)>8) return;
+    var a=bajo(e.clientX,e.clientY);
+    if(a){ siguioVinculo=true; seguir(a); }
+  },true);
+  // El clic del navegador no: cambiaría la dirección. Con el teclado (Intro), sí lleva.
+  document.addEventListener('click',function(e){
+    var a=e.target.closest&&e.target.closest('a[data-va]');
+    if(!a) return;
+    e.preventDefault();
+    if(e.detail===0) seguir(a);
+  },true);
+})();
 
 // ---- Imprimir (14-sep-2026) ----
 // El diálogo del navegador, con el papel que se elija; la hoja de estilo de impresión pone

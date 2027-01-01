@@ -93,6 +93,21 @@ pub fn emojis_de_marcas() -> Vec<String> {
     marcas::EMOJIS.iter().map(|e| e.to_string()).collect()
 }
 
+/// Lo que guarda un marcador, en su emoticono y su nombre (vacio, sin el):
+/// van en el mismo trozo para que ningun aparato lo pierda
+/// (`marcas::SEPARA_EL_NOMBRE`).
+#[uniffi::export]
+pub fn partes_de_marca(emoji: String) -> Vec<String> {
+    let (e, n) = marcas::emoji_y_nombre(&emoji);
+    vec![e.to_string(), n.to_string()]
+}
+
+/// El emoticono de un marcador con ese nombre (vacio, se lo quita).
+#[uniffi::export]
+pub fn marca_con_nombre(emoji: String, nombre: String) -> String {
+    marcas::con_nombre(&emoji, &nombre)
+}
+
 /// El ancho de una hoja en unidades de la tinta (1400).
 #[uniffi::export]
 pub fn ancho_de_hoja() -> f32 {

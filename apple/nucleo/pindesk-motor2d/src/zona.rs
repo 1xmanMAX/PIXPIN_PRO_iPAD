@@ -188,7 +188,8 @@ pub fn marcar(escena: &mut crate::escena::Escena, caja: (f32, f32, f32, f32), di
 /// derecha de su caja, como en el movil (`pintarIconoDeEnlace`). `None` si
 /// no lleva enlace o esta borrado.
 pub fn icono_de_enlace(e: &Elemento) -> Option<crate::vector::Punto2> {
-    if e.borrado || e.enlace.is_none() {
+    // La zona de un vinculo no se ve: tampoco lleva icono.
+    if e.borrado || e.enlace.is_none() || crate::vinculo::es_zona(e) {
         return None;
     }
     let (_, y0, x1, _) = e.caja();

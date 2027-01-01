@@ -1626,6 +1626,8 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
         switch peticion {
         case let .zona(x0, y0, x1, y1):
             sacarZona(a, x0: x0, y0: y0, x1: x1, y1: y1)
+        case .vinculo:
+            break
         case let .calibrar(largoPx):
             CajetinesLienzo.calibrar(unidades: editor.unidadesDeMedida(), desde: self) { [weak self, weak a] valor, unidad in
                 if editor.calibrar(largoPx: largoPx, valor: valor, unidad: unidad) {
@@ -2524,8 +2526,8 @@ struct MarcadoresDelVisor: View {
     var body: some View {
         let todos = del3d ? marcadores.del3d.map { ($0.id, $0.nombre) } : marcadores.lista.map { ($0.id, $0.nombre) }
         PanelDeMarcadores(filas: todos.enumerated().map { i, m in
-            FilaDeVisor(id: m.0, insignia: FilaDeVisor.emoji(de: m.1), titulo: "Vista \(i + 1)")
-        }, ir: ir, quitar: quitar, poner: poner)
+            FilaDeVisor.marcador(m.0, m.1, sitio: "Vista \(i + 1)")
+        }, ir: ir, quitar: quitar, nombrar: { marcadores.nombrar($0, $1, del3d: del3d) }, poner: poner)
             .padding(.bottom, 12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }

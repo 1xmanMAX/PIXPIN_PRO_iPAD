@@ -150,9 +150,13 @@ extension ModeloEditorLienzo {
         guard let consumidor = CGDataConsumer(data: datos as CFMutableData),
               let ctx = CGContext(consumer: consumidor, mediaBox: nil, nil) else { return nil }
         let version = editor.version()
-        for h in hojas where h.caja.width > 0 && h.caja.height > 0 {
+        let hojas = hojas.filter { $0.caja.width > 0 && $0.caja.height > 0 }
+        let zonas = editor.vinculos()
+        let enlaces = EnlacesDelPdf(hojas: hojas.map { EnlacesDelPdf.deLaHoja(zonas, caja: $0.caja) })
+        for (i, h) in hojas.enumerated() {
             var pagina = CGRect(origin: .zero, size: h.caja.size)
             ctx.beginPage(mediaBox: &pagina)
+            enlaces.poner(en: ctx, hoja: i, alto: pagina.height)
             ctx.translateBy(x: 0, y: pagina.height)
             ctx.scaleBy(x: 1, y: -1)
             PintorDeHojas.pintar(h.plano, caja: h.caja, en: ctx, destino: pagina, transparente: transparente,

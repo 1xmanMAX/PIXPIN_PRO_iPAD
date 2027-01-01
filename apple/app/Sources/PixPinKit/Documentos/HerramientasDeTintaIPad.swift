@@ -14,6 +14,10 @@ import UIKit
 
 @MainActor
 final class HerramientasDeTinta {
+    /// Los vinculos entre zonas, donde el visor los sabe seguir.
+    var vinculos: ModeloVinculos?
+    /// En que hoja esta una tinta (0 si solo hay una).
+    var hojaDe: (EditorLienzo) -> Int = { _ in 0 }
     /// Las tintas abiertas ahora.
     var editores: () -> [EditorLienzo] = { [] }
     /// Si el visor esta anotando (si no, la barra no manda).
@@ -243,6 +247,8 @@ final class HerramientasDeTinta {
         switch peticion {
         case .zona:
             break
+        case .vinculo:
+            vinculos?.marcar(peticion, en: ed, hoja: hojaDe(ed))
         case let .calibrar(largoPx):
             CajetinesLienzo.calibrar(unidades: ed.unidadesDeMedida(), desde: vista) { [weak self] valor, unidad in
                 if ed.calibrar(largoPx: largoPx, valor: valor, unidad: unidad) { self?.cambiado() }

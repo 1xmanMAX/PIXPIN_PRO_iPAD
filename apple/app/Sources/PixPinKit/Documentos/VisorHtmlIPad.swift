@@ -40,7 +40,7 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
     /// A que aumento se leyo con sus tiradores (`nil`, sin ellos).
     private var leidoCon: CGFloat?
     /// La barra de herramientas del lienzo y su panel.
-    private(set) lazy var tinta = HerramientasDeTinta(nucleo: nucleo)
+    private(set) lazy var tinta = HerramientasDeTinta(nucleo: nucleo, ademas: ["vinculo"])
     /// Si la pagina se esta moviendo (entonces, a pantalla completa).
     let quietud = QuietudDelVisor()
     /// Buscar, en la barra del nombre.
@@ -750,6 +750,12 @@ extension ControladorHtmlIPad: RielDeTinta {
     func ir(a m: MarcaDocumento) {
         let s = web.scrollView
         s.setContentOffset(CGPoint(x: s.contentOffset.x, y: CGFloat(m.y) * recorrido - s.adjustedContentInset.top), animated: true)
+    }
+
+    func nombrarMarca(_ m: MarcaDocumento, _ nombre: String) {
+        guard let i = modelo.marcas.firstIndex(where: { $0.id == m.id }) else { return }
+        modelo.marcas[i].emoji = NombreDeMarca.poner(nombre, a: m.emoji)
+        guardarMarcadores()
     }
 
     func quitarMarca(_ m: MarcaDocumento) {

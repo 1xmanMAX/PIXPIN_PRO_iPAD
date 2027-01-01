@@ -227,7 +227,7 @@ final class ControladorTintaHoja: ObservableObject {
     /// Si se leyo con sus tiradores.
     private var leidoConTiradores = false
     /// La barra de herramientas del lienzo y su panel.
-    private(set) lazy var tinta = HerramientasDeTinta(nucleo: nucleo)
+    private(set) lazy var tinta = HerramientasDeTinta(nucleo: nucleo, ademas: ["vinculo"])
     /// Si la hoja se esta moviendo (entonces, a pantalla completa).
     var quietud: QuietudDelVisor? {
         didSet { if let s = desplazador { quietud?.vigilar(s, bajarAlParar: true) } }
@@ -785,6 +785,12 @@ final class ControladorTintaHoja: ObservableObject {
         verCelda(fila: c.fila, columna: c.columna)
     }
 
+    func nombrarMarca(_ m: MarcaDocumento, _ nombre: String) {
+        guard let i = modelo.marcas.firstIndex(where: { $0.id == m.id }) else { return }
+        modelo.marcas[i].emoji = NombreDeMarca.poner(nombre, a: m.emoji)
+        if let url { guardarMarcas(url) }
+    }
+
     func quitarMarca(_ m: MarcaDocumento) {
         modelo.marcas.removeAll { $0.id == m.id }
         if let url { guardarMarcas(url) }
@@ -885,6 +891,7 @@ protocol RielDeTinta: AnyObject {
     func imprimirMarcos()
     /// La lista o el modo cambiaron desde las fichas.
     func cambioDeMarcos()
+    func nombrarMarca(_ m: MarcaDocumento, _ nombre: String)
     /// Lo que se escribe bajo el emoticono de un marcador.
     func rotulo(de m: MarcaDocumento) -> String
 }
@@ -978,12 +985,15 @@ struct TiraDeMarcaDeHoja: View {
         if modelo.poniendoMarca {
             PanelDeMarcadores(
                 filas: modelo.marcas.map { m in
-                    FilaDeVisor(id: "\(m.id)", insignia: m.emoji, titulo: tinta.rotulo(de: m))
+                    FilaDeVisor.marcador("\(m.id)", m.emoji, sitio: tinta.rotulo(de: m))
                 },
                 ir: { i in if modelo.marcas.indices.contains(i) { tinta.ir(a: modelo.marcas[i]) } },
                 quitar: { i in
                     if modelo.marcas.indices.contains(i) { tinta.quitarMarca(modelo.marcas[i]) }
                     return nil
+                },
+                nombrar: { i, n in
+                    if modelo.marcas.indices.contains(i) { tinta.nombrarMarca(modelo.marcas[i], n) }
                 },
                 poner: { tinta.ponerMarca($0) })
         }

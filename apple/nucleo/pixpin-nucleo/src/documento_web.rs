@@ -27,6 +27,7 @@ use pindesk_motor2d::exportar::{self as ex, Alcance};
 use pindesk_motor2d::exportar_html::documento::{self as dw, HOLGURA, Pieza, Senal};
 use pindesk_motor2d::exportar_html::{self, HojaDeLaPagina, HojaDocumento, HojaTabla};
 use pindesk_motor2d::exportar_svg::{self, OpcionesSvg};
+use pindesk_motor2d::vinculo;
 
 use crate::documentos::reflujo::MaquetaReflujo;
 use crate::documentos::reflujo::maqueta::{Hoja, letra_del_cuerpo};
@@ -94,7 +95,7 @@ fn piezas_de(
     (dx, dy, k): (f64, f64, f64),
 ) -> Vec<Pieza> {
     let mut grupos: BTreeMap<i32, Vec<u64>> = BTreeMap::new();
-    for e in escena.visibles() {
+    for e in escena.visibles().filter(|e| !vinculo::es_zona(e)) {
         let (_, y0, _, y1) = e.caja();
         grupos.entry(ancla((y0 + y1) / 2.0)).or_default().push(e.id);
     }
@@ -125,6 +126,22 @@ fn piezas_de(
             ancho: hoja.ancho() as f64 * k,
             alto: hoja.alto() as f64 * k,
             ancla: a,
+        });
+    }
+    // Las zonas de los vinculos, cada una su pieza: no se ven y se tocan.
+    for z in vinculo::zonas(escena) {
+        let (x0, y0, x1, y1) = z.caja;
+        let (w, h) = (x1 - x0, y1 - y0);
+        piezas.push(Pieza {
+            svg: format!(
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{x0} {y0} {w} {h}\">{}</svg>",
+                vinculo::en_svg(&z)
+            ),
+            x: dx + x0 as f64 * k,
+            y: dy + y0 as f64 * k,
+            ancho: w as f64 * k,
+            alto: h as f64 * k,
+            ancla: ancla((y0 + y1) / 2.0),
         });
     }
     piezas
@@ -233,8 +250,10 @@ fn hoja_de_pdf(nombre: &str, hojas: &[HojaPdf], marcas_texto: &str) -> HojaDocum
         tops.push(y);
         piezas.extend(piezas_de(&h.tinta, &|_| ancla, (margen as f64, y, k)));
         for m in lista.iter().filter(|m| marcas::pagina_de(m) == h.pagina) {
+            let (emoji, nombre) = marcas::emoji_y_nombre(&m.emoji);
             senales.push(Senal {
-                emoji: m.emoji.clone(),
+                emoji: emoji.to_string(),
+                nombre: nombre.to_string(),
                 y: y + marcas::alto_en_la_pagina(m) * alto,
                 ancla,
                 fraccion: -1.0,
@@ -461,8 +480,10 @@ fn hoja_de_texto(
         .iter()
         .map(|m| {
             let y = m.fraccion as f64 * alto;
+            let (emoji, nombre) = pindesk_motor2d::marcas::emoji_y_nombre(&m.emoji);
             Senal {
-                emoji: m.emoji.clone(),
+                emoji: emoji.to_string(),
+                nombre: nombre.to_string(),
                 y,
                 ancla: if alto > 0.0 {
                     dw::ancla_de(y, &tops, HOLGURA)

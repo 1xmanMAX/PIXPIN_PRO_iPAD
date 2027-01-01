@@ -371,6 +371,8 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
 
     /// La barra de herramientas del lienzo y su panel.
     private(set) lazy var tinta = HerramientasDeTinta(nucleo: nucleo)
+    /// Las zonas vinculadas del documento.
+    let vinculos = ModeloVinculos()
     /// Si el texto se esta moviendo (entonces, a pantalla completa).
     let quietud = QuietudDelVisor()
     /// Buscar, en la barra del nombre.
@@ -660,6 +662,9 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         }
         pintar(en: ctx, sucio: enUnidades, linea: 1 / z, conTinta: true, marcar: true)
         pintarMarcos(en: ctx, k: z)
+        if let ed = editor {
+            vinculos.pintar(ed.vinculos(), hoja: 0, herramienta: modelo.anotando ? modelo.herramienta : nil, en: ctx, u: 1 / z)
+        }
         ctx.restoreGState()
     }
 
@@ -1379,6 +1384,13 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         guardarLectura()
     }
 
+    func nombrarMarca(_ m: MarcadorReflujo, _ nombre: String) {
+        guard var l = lectura, let i = l.marcadores.firstIndex(where: { $0.id == m.id }) else { return }
+        l.marcadores[i].emoji = NombreDeMarca.poner(nombre, a: m.emoji)
+        ponerLectura(l)
+        guardarLectura()
+    }
+
     func quitarMarca(_ m: MarcadorReflujo) {
         guard var l = lectura else { return }
         l.marcadores.removeAll { $0.id == m.id }
@@ -1622,10 +1634,18 @@ final class ControladorReflujoIPad: NSObject, ObservableObject {
         let nombre = (modelo.nombre as NSString).deletingPathExtension
         let salida = dir.appendingPathComponent("\(nombre.isEmpty ? "Documento" : nombre).pdf")
         let pintor = UIGraphicsPDFRenderer(bounds: papel)
+        // Las zonas vinculadas, en la hoja donde cae cada una.
+        let zonas = conTinta ? editor?.vinculos() ?? [] : []
+        let enlaces = EnlacesDelPdf(hojas: cortes.indices.map { n in
+            let y0 = cortes[n], y1 = n + 1 < cortes.count ? cortes[n + 1] : fin + 40
+            return EnlacesDelPdf.deLaHoja(zonas, caja: CGRect(x: a - margen, y: y0, width: ancho + 2 * margen, height: y1 - y0), k: k)
+                .map { (zona: $0.zona, caja: $0.caja.offsetBy(dx: 0, dy: margen * k)) }
+        })
         do {
             try pintor.writePDF(to: salida) { c in
                 for (n, y0) in cortes.enumerated() {
                     c.beginPage()
+                    enlaces.poner(en: c.cgContext, hoja: n, alto: papel.height, girado: true)
                     let y1 = n + 1 < cortes.count ? cortes[n + 1] : fin + 40
                     let ctx = c.cgContext
                     ctx.saveGState()
@@ -1762,7 +1782,23 @@ struct LetraReflujo: Comparable {
 typealias EleccionReflujo = (ancla: LetraReflujo, punta: LetraReflujo)
 
 extension ControladorReflujoIPad {
+    private func montarVinculos() {
+        tinta.vinculos = vinculos
+        vinculos.todas = { [weak self] in self?.editor?.vinculos() ?? [] }
+        vinculos.editor = { [weak self] _ in self?.editor }
+        vinculos.repintar = { [weak self] in self?.pagina.setNeedsDisplay() }
+        vinculos.alCambiar = { [weak self] _ in
+            self?.pagina.setNeedsDisplay()
+            self?.programarGuardado()
+        }
+        vinculos.irA = { [weak self] z in
+            guard let self else { return }
+            self.irA(y: max(z.caja.midY - self.altoVisto * 0.4, 0))
+        }
+    }
+
     fileprivate func montarMarcar() {
+        montarVinculos()
         marcar.pulsar = { [weak self] b in self?.pulsarBarrita(b) }
         elegirConToques.debeEmpezar = { [weak self] g in
             guard let self, !self.modelo.anotando, !self.marcos.activo, self.maqueta != nil,
@@ -2034,7 +2070,7 @@ extension ControladorReflujoIPad {
         if enTirador(p) { return false }
         if eleccion != nil || marcar.deMarca != nil { return true }
         let u = enUnidades(desdeVista: p)
-        return casillaBajo(u) != nil || marcaBajo(u) != nil
+        return casillaBajo(u) != nil || vinculoBajo(u) != nil || marcaBajo(u) != nil
     }
 
     /// **Un toque leyendo**: sobre una marca la elige entera (con su
@@ -2043,6 +2079,8 @@ extension ControladorReflujoIPad {
         let u = enUnidades(desdeVista: p)
         if eleccion == nil, marcar.deMarca == nil, let k = casillaBajo(u) {
             alternarCasilla(k)
+        } else if eleccion == nil, marcar.deMarca == nil, let z = vinculoBajo(u), vinculos.seguir(z) {
+            return
         } else if let ed = editor, let g = marcaBajo(u) {
             marcar.deMarca = g
             eleccion = eleccionDeMarca(g, en: ed)
@@ -2052,6 +2090,8 @@ extension ControladorReflujoIPad {
             soltarElegido()
         }
     }
+
+    private func vinculoBajo(_ u: CGPoint) -> ZonaVinculada? { editor?.vinculoEn(x: Float(u.x), y: Float(u.y)) }
 
     /// **La casilla de una tarea bajo el dedo**, en un Markdown (o `nil`):
     /// el cuadrito y un poco alrededor; el texto de al lado se elige como
@@ -2358,15 +2398,17 @@ private struct CuerpoReflujoIPad: View {
                 if modelo.poniendoMarca {
                     PanelDeMarcadores(
                         filas: modelo.marcas.map { m in
-                            FilaDeVisor(id: "\(m.id)", insignia: m.emoji, titulo: "Al \(Int((m.fraccion * 100).rounded())) %")
+                            FilaDeVisor.marcador("\(m.id)", m.emoji, sitio: "Al \(Int((m.fraccion * 100).rounded())) %")
                         },
                         ir: { i in if modelo.marcas.indices.contains(i) { c.ir(a: modelo.marcas[i]) } },
                         quitar: { i in
                             if modelo.marcas.indices.contains(i) { c.quitarMarca(modelo.marcas[i]) }
                             return nil
                         },
+                        nombrar: { i, n in if modelo.marcas.indices.contains(i) { c.nombrarMarca(modelo.marcas[i], n) } },
                         poner: { c.ponerMarca(emoji: $0) }, conVerde: true)
                 }
+                if modelo.anotando, modelo.herramienta == "vinculo" { BarraDeVinculos(vinculos: c.vinculos) }
                 if let aviso = modelo.aviso {
                     Text(aviso).font(.callout).padding(.horizontal, 12).padding(.vertical, 6)
                         .background(Paleta.v2.rojo.opacity(0.25), in: Capsule())

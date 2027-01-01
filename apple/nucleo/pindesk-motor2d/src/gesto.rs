@@ -155,6 +155,9 @@ pub enum Herramienta {
     /// llevarla a otro sitio. La foto la saca quien pinta; el gesto no crea
     /// nada (ver `zona.rs`).
     Zona,
+    /// **El vinculo**: se arrastra una zona o se toca un elemento, dos
+    /// veces, y quedan vinculados. La pone el anfitrion (ver `vinculo.rs`).
+    Vinculo,
     /// **El puntero laser** (F14): una estela que se apaga sola. No deja
     /// nada en el dibujo (ver `puntero_laser.rs`).
     Laser,
@@ -252,6 +255,7 @@ impl Herramienta {
                 // Las dos las lleva quien tiene la escena, como el lazo: la
                 // zona saca una foto al soltar y el laser solo se pinta.
                 | Herramienta::Zona
+                | Herramienta::Vinculo
                 | Herramienta::Laser
                 // Clava lo que ya hay; el clavo va a la escena, no nace un
                 // elemento (`dibujo::construir`).

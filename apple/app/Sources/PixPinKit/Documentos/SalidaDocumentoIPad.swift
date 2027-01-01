@@ -18,18 +18,28 @@ import UIKit
 enum SalidaDocumentoIPad {
     /// **El PDF con la tinta quemada**: cada hoja de `doc` con la tinta que
     /// diga `tinta` encima. `nil` si no se pudo.
-    static func pdfConTinta(_ doc: PDFDocument, nombre: String,
+    /// `vinculos`: las zonas vinculadas, que salen como enlaces.
+    static func pdfConTinta(_ doc: PDFDocument, nombre: String, vinculos: [ZonaVinculada] = [],
                             tinta: (Int, PDFPage) -> LienzoLeido?) -> URL? {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("anotado-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let salida = dir.appendingPathComponent("\(nombre) (anotado).pdf")
         guard let ctx = CGContext(salida as CFURL, mediaBox: nil, nil) else { return nil }
+        let enlaces = EnlacesDelPdf(hojas: (0 ..< doc.pageCount).map { i in
+            let b = doc.page(at: i).map { p in (p.bounds(for: .cropBox), p.rotation % 180 != 0) } ?? (.zero, false)
+            let (w, h) = b.1 ? (b.0.height, b.0.width) : (b.0.width, b.0.height)
+            let k = w / GeometriaHoja.ancho
+            guard k > 0 else { return [] }
+            return EnlacesDelPdf.deLaHoja(vinculos.filter { Int($0.hoja) == i },
+                                          caja: CGRect(x: 0, y: 0, width: GeometriaHoja.ancho, height: h / k), k: k)
+        })
         for i in 0 ..< doc.pageCount {
             guard let p = doc.page(at: i) else { continue }
             var caja = p.bounds(for: .cropBox)
             if p.rotation % 180 != 0 { caja = CGRect(x: 0, y: 0, width: caja.height, height: caja.width) }
             var marco = CGRect(origin: .zero, size: caja.size)
             ctx.beginPage(mediaBox: &marco)
+            enlaces.poner(en: ctx, hoja: i, alto: caja.height)
             ctx.saveGState()
             p.draw(with: .cropBox, to: ctx)
             ctx.restoreGState()

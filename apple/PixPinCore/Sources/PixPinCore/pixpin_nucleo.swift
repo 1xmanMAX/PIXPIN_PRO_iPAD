@@ -5086,6 +5086,38 @@ public protocol EditorLienzoProtocol: AnyObject, Sendable {
     func ponerPieza(palabra: String, color: String, x0: Float, y0: Float, x1: Float, y1: Float, textos: CatalogoDeTextos)  -> Bool
     
     /**
+     * **Pone zonas del vinculo `par`**, en un paso de deshacer. Las dos si
+     * estan en este dibujo; una, si la otra va en otra hoja. `false` si
+     * alguna no mide nada.
+     */
+    func ponerVinculo(par: String, vuelta: Bool, zonas: [ZonaNueva])  -> Bool
+    
+    /**
+     * Quita las zonas de `par` que haya en este dibujo.
+     */
+    func quitarVinculo(par: String)  -> Bool
+    
+    /**
+     * Cambia el sentido: la salida pasa a ser la llegada.
+     */
+    func vinculoAlReves(par: String)  -> Bool
+    
+    /**
+     * De una direccion o de ida y vuelta. `false` si no hay zonas suyas aqui.
+     */
+    func vinculoDeVuelta(par: String, vuelta: Bool)  -> Bool
+    
+    /**
+     * La zona bajo el punto `(x, y)` del mundo que lleva a otro sitio.
+     */
+    func vinculoEn(x: Float, y: Float)  -> ZonaVinculada?
+    
+    /**
+     * Las zonas vinculadas de este dibujo.
+     */
+    func vinculos()  -> [ZonaVinculada]
+    
+    /**
      * **El enlace cuyo icono esta bajo el punto** `(x, y)` del mundo, con
      * `zoom` pixeles por unidad (el icono mide lo mismo en pantalla a
      * cualquier aumento). `None` si no hay ninguno.
@@ -6440,6 +6472,89 @@ open func ponerPieza(palabra: String, color: String, x0: Float, y0: Float, x1: F
         FfiConverterFloat.lower(x1),
         FfiConverterFloat.lower(y1),
         FfiConverterTypeCatalogoDeTextos_lower(textos),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Pone zonas del vinculo `par`**, en un paso de deshacer. Las dos si
+     * estan en este dibujo; una, si la otra va en otra hoja. `false` si
+     * alguna no mide nada.
+     */
+open func ponerVinculo(par: String, vuelta: Bool, zonas: [ZonaNueva]) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_editorlienzo_poner_vinculo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(par),
+        FfiConverterBool.lower(vuelta),
+        FfiConverterSequenceTypeZonaNueva.lower(zonas),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Quita las zonas de `par` que haya en este dibujo.
+     */
+open func quitarVinculo(par: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_editorlienzo_quitar_vinculo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(par),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Cambia el sentido: la salida pasa a ser la llegada.
+     */
+open func vinculoAlReves(par: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_editorlienzo_vinculo_al_reves(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(par),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * De una direccion o de ida y vuelta. `false` si no hay zonas suyas aqui.
+     */
+open func vinculoDeVuelta(par: String, vuelta: Bool) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_editorlienzo_vinculo_de_vuelta(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(par),
+        FfiConverterBool.lower(vuelta),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * La zona bajo el punto `(x, y)` del mundo que lleva a otro sitio.
+     */
+open func vinculoEn(x: Float, y: Float) -> ZonaVinculada?  {
+    return try!  FfiConverterOptionTypeZonaVinculada.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_editorlienzo_vinculo_en(
+            self.uniffiCloneHandle(),
+        FfiConverterFloat.lower(x),
+        FfiConverterFloat.lower(y),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Las zonas vinculadas de este dibujo.
+     */
+open func vinculos() -> [ZonaVinculada]  {
+    return try!  FfiConverterSequenceTypeZonaVinculada.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_editorlienzo_vinculos(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -10236,6 +10351,12 @@ public protocol MarcasDelLienzoProtocol: AnyObject, Sendable {
     func mover(id: Int64, x: Double, y: Double) 
     
     /**
+     * **Le pone nombre** a la marca `id` (vacio, se lo quita). `false` si
+     * no esta.
+     */
+    func nombrar(id: Int64, nombre: String)  -> Bool
+    
+    /**
      * Para el viaje (un clic, la rueda: la mano vuelve a mandar).
      */
     func parar() 
@@ -10464,6 +10585,21 @@ open func mover(id: Int64, x: Double, y: Double)  {try! rustCall() {
         FfiConverterDouble.lower(y),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * **Le pone nombre** a la marca `id` (vacio, se lo quita). `false` si
+     * no esta.
+     */
+open func nombrar(id: Int64, nombre: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_marcasdellienzo_nombrar(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(id),
+        FfiConverterString.lower(nombre),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -18221,6 +18357,13 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func timelineUltimas24h(desfaseMs: Int64, desde: UInt64, cuantos: UInt32) throws  -> PaginaMomentos
     
     /**
+     * **Las zonas vinculadas de todas las hojas** de un documento, cada una
+     * con su hoja. `altos`: el alto de cada una en unidades de la tinta.
+     * Solo lee las que tienen tinta. Bloqueante.
+     */
+    func vinculosDelDocumento(documento: String, altos: [Float])  -> [ZonaVinculada]
+    
+    /**
      * **Guarda una nota de las ventanitas de la voz** en un chat: copia el
      * `.m4a` con su nombre y escribe su linea con duracion, picos y, si los
      * trae, el texto ya sabido o los turnos. Bloqueante. El fichero de
@@ -25607,6 +25750,22 @@ open func timelineUltimas24h(desfaseMs: Int64, desde: UInt64, cuantos: UInt32)th
         FfiConverterInt64.lower(desfaseMs),
         FfiConverterUInt64.lower(desde),
         FfiConverterUInt32.lower(cuantos),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Las zonas vinculadas de todas las hojas** de un documento, cada una
+     * con su hoja. `altos`: el alto de cada una en unidades de la tinta.
+     * Solo lee las que tienen tinta. Bloqueante.
+     */
+open func vinculosDelDocumento(documento: String, altos: [Float]) -> [ZonaVinculada]  {
+    return try!  FfiConverterSequenceTypeZonaVinculada.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_vinculos_del_documento(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(documento),
+        FfiConverterSequenceFloat.lower(altos),uniffiCallStatus
     )
 })
 }
@@ -54691,6 +54850,10 @@ public struct HojaDeDibujo: Equatable, Hashable {
      * El papel, `#rrggbb` (lo que la pagina web pone detras).
      */
     public var fondo: String
+    /**
+     * Las zonas vinculadas del dibujo, para el PDF (las mismas en todas).
+     */
+    public var vinculos: [ZonaVinculada]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -54707,7 +54870,10 @@ public struct HojaDeDibujo: Equatable, Hashable {
          */svg: String, 
         /**
          * El papel, `#rrggbb` (lo que la pagina web pone detras).
-         */fondo: String) {
+         */fondo: String, 
+        /**
+         * Las zonas vinculadas del dibujo, para el PDF (las mismas en todas).
+         */vinculos: [ZonaVinculada]) {
         self.nombre = nombre
         self.esMarco = esMarco
         self.x0 = x0
@@ -54717,6 +54883,7 @@ public struct HojaDeDibujo: Equatable, Hashable {
         self.plano = plano
         self.svg = svg
         self.fondo = fondo
+        self.vinculos = vinculos
     }
 
     
@@ -54743,7 +54910,8 @@ public struct FfiConverterTypeHojaDeDibujo: FfiConverterRustBuffer {
                 y1: FfiConverterFloat.read(from: &buf), 
                 plano: FfiConverterTypeLienzoPlano.read(from: &buf), 
                 svg: FfiConverterString.read(from: &buf), 
-                fondo: FfiConverterString.read(from: &buf)
+                fondo: FfiConverterString.read(from: &buf), 
+                vinculos: FfiConverterSequenceTypeZonaVinculada.read(from: &buf)
         )
     }
 
@@ -54757,6 +54925,7 @@ public struct FfiConverterTypeHojaDeDibujo: FfiConverterRustBuffer {
         FfiConverterTypeLienzoPlano.write(value.plano, into: &buf)
         FfiConverterString.write(value.svg, into: &buf)
         FfiConverterString.write(value.fondo, into: &buf)
+        FfiConverterSequenceTypeZonaVinculada.write(value.vinculos, into: &buf)
     }
 }
 
@@ -58708,6 +58877,10 @@ public struct MarcaDelLienzo: Equatable, Hashable {
     public var y: Double
     public var emoji: String
     /**
+     * Como la llamo quien la puso; vacio, sin nombre.
+     */
+    public var nombre: String
+    /**
      * Si guarda la vista que se veia al ponerla.
      */
     public var conVista: Bool
@@ -58722,12 +58895,16 @@ public struct MarcaDelLienzo: Equatable, Hashable {
          * Su sitio, en coordenadas del mundo del lienzo.
          */x: Double, y: Double, emoji: String, 
         /**
+         * Como la llamo quien la puso; vacio, sin nombre.
+         */nombre: String, 
+        /**
          * Si guarda la vista que se veia al ponerla.
          */conVista: Bool) {
         self.id = id
         self.x = x
         self.y = y
         self.emoji = emoji
+        self.nombre = nombre
         self.conVista = conVista
     }
 
@@ -58751,6 +58928,7 @@ public struct FfiConverterTypeMarcaDelLienzo: FfiConverterRustBuffer {
                 x: FfiConverterDouble.read(from: &buf), 
                 y: FfiConverterDouble.read(from: &buf), 
                 emoji: FfiConverterString.read(from: &buf), 
+                nombre: FfiConverterString.read(from: &buf), 
                 conVista: FfiConverterBool.read(from: &buf)
         )
     }
@@ -58760,6 +58938,7 @@ public struct FfiConverterTypeMarcaDelLienzo: FfiConverterRustBuffer {
         FfiConverterDouble.write(value.x, into: &buf)
         FfiConverterDouble.write(value.y, into: &buf)
         FfiConverterString.write(value.emoji, into: &buf)
+        FfiConverterString.write(value.nombre, into: &buf)
         FfiConverterBool.write(value.conVista, into: &buf)
     }
 }
@@ -77906,6 +78085,190 @@ public func FfiConverterTypeZonaMarcada_lower(_ value: ZonaMarcada) -> RustBuffe
 
 
 /**
+ * Una zona por poner.
+ */
+public struct ZonaNueva: Equatable, Hashable {
+    public var llegada: Bool
+    public var x0: Float
+    public var y0: Float
+    public var x1: Float
+    public var y1: Float
+    /**
+     * El elemento que se toco: la zona va con el al moverlo.
+     */
+    public var elemento: UInt64?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(llegada: Bool, x0: Float, y0: Float, x1: Float, y1: Float, 
+        /**
+         * El elemento que se toco: la zona va con el al moverlo.
+         */elemento: UInt64?) {
+        self.llegada = llegada
+        self.x0 = x0
+        self.y0 = y0
+        self.x1 = x1
+        self.y1 = y1
+        self.elemento = elemento
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ZonaNueva: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeZonaNueva: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ZonaNueva {
+        return
+            try ZonaNueva(
+                llegada: FfiConverterBool.read(from: &buf), 
+                x0: FfiConverterFloat.read(from: &buf), 
+                y0: FfiConverterFloat.read(from: &buf), 
+                x1: FfiConverterFloat.read(from: &buf), 
+                y1: FfiConverterFloat.read(from: &buf), 
+                elemento: FfiConverterOptionUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ZonaNueva, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.llegada, into: &buf)
+        FfiConverterFloat.write(value.x0, into: &buf)
+        FfiConverterFloat.write(value.y0, into: &buf)
+        FfiConverterFloat.write(value.x1, into: &buf)
+        FfiConverterFloat.write(value.y1, into: &buf)
+        FfiConverterOptionUInt64.write(value.elemento, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeZonaNueva_lift(_ buf: RustBuffer) throws -> ZonaNueva {
+    return try FfiConverterTypeZonaNueva.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeZonaNueva_lower(_ value: ZonaNueva) -> RustBuffer {
+    return FfiConverterTypeZonaNueva.lower(value)
+}
+
+
+/**
+ * Una zona de un vinculo, en las unidades de su dibujo.
+ */
+public struct ZonaVinculada: Equatable, Hashable {
+    /**
+     * El nombre del vinculo: lo comparten sus dos zonas.
+     */
+    public var par: String
+    /**
+     * La de llegada (la segunda que se marco).
+     */
+    public var llegada: Bool
+    /**
+     * De ida y vuelta.
+     */
+    public var vuelta: Bool
+    public var x0: Float
+    public var y0: Float
+    public var x1: Float
+    public var y1: Float
+    /**
+     * La hoja del documento (desde 0); 0 en un lienzo.
+     */
+    public var hoja: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * El nombre del vinculo: lo comparten sus dos zonas.
+         */par: String, 
+        /**
+         * La de llegada (la segunda que se marco).
+         */llegada: Bool, 
+        /**
+         * De ida y vuelta.
+         */vuelta: Bool, x0: Float, y0: Float, x1: Float, y1: Float, 
+        /**
+         * La hoja del documento (desde 0); 0 en un lienzo.
+         */hoja: UInt32) {
+        self.par = par
+        self.llegada = llegada
+        self.vuelta = vuelta
+        self.x0 = x0
+        self.y0 = y0
+        self.x1 = x1
+        self.y1 = y1
+        self.hoja = hoja
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ZonaVinculada: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeZonaVinculada: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ZonaVinculada {
+        return
+            try ZonaVinculada(
+                par: FfiConverterString.read(from: &buf), 
+                llegada: FfiConverterBool.read(from: &buf), 
+                vuelta: FfiConverterBool.read(from: &buf), 
+                x0: FfiConverterFloat.read(from: &buf), 
+                y0: FfiConverterFloat.read(from: &buf), 
+                x1: FfiConverterFloat.read(from: &buf), 
+                y1: FfiConverterFloat.read(from: &buf), 
+                hoja: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ZonaVinculada, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.par, into: &buf)
+        FfiConverterBool.write(value.llegada, into: &buf)
+        FfiConverterBool.write(value.vuelta, into: &buf)
+        FfiConverterFloat.write(value.x0, into: &buf)
+        FfiConverterFloat.write(value.y0, into: &buf)
+        FfiConverterFloat.write(value.x1, into: &buf)
+        FfiConverterFloat.write(value.y1, into: &buf)
+        FfiConverterUInt32.write(value.hoja, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeZonaVinculada_lift(_ buf: RustBuffer) throws -> ZonaVinculada {
+    return try FfiConverterTypeZonaVinculada.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeZonaVinculada_lower(_ value: ZonaVinculada) -> RustBuffer {
+    return FfiConverterTypeZonaVinculada.lower(value)
+}
+
+
+/**
  * Lo que se le hace a una alarma.
  */
 
@@ -85152,6 +85515,13 @@ public enum PeticionLienzo: Equatable, Hashable {
      */
     case zona(x0: Float, y0: Float, x1: Float, y1: Float
     )
+    /**
+     * **Una zona para vincular** (`vinculo`): la caja arrastrada, o la del
+     * `elemento` que se toco. `puesto`: el vinculo que ya habia donde se
+     * toco. Swift junta dos y las pone con [`EditorLienzo::poner_vinculo`].
+     */
+    case vinculo(x0: Float, y0: Float, x1: Float, y1: Float, elemento: UInt64?, puesto: String?
+    )
 
 
 
@@ -85182,6 +85552,9 @@ public struct FfiConverterTypePeticionLienzo: FfiConverterRustBuffer {
         case 3: return .zona(x0: try FfiConverterFloat.read(from: &buf), y0: try FfiConverterFloat.read(from: &buf), x1: try FfiConverterFloat.read(from: &buf), y1: try FfiConverterFloat.read(from: &buf)
         )
         
+        case 4: return .vinculo(x0: try FfiConverterFloat.read(from: &buf), y0: try FfiConverterFloat.read(from: &buf), x1: try FfiConverterFloat.read(from: &buf), y1: try FfiConverterFloat.read(from: &buf), elemento: try FfiConverterOptionUInt64.read(from: &buf), puesto: try FfiConverterOptionString.read(from: &buf)
+        )
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -85209,6 +85582,16 @@ public struct FfiConverterTypePeticionLienzo: FfiConverterRustBuffer {
             FfiConverterFloat.write(y0, into: &buf)
             FfiConverterFloat.write(x1, into: &buf)
             FfiConverterFloat.write(y1, into: &buf)
+            
+        
+        case let .vinculo(x0,y0,x1,y1,elemento,puesto):
+            writeInt(&buf, Int32(4))
+            FfiConverterFloat.write(x0, into: &buf)
+            FfiConverterFloat.write(y0, into: &buf)
+            FfiConverterFloat.write(x1, into: &buf)
+            FfiConverterFloat.write(y1, into: &buf)
+            FfiConverterOptionUInt64.write(elemento, into: &buf)
+            FfiConverterOptionString.write(puesto, into: &buf)
             
         }
     }
@@ -91975,6 +92358,30 @@ fileprivate struct FfiConverterOptionTypeZonaMarcada: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeZonaMarcada.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeZonaVinculada: FfiConverterRustBuffer {
+    typealias SwiftType = ZonaVinculada?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeZonaVinculada.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeZonaVinculada.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -99666,6 +100073,56 @@ fileprivate struct FfiConverterSequenceTypeVueltaDeFuera: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeZonaNueva: FfiConverterRustBuffer {
+    typealias SwiftType = [ZonaNueva]
+
+    public static func write(_ value: [ZonaNueva], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeZonaNueva.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ZonaNueva] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ZonaNueva]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeZonaNueva.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeZonaVinculada: FfiConverterRustBuffer {
+    typealias SwiftType = [ZonaVinculada]
+
+    public static func write(_ value: [ZonaVinculada], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeZonaVinculada.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ZonaVinculada] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ZonaVinculada]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeZonaVinculada.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeBloqueDeNota: FfiConverterRustBuffer {
     typealias SwiftType = [BloqueDeNota]
 
@@ -101411,6 +101868,31 @@ public func espaciosDeHoja(espacios: UInt8) -> [Float]  {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_func_espacios_de_hoja(
         FfiConverterUInt8.lower(espacios),uniffiCallStatus
+    )
+})
+}
+/**
+ * El emoticono de un marcador con ese nombre (vacio, se lo quita).
+ */
+public func marcaConNombre(emoji: String, nombre: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_marca_con_nombre(
+        FfiConverterString.lower(emoji),
+        FfiConverterString.lower(nombre),uniffiCallStatus
+    )
+})
+}
+/**
+ * Lo que guarda un marcador, en su emoticono y su nombre (vacio, sin el):
+ * van en el mismo trozo para que ningun aparato lo pierda
+ * (`marcas::SEPARA_EL_NOMBRE`).
+ */
+public func partesDeMarca(emoji: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_partes_de_marca(
+        FfiConverterString.lower(emoji),uniffiCallStatus
     )
 })
 }
@@ -105836,6 +106318,16 @@ public func ventanasDelMac(lista: [VentanaDelMac])  {try! rustCall() {
 }
 }
 /**
+ * Un nombre nuevo para un vinculo.
+ */
+public func vinculoNuevo() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_vinculo_nuevo(uniffiCallStatus
+    )
+})
+}
+/**
  * El ancho de la ventana en esta vista, en puntos.
  */
 public func anchoDeVistaTareas(vista: VistaTareas) -> UInt32  {
@@ -106368,6 +106860,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_espacios_de_hoja() != 32145) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_marca_con_nombre() != 20678) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_partes_de_marca() != 52498) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_contar_palabras() != 54730) {
@@ -107418,6 +107916,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_ventanas_del_mac() != 5063) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_vinculo_nuevo() != 15356) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_func_ancho_de_vista_tareas() != 10293) {
@@ -108860,6 +109361,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_timeline_ultimas_24h() != 30389) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_vinculos_del_documento() != 30477) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_adjuntar_grabacion() != 50132) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -109361,6 +109865,24 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_poner_pieza() != 57115) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_poner_vinculo() != 19292) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_quitar_vinculo() != 298) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_vinculo_al_reves() != 45336) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_vinculo_de_vuelta() != 33517) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_vinculo_en() != 30286) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_vinculos() != 64532) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_editorlienzo_enlace_en() != 35484) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -109749,6 +110271,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_marcasdellienzo_mover() != 21547) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_marcasdellienzo_nombrar() != 21789) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_marcasdellienzo_parar() != 26256) {

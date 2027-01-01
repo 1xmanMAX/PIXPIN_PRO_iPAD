@@ -51,6 +51,37 @@ pub const EMOJIS: [&str; 12] = [
     "🔖", "⭐", "❤️", "❗", "❓", "💡", "📌", "✅", "🔥", "👀", "✏️", "🏁",
 ];
 
+/// **Lo que separa el emoticono del nombre** de una marca: un signo que no se
+/// ve (U+2063). El nombre va en el mismo trozo que el emoticono, que todas
+/// las versiones guardan entero: la que no sabe de nombres ensena «🔖Nombre»
+/// y no lo pierde al reescribir la linea.
+pub const SEPARA_EL_NOMBRE: char = '\u{2063}';
+
+/// Lo mas largo que puede ser un nombre, en letras.
+pub const NOMBRE_MAXIMO: usize = 60;
+
+/// El emoticono y el nombre (vacio, sin nombre) de lo que guarda una marca.
+pub fn emoji_y_nombre(emoji: &str) -> (&str, &str) {
+    emoji.split_once(SEPARA_EL_NOMBRE).unwrap_or((emoji, ""))
+}
+
+/// Lo que guarda una marca con ese nombre (vacio, se lo quita). Sin lo que
+/// partiria la linea.
+pub fn con_nombre(emoji: &str, nombre: &str) -> String {
+    let (emoji, _) = emoji_y_nombre(emoji);
+    let limpio: String = nombre
+        .chars()
+        .map(|c| if c.is_control() || c == '|' { ' ' } else { c })
+        .filter(|c| *c != SEPARA_EL_NOMBRE)
+        .collect();
+    let limpio: String = limpio.trim().chars().take(NOMBRE_MAXIMO).collect();
+    if limpio.is_empty() {
+        emoji.to_string()
+    } else {
+        format!("{emoji}{SEPARA_EL_NOMBRE}{}", limpio.trim_end())
+    }
+}
+
 /// **En el orden en que se leen**: de arriba abajo y, a igualdad, de
 /// izquierda a derecha. Es el orden del riel, y sale de donde esta cada marca
 /// y no de cuando se puso: mover una marca **es** reordenarlas, y no hay dos
@@ -447,6 +478,19 @@ fn acercar(a: f32, b: f32, t: f32) -> f32 {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn el_nombre_viaja_en_la_linea_de_siempre() {
+        let e = con_nombre("⭐", "  Tema 1: intro | resumen\n");
+        assert_eq!(emoji_y_nombre(&e), ("⭐", "Tema 1: intro   resumen"));
+        let l = con(&[], 0.5, 2.25, &e, 7);
+        let vuelta = de_texto(&a_texto(&l));
+        assert_eq!(vuelta, l, "con sus dos puntos y todo");
+        // Cambiarlo no los junta, y vacio se quita.
+        assert_eq!(emoji_y_nombre(&con_nombre(&e, "Otro")), ("⭐", "Otro"));
+        assert_eq!(con_nombre(&e, " "), "⭐");
+        assert_eq!(emoji_y_nombre("🔖"), ("🔖", ""));
+    }
 
     #[test]
     fn con_una_sola_cambia_el_verde_y_deja_las_demas() {

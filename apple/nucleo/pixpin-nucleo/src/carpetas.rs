@@ -857,6 +857,7 @@ pub(crate) fn hojas_de_cuaderno(
         .map(|h| {
             let o = empaquetar_hoja(escena, &h);
             HojaDeDibujo {
+                vinculos: crate::vinculos::de_la_escena(escena),
                 nombre: h.nombre.clone(),
                 es_marco: false,
                 x0: o.x0,

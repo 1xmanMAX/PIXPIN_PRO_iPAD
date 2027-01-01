@@ -49,6 +49,8 @@ pub struct Pieza {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Senal {
     pub emoji: String,
+    /// Como lo llamo quien lo puso; vacio, sin nombre.
+    pub nombre: String,
     pub y: f64,
     pub ancla: i32,
     /// La fraccion del alto, para cuando no hay ancla (nunca se midio): el
@@ -166,10 +168,11 @@ pub fn capa_de(
             s.push_str(&format!(" data-f=\"{}\"", m.fraccion));
         }
         s.push_str(&format!(
-            " style=\"left:{}px;top:{}px\">{}</span>",
+            " style=\"left:{}px;top:{}px\">{}{}</span>",
             margen + columna + 6,
             num(m.y),
-            escapar(&m.emoji)
+            escapar(&m.emoji),
+            if m.nombre.is_empty() { String::new() } else { format!("<b>{}</b>", escapar(&m.nombre)) }
         ));
     }
     s
@@ -188,7 +191,8 @@ pub fn riel_de(senales: &[Senal], clave: &str) -> String {
     let mut s = String::from("<div class=\"pprail\">");
     for (k, m) in senales.iter().enumerate() {
         s.push_str(&format!(
-            "<button data-m=\"ppm-{clave}-{k}\" title=\"Ir al marcador\">{}</button>",
+            "<button data-m=\"ppm-{clave}-{k}\" title=\"{}\">{}</button>",
+            escapar(if m.nombre.is_empty() { "Ir al marcador" } else { &m.nombre }),
             escapar(&m.emoji)
         ));
     }
@@ -294,12 +298,14 @@ mod pruebas {
         }];
         let senales = [
             Senal {
+                nombre: String::new(),
                 emoji: "⭐".into(),
                 y: 300.0,
                 ancla: 4,
                 fraccion: 0.5,
             },
             Senal {
+                nombre: String::new(),
                 emoji: "🔖".into(),
                 y: 10.0,
                 ancla: -1,

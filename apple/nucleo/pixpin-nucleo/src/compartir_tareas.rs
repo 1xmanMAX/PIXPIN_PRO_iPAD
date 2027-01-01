@@ -168,6 +168,7 @@ pub fn tareas_hojas(lista: ListaParaCompartir, idioma: String, desfase_ms: i64) 
             .map(|h| {
                 let (x0, y0, x1, y1) = h.caja;
                 HojaDeDibujo {
+                    vinculos: Vec::new(),
                     nombre: String::new(),
                     es_marco: false,
                     x0,

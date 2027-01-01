@@ -214,6 +214,8 @@ struct HojasDelDocumento: View {
     @StateObject private var m: ModeloDeHojas
     @StateObject private var pintor: PintorDeMiniaturas
     let actual: Int
+    /// Los marcadores de cada hoja, al lado de su numero.
+    let marcas: [Int: [(emoji: String, nombre: String)]]
     let ir: (Int) -> Void
     /// Hace el PDF nuevo con ese orden y lo abre; `false` si no se pudo.
     let guardar: ([Int]) async -> Bool
@@ -224,10 +226,13 @@ struct HojasDelDocumento: View {
 
     /// `tinta`: lo anotado de una hoja (`nil` si ya va en el PDF).
     init(documento: URL, doc: PDFDocument, actual: Int, tinta: @escaping (Int) -> LienzoLeido? = { _ in nil },
+         marcas: [MarcaDocumento] = [],
          ir: @escaping (Int) -> Void, guardar: @escaping ([Int]) async -> Bool) {
         _m = StateObject(wrappedValue: ModeloDeHojas(documento: documento, hojas: doc.pageCount))
         _pintor = StateObject(wrappedValue: PintorDeMiniaturas(doc, tinta: tinta))
         self.actual = actual
+        self.marcas = Dictionary(grouping: marcas.filter { $0.y.isFinite && $0.y >= 0 }) { Int($0.y.rounded(.down)) }
+            .mapValues { $0.map { NombreDeMarca.partes($0.emoji) } }
         self.ir = ir
         self.guardar = guardar
     }
@@ -331,6 +336,10 @@ struct HojasDelDocumento: View {
                 .foregroundStyle(i == actual ? Color.white : Color.secondary)
                 .padding(.horizontal, 8).padding(.vertical, 2)
                 .background(i == actual ? Paleta.v2.acento : Color.clear, in: Capsule())
+            ForEach(Array((marcas[i] ?? []).prefix(3).enumerated()), id: \.offset) { _, x in
+                Text(x.nombre.isEmpty ? x.emoji : "\(x.emoji) \(x.nombre)")
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }
         }
         .frame(maxWidth: .infinity)
         .opacity(m.arrastradas.contains(i) ? 0.35 : 1)
