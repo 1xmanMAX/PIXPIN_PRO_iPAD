@@ -55,7 +55,8 @@ struct EntornoDelChat: View {
                 }
             }
             .animation(.easeOut(duration: 0.18), value: lado)
-            .modifier(ConIconosAbajo(iconos: delAsistente ? IconosDeLaApp.todos(.asistente, almacen: almacen) : iconos))
+            .modifier(ConIconosAbajo(iconos: delAsistente ? IconosDeLaApp.todos(.asistente, almacen: almacen) : iconos,
+                                     conFondo: lado == .funciones))
             .onAppear(perform: paraLasCapturas)
             .sheet(isPresented: $info) { VistaInfoChat(almacen: almacen, chat: chat, titulo: ficha?.nombre ?? "") }
         } else {
@@ -81,6 +82,16 @@ struct EntornoDelChat: View {
         if UserDefaults.standard.bool(forKey: "PixPinCharla") { AgenteGlobal.compartido.conversar(deMuestra: true) }
         guard let l = UserDefaults.standard.string(forKey: "PixPinLado").flatMap(LadoDelChat.init) else { return }
         lado = l
+        // Una llamada y un aviso, para ver sus colores.
+        guard l == .tareas, let suyas = try? almacen.nucleo.tareas(desfaseMs: desfaseLocalMs()), !suyas.contains(where: { $0.chat == chat }) else { return }
+        Task {
+            let m = ModeloTareas(nucleo: almacen.nucleo, soloChat: chat)
+            for (t, h, f) in [("Llamar a Ramos por el acero", 3.0, ComoAvisa.llamada), ("Revisar el encofrado", 5.0, .notificacion)] {
+                await m.apuntar(t, imagenes: [], asignatura: "", en: nil, aviso: AvisoElegido(cuando: Date().addingTimeInterval(h * 3600), forma: f))
+            }
+            await m.apuntar("Medir el eje B")
+            NotificationCenter.default.post(name: .pixpinTareasCambiadas, object: chat)
+        }
     }
 }
 
@@ -134,6 +145,8 @@ enum IconosDeLaApp {
 /// teclado.
 struct ConIconosAbajo: ViewModifier {
     let iconos: [IconoDeAbajo]
+    /// Lo de debajo no trae su propio degradado.
+    var conFondo = false
     @State private var escribiendo = false
 
     func body(content: Content) -> some View {
@@ -143,6 +156,8 @@ struct ConIconosAbajo: ViewModifier {
                     CuatroIconos(iconos: iconos)
                         .padding(.top, 2)
                         .padding(.bottom, 4)
+                        .frame(maxWidth: .infinity)
+                        .background { if conFondo { FundidoDelBorde(borde: .bottom, papel: Paleta.v2.fondo, asoma: 28) } }
                         .transition(.opacity)
                 }
             }

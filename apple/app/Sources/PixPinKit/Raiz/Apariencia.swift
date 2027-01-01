@@ -203,7 +203,7 @@ struct FundidoDelBorde: View {
         ZStack {
             Rectangle().fill(.ultraThinMaterial).mask { degradado(.black, 0.85) }
             Rectangle().fill(.thinMaterial).mask { degradado(.black, 0.7, hasta: 0.62) }
-            degradado(papel, 0.88)
+            degradado(papel, 0.95)
         }
         .padding(borde == .top ? .bottom : .top, -asoma)
         .ignoresSafeArea(.container, edges: borde == .top ? .top : .bottom)

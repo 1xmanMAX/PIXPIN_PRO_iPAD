@@ -345,8 +345,9 @@ struct VistaAgenteGlobal: View {
             }
         }
         .padding(.horizontal, clase == .compact ? 10 : 24)
-        // Hablando, por encima de la ✕ de los visores y de la barra de abajo.
-        .padding(.bottom, charla.enMarcha ? 78 : 24)
+        // Hablando, por encima de la caja de escribir, de la barra de abajo y de
+        // la ✕ de los visores.
+        .padding(.bottom, charla.enMarcha ? 132 : 24)
         .onChange(of: charla.enMarcha) { _, si in if !si, a.abierta { a.cerrar() } }
     }
 

@@ -227,7 +227,7 @@ struct FuncionesDeLaLista: View {
                     if !EntradaDeFunciones.estaAbajo(e.accion) {
                         Button { hacer(e.accion) } label: {
                             HStack(spacing: 15) {
-                                Image(systemName: e.icono).font(.system(size: 19)).foregroundStyle(Paleta.proyectos.apagado).frame(width: 28)
+                                IconoMaterial(nombre: e.icono, lado: 23).foregroundStyle(Paleta.proyectos.apagado).frame(width: 28)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(e.titulo).font(.system(size: 17)).foregroundStyle(Paleta.proyectos.texto)
                                     if !e.detalle.isEmpty {
