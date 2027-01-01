@@ -23,6 +23,7 @@ use pindesk_ia::motor::{Motor, Seguir};
 use pindesk_ia::nube::{MotorNube, claves};
 use pindesk_voz::llamada::al_colgar::{self, Dicho, Preferencias};
 use pindesk_voz::llamada::interrumpir::{DetectorDeInterrupcion, EcoDelPc, Sensibilidad};
+use pindesk_voz::llamada::eco_del_agente::EcoDelAgente;
 use pindesk_voz::llamada::oido::{Oido, Oreja};
 use pindesk_voz::llamada::turnos::FinDeTurno;
 use serde_json::{Map, Value};
@@ -61,6 +62,8 @@ pub enum EventoDeOreja {
 #[derive(uniffi::Object)]
 pub struct OrejaDeLlamada {
     oreja: Mutex<Oreja>,
+    /// Lo que la IA dijo en voz alta, para no tomarlo por alguien que habla.
+    eco: Mutex<EcoDelAgente>,
     ritmo: Mutex<Ritmo>,
 }
 
@@ -116,6 +119,7 @@ impl OrejaDeLlamada {
         );
         Arc::new(OrejaDeLlamada {
             oreja: Mutex::new(Oreja::nueva(None, Some(detector), None)),
+            eco: Mutex::default(),
             ritmo: Mutex::new(Ritmo { turno: FinDeTurno::nuevo(ACABADA_MS), callo: None }),
         })
     }
@@ -155,6 +159,16 @@ impl OrejaDeLlamada {
                 Oido::Eco(_) => None,
             })
             .collect()
+    }
+
+    /// Lo que la IA se pone a decir en voz alta.
+    pub fn dijo(&self, texto: String) {
+        self.eco.lock().unwrap_or_else(|e| e.into_inner()).dijo(&texto, crate::ahora_ms());
+    }
+
+    /// **Si lo oido es su propia voz**, que entro por el microfono.
+    pub fn es_eco(&self, oido: String) -> bool {
+        self.eco.lock().unwrap_or_else(|e| e.into_inner()).es_eco(&oido, false, crate::ahora_ms())
     }
 
     /// **Lo entendido en la pausa `id`**: si la frase suena acabada se cierra
@@ -497,6 +511,14 @@ mod pruebas {
         assert!(acabada <= 440, "{acabada}");
         assert!(medias >= 1_500, "{medias}");
         assert!((650..=760).contains(&sin_texto), "{sin_texto}");
+    }
+
+    #[test]
+    fn no_se_contesta_a_si_misma() {
+        let o = OrejaDeLlamada::nueva(1, true);
+        o.dijo("La viga del eje B mide cuatro metros con veinticinco.".into());
+        assert!(o.es_eco("viga del eje B mide cuatro metros con veinticinco".into()));
+        assert!(!o.es_eco("¿Y cuánto pesa el acero de la losa?".into()));
     }
 
     #[test]

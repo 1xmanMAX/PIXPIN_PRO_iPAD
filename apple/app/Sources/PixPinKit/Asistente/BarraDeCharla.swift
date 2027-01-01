@@ -1,8 +1,11 @@
 // **La barra de conversar** (el usuario, 1-ene-2027: «igual que Claude, una barra
 // inferior como de chat que siempre está encima, vaya a donde vaya, y cuando
-// quiera poder plegarla»). Arriba, la caja para escribirle; debajo, los ajustes
-// de la voz, el microfono, el altavoz y ✕. Se pliega a un redondel que se
-// arrastra, y la charla sigue.
+// quiera poder plegarla… botones independientes flotantes»). Arriba, la caja para
+// escribirle; debajo, sueltos, los ajustes, plegar, el microfono, el altavoz y ✕.
+// Plegada es un redondel que se arrastra, y la charla sigue.
+//
+// Manos libres o **pulsando para hablar** (asi no se oye a si misma). En un chat
+// ocupa el sitio de su caja de escribir (`CharlaALaVista`).
 //
 // La charla la lleva `ConversacionEnVivo`; aqui solo se pinta.
 
@@ -36,14 +39,12 @@ struct BarraDeCharla: View {
     let cerrar: () -> Void
     @State private var texto = ""
     @FocusState private var escribiendo: Bool
-    @GestureState private var baja: CGFloat = 0
 
     private var ocupada: Bool { c.estado == .hablando || c.estado == .pensando }
     private var hayTexto: Bool { !texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
-        VStack(spacing: 10) {
-            tirador
+        VStack(spacing: 14) {
             loUltimo
             caja
             if !escribiendo { botones.transition(.opacity) }
@@ -53,10 +54,6 @@ struct BarraDeCharla: View {
         .frame(maxWidth: 620)
         .frame(maxWidth: .infinity)
         .background { ResplandorDeCharla(estado: c.estado, oye: c.microfono) }
-        .offset(y: baja)
-        .gesture(DragGesture(minimumDistance: 12)
-            .updating($baja) { v, s, _ in s = max(0, v.translation.height) }
-            .onEnded { v in if v.translation.height > 50 { plegar() } })
         .animation(.easeOut(duration: 0.2), value: escribiendo)
         .animation(.easeOut(duration: 0.2), value: ocupada)
     }
@@ -70,19 +67,6 @@ struct BarraDeCharla: View {
         guard hayTexto else { return }
         c.escribir(texto)
         texto = ""
-    }
-
-    /// Para plegarla: se toca o se arrastra hacia abajo.
-    private var tirador: some View {
-        Button(action: plegar) {
-            Image(systemName: "chevron.compact.down")
-                .font(.system(size: 24, weight: .medium))
-                .foregroundStyle(Paleta.v2.gris)
-                .frame(width: 90, height: 24)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Plegar la conversación")
     }
 
     /// Como va y lo ultimo que se dijo.
@@ -146,27 +130,62 @@ struct BarraDeCharla: View {
         .cristal(RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
+    /// Cada uno suelto, flotando.
     private var botones: some View {
-        ZStack {
-            HStack(spacing: 10) {
-                MenuDeVoz { redondel("gearshape", 46, letra: Paleta.v2.texto, fondo: Paleta.v2.caja) }
-                Spacer()
-                Button { c.conVoz.toggle() } label: {
-                    redondel(c.conVoz ? "speaker.wave.2" : "speaker.slash", 46, letra: Paleta.v2.texto, fondo: Paleta.v2.caja)
-                }
+        HStack(spacing: 0) {
+            MenuDeVoz(c: c) { flotante("gearshape") }
+            Spacer(minLength: 6)
+            Button(action: plegar) { flotante("chevron.down") }
+                .accessibilityLabel("Plegar la conversación")
+            Spacer(minLength: 6)
+            microfono
+            Spacer(minLength: 6)
+            Button { c.conVoz.toggle() } label: { flotante(c.conVoz ? "speaker.wave.2" : "speaker.slash") }
                 .accessibilityLabel(c.conVoz ? "Que conteste solo por escrito" : "Que conteste hablando")
-                Button(action: cerrar) { redondel("xmark", 46, letra: Paleta.v2.fondo, fondo: Paleta.v2.texto) }
-                    .accessibilityLabel("Terminar la conversación")
-            }
-            Button(action: c.alternarMicrofono) {
-                redondel(c.microfono ? "mic" : "mic.slash", 66, letra: c.microfono ? Paleta.v2.texto : Paleta.v2.fondo,
-                         fondo: c.microfono ? Paleta.v2.caja : Paleta.v2.texto)
-                    .background { OndaDelMicrofono(oye: c.microfono && c.estado == .escuchando) }
-            }
-            .accessibilityLabel(c.microfono ? "Apagar el micrófono" : "Encender el micrófono")
+            Spacer(minLength: 6)
+            Button(action: cerrar) { redondel("xmark", 50, letra: Paleta.v2.fondo, fondo: Paleta.v2.texto) }
+                .accessibilityLabel("Terminar la conversación")
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 4)
+        .padding(.top, 6)
+    }
+
+    private func flotante(_ icono: String) -> some View {
+        Image(systemName: icono)
+            .font(.system(size: 20, weight: .medium))
+            .foregroundStyle(Paleta.v2.texto)
+            .contentTransition(.symbolEffect(.replace))
+            .frame(width: 50, height: 50)
+            .contentShape(Circle())
+            .cristal(Circle(), interactivo: true)
+    }
+
+    /// El grande: enciende y apaga o, pulsando para hablar, se mantiene.
+    @ViewBuilder private var microfono: some View {
+        let azul = c.pulsado || (!c.pulsar && c.microfono && c.estado == .escuchando)
+        let dibujo = Image(systemName: c.microfono || c.pulsar ? "mic" : "mic.slash")
+            .font(.system(size: 29, weight: .medium))
+            .foregroundStyle(azul ? Color.white : Paleta.v2.texto)
+            .frame(width: 74, height: 74)
+            .contentShape(Circle())
+            .cristal(Circle(), interactivo: true, tinte: azul ? Paleta.v2.azulLleno : nil)
+            .background { OndaDelMicrofono(oye: azul) }
+            .scaleEffect(c.pulsado ? 1.1 : 1)
+            .animation(.spring(duration: 0.2), value: c.pulsado)
+        if c.pulsar {
+            dibujo
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { _ in c.pulsarMicrofono() }
+                    .onEnded { _ in c.soltarMicrofono() })
+                .accessibilityElement()
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel(c.pulsado ? "Enviar" : "Hablar")
+                .accessibilityAction { if c.pulsado { c.soltarMicrofono() } else { c.pulsarMicrofono() } }
+        } else {
+            Button(action: c.alternarMicrofono) { dibujo }
+                .accessibilityLabel(c.microfono ? "Apagar el micrófono" : "Encender el micrófono")
+        }
     }
 
     private func redondel(_ icono: String, _ lado: CGFloat, letra: Color, fondo: Color) -> some View {
@@ -181,12 +200,17 @@ struct BarraDeCharla: View {
 
 /// Con que voz contesta, sin salir de la charla.
 private struct MenuDeVoz<Rotulo: View>: View {
+    @ObservedObject var c: ConversacionEnVivo
     @ViewBuilder let rotulo: Rotulo
     @AppStorage(HablaDePokka.claveVoz) private var voz = "mujer"
     @ObservedObject private var pokka = HablaDePokka.compartida
 
     var body: some View {
         Menu {
+            Picker("Cómo hablar", selection: $c.pulsar) {
+                Label("Manos libres", systemImage: "waveform").tag(false)
+                Label("Pulsar para hablar", systemImage: "hand.tap").tag(true)
+            }
             if HablaDePokka.lista {
                 Picker("Voz", selection: $voz) {
                     Text("Mujer").tag("mujer")
@@ -260,10 +284,10 @@ struct RedondelDeCharla: View {
     @Environment(\.accessibilityReduceMotion) private var quieto
 
     var body: some View {
-        Image(systemName: !c.microfono ? "mic.slash" : c.estado == .pensando ? "sparkles" : "waveform")
+        Image(systemName: c.pulsar ? "mic" : !c.microfono ? "mic.slash" : c.estado == .pensando ? "sparkles" : "waveform")
             .font(.system(size: 22, weight: .semibold))
             .foregroundStyle(.white)
-            .symbolEffect(.variableColor.iterative, isActive: !quieto && c.microfono)
+            .symbolEffect(.variableColor.iterative, isActive: !quieto && c.microfono && !c.pulsar)
             .frame(width: 58, height: 58)
             .background(c.microfono ? Paleta.v2.azulLleno : Color.gray, in: Circle())
             .background { OndaDelMicrofono(oye: c.microfono && c.estado == .escuchando) }
@@ -277,7 +301,7 @@ struct RedondelDeCharla: View {
                     // Nace abajo a la derecha: sin salirse de la pantalla.
                     let m = ArribaUIKit.ventana()?.bounds.size ?? CGSize(width: 375, height: 667)
                     c.sitio = CGSize(width: min(0, max(90 - m.width, c.sitio.width + v.translation.width)),
-                                     height: min(90, max(280 - m.height, c.sitio.height + v.translation.height)))
+                                     height: min(60, max(240 - m.height, c.sitio.height + v.translation.height)))
                 })
             .accessibilityLabel("Abrir la conversación. \(c.rotulo)")
             .accessibilityAddTraits(.isButton)

@@ -271,6 +271,7 @@ public struct VistaChat: View {
     }
 
     @ObservedObject private var panelLateral = PanelLateralDelChat.compartido
+    @ObservedObject private var charla = CharlaALaVista.compartida
 
     public var body: some View {
         HStack(spacing: 0) {
@@ -297,8 +298,13 @@ public struct VistaChat: View {
                     .background { bordeDelPapel(.top) }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(spacing: 0) { abajo }
-                    .background { bordeDelPapel(.bottom) }
+                if charla.si {
+                    // La barra de conversar trae su caja.
+                    Color.clear.frame(height: CharlaALaVista.alto)
+                } else {
+                    VStack(spacing: 0) { abajo }
+                        .background { bordeDelPapel(.bottom) }
+                }
             }
         .background(PapelChat().ignoresSafeArea())
         .task {

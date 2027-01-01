@@ -163,11 +163,12 @@ struct ConIconosAbajo: ViewModifier {
     /// Lo de debajo no trae su propio degradado.
     var conFondo = false
     @State private var escribiendo = false
+    @ObservedObject private var charla = CharlaALaVista.compartida
 
     func body(content: Content) -> some View {
         content
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !escribiendo {
+                if !escribiendo, !charla.si {
                     CuatroIconos(iconos: iconos)
                         .padding(.top, 2)
                         .padding(.bottom, 4)

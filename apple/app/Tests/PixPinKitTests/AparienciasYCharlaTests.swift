@@ -154,6 +154,24 @@ final class AparienciasYCharlaTests: XCTestCase {
         }
     }
 
+    func testPulsandoParaHablarSoloSeGuardaLoDelBoton() {
+        let p = LoPulsado()
+        // Manos libres: no se queda con nada.
+        XCTAssertFalse(p.oir([1, 2]))
+        p.poner(true)
+        XCTAssertTrue(p.oir([9, 9, 9]))
+        _ = p.empezar()
+        XCTAssertTrue(p.oir([1, -2]))
+        XCTAssertTrue(p.oir([3]))
+        let d = p.acabar() ?? Data()
+        XCTAssertEqual(d.count, 44 + 6)
+        XCTAssertEqual(String(decoding: d.prefix(4), as: UTF8.self), "RIFF")
+        XCTAssertEqual(Array(d.suffix(6)), [1, 0, 254, 255, 3, 0])
+        // Soltado, otra vez nada.
+        XCTAssertTrue(p.oir([7]))
+        XCTAssertEqual(p.acabar()?.count, 44)
+    }
+
     func testLosMotoresDePinDeskSonLosDePorDefecto() {
         let d = UserDefaults.standard
         let (a, b) = (d.string(forKey: MotorDeVoz.clave), d.string(forKey: VozDeLaApp.clave))

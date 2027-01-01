@@ -387,8 +387,8 @@ struct VistaAgenteGlobal: View {
                     if charla.plegada {
                         RedondelDeCharla(c: charla)
                             .seQuedaLosToques()
-                            .padding(.trailing, 14)
-                            .padding(.bottom, 130)
+                            .padding(.trailing, 20)
+                            .padding(.bottom, 70)
                             .transition(.scale.combined(with: .opacity))
                     } else {
                         BarraDeCharla(c: charla, a: a, cerrar: a.acabarDeConversar)

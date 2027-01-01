@@ -80,7 +80,7 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
 
     static let compartida = ConversacionEnVivo()
 
-    @Published private(set) var enMarcha = false
+    @Published private(set) var enMarcha = false { didSet { contarDondeEsta() } }
     @Published private(set) var estado = Estado.abriendo
     /// Lo ultimo que dijo quien habla y lo ultimo que contesto.
     @Published private(set) var dicho = ""
@@ -88,7 +88,7 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
     @Published private(set) var microfono = true
     @Published private(set) var aviso: String?
     /// Plegada en un redondel (`BarraDeCharla.swift`), y donde se dejo.
-    @Published var plegada = false
+    @Published var plegada = false { didSet { contarDondeEsta() } }
     @Published var sitio = CGSize.zero
     /// Contesta hablando, o solo por escrito.
     @Published var conVoz = UserDefaults.standard.object(forKey: "pindesk.charla.voz") as? Bool ?? true {
@@ -101,6 +101,21 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
             if pensando { estado = .pensando }
         }
     }
+    /// **Pulsar para hablar**: solo oye con el boton del microfono pulsado.
+    @Published var pulsar = UserDefaults.standard.bool(forKey: "pindesk.charla.pulsar") {
+        didSet {
+            UserDefaults.standard.set(pulsar, forKey: "pindesk.charla.pulsar")
+            (adelantado, aMedias, hablaElUsuario) = (nil, nil, false)
+            oreja?.soloPulsando(pulsar)
+            if pulsar, enMarcha, !microfono { encenderMicrofono() }
+        }
+    }
+    /// El boton esta pulsado.
+    @Published private(set) var pulsado = false
+    private var desdePulsado = Date()
+
+    private func contarDondeEsta() { CharlaALaVista.compartida.poner(enMarcha && !plegada) }
+
     /// El chat donde se escribe lo hablado; `nil`, el del Asistente.
     private var chat: String?
 
@@ -128,10 +143,12 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
 
     var rotulo: String {
         if let aviso { return aviso }
+        if pulsado { return "Suelta para enviar" }
         if !microfono, estado == .escuchando { return "Micrófono apagado" }
+        if pulsar, estado == .escuchando { return "Mantén el micrófono para hablar" }
         switch estado {
         case .abriendo: return "Un momento…"
-        case .escuchando: return dicho.isEmpty ? "Te escucho. Pregúntame por lo que ves." : "Te escucho…"
+        case .escuchando: return dicho.isEmpty ? "Te escucho" : "Te escucho…"
         case .pensando: return "Pensando…"
         case .hablando: return "Hablando…"
         }
@@ -177,6 +194,7 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
     private func encenderMicrofono() {
         let o = MicrofonoDeCharla(sensibilidad: ajustes?.llamadaSensibilidad ?? 1) { [weak self] e in self?.oido(e) }
         guard o.encender() else { return noSePudo("No se pudo abrir el micrófono.") }
+        o.soloPulsando(pulsar)
         oreja = o
         (adelantado, aMedias, hablaElUsuario) = (nil, nil, false)
         microfono = true
@@ -195,11 +213,49 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
         }
     }
 
+    /// **Se pulsa**: la calla y empieza a oir.
+    func pulsarMicrofono() {
+        guard pulsar, !pulsado, let o = oreja else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        dejarElTurno()
+        aviso = nil
+        (dicho, contestado) = ("", "")
+        pulsado = true
+        desdePulsado = Date()
+        o.pulsado(true)
+    }
+
+    /// **Se suelta**: lo dicho, a la IA.
+    func soltarMicrofono() {
+        guard pulsado else { return }
+        pulsado = false
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let corto = Date().timeIntervalSince(desdePulsado) < 0.35
+        let este = turno
+        Task {
+            // La ultima silaba aun esta llegando.
+            try? await Task.sleep(for: .milliseconds(180))
+            guard let wav = oreja?.pulsado(false) else { return }
+            guard !corto else { aviso = "Mantén pulsado mientras hablas"; return }
+            callo = Date()
+            estado = .pensando
+            let t = await TranscriptorVoz.frase(wav: wav)
+            guard enMarcha, este == turno else { return }
+            if t.isEmpty {
+                estado = .escuchando
+                aviso = "No te entendí. Prueba otra vez."
+            } else {
+                atender(t)
+            }
+        }
+    }
+
     func terminar() {
         guard enMarcha else { return }
         parar()
         oreja?.apagar()
         oreja = nil
+        pulsado = false
         enMarcha = false
         UIApplication.shared.isIdleTimerDisabled = false
         NivelDeVoz.compartido.callar()
@@ -254,7 +310,7 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
                 let texto = await t.value
                 guard adelantado?.id == id else { return }
                 // Lo que se va entendiendo, a la vista.
-                if !texto.isEmpty, !pensando, estado == .escuchando {
+                if !texto.isEmpty, oreja?.esEco(texto) != true, !pensando, estado == .escuchando {
                     dicho = aMedias.map { $0 + " " + texto } ?? texto
                     contestado = ""
                 }
@@ -271,7 +327,8 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
                 var t = await ya?.value ?? ""
                 if t.isEmpty { t = await TranscriptorVoz.frase(wav: wav) }
                 guard enMarcha else { return }
-                if t.isEmpty { retomar() } else { atender(t) }
+                // Su propia voz, que entro por el microfono, no es una pregunta.
+                if t.isEmpty || oreja?.esEco(t) == true { retomar() } else { atender(t) }
             }
         case .ruido:
             hablaElUsuario = false
@@ -364,6 +421,7 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
         guard enMarcha, conVoz, !limpia.isEmpty else { return }
         estado = .hablando
         oreja?.suena(true)
+        oreja?.dijo(limpia)
         porDecir += 1
         let u = AVSpeechUtterance(string: limpia)
         u.voice = vozPara(limpia)
@@ -429,6 +487,7 @@ final class MicrofonoDeCharla {
     private let oreja: OrejaDeLlamada
     private let alOir: @MainActor (EventoDeOreja) -> Void
     private let sonando = CorteDeCharla(), interrumpible = CorteDeCharla()
+    private let pulsando = LoPulsado()
 
     init(sensibilidad: UInt8, alOir: @escaping @MainActor (EventoDeOreja) -> Void) {
         oreja = OrejaDeLlamada.nueva(sensibilidad: sensibilidad, altavoz: true)
@@ -438,6 +497,12 @@ final class MicrofonoDeCharla {
     func suena(_ si: Bool) { sonando.parado = si }
     /// Lo que se entendio en una pausa: segun acabe, cierra la frase o espera.
     func entendido(_ id: UInt32, _ texto: String) { oreja.entendido(id: id, texto: texto) }
+    func dijo(_ t: String) { oreja.dijo(texto: t) }
+    func esEco(_ t: String) -> Bool { oreja.esEco(oido: t) }
+    func soloPulsando(_ si: Bool) { pulsando.poner(si) }
+    /// Empieza o acaba de oir con el boton; al acabar, lo oido en WAV.
+    @discardableResult
+    func pulsado(_ si: Bool) -> Data? { si ? pulsando.empezar() : pulsando.acabar() }
     func cortable(_ si: Bool) { interrumpible.parado = si }
 
     func encender() -> Bool {
@@ -451,9 +516,11 @@ final class MicrofonoDeCharla {
         guard formato.sampleRate > 0,
               let destino = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true),
               let c = AVAudioConverter(from: formato, to: destino) else { return false }
-        let (oreja, suena, cortable, alOir, empezo) = (self.oreja, sonando, interrumpible, self.alOir, Date())
+        let (oreja, suena, cortable, pulsando, alOir, empezo) = (self.oreja, sonando, interrumpible, self.pulsando, self.alOir, Date())
         entrada.installTap(onBus: 0, bufferSize: 1600, format: formato) { @Sendable buffer, _ in
             guard let pcm = ConversacionIa.a16k(buffer, con: c, destino: destino) else { return }
+            // Pulsando para hablar, lo de fuera del boton ni se mira.
+            if pulsando.oir(pcm) { return }
             NivelDeVoz.compartido.oir(pcm)
             let ms = Int64(Date().timeIntervalSince(empezo) * 1000)
             let eventos = oreja.trozo(pcm: pcm, ahoraMs: ms, iaHablando: suena.parado, interrumpible: cortable.parado)
@@ -472,4 +539,61 @@ final class MicrofonoDeCharla {
         motor.inputNode.removeTap(onBus: 0)
         motor.stop()
     }
+}
+
+/// **Lo que se oye con el boton pulsado**, de un hilo a otro.
+final class LoPulsado: @unchecked Sendable {
+    private let cerrojo = NSLock()
+    private var puesto = false, oyendo = false
+    private var pcm: [Int16] = []
+
+    func poner(_ si: Bool) { cerrojo.withLock { (puesto, oyendo, pcm) = (si, false, []) } }
+
+    func empezar() -> Data? {
+        cerrojo.withLock { (oyendo, pcm) = (true, []) }
+        return nil
+    }
+
+    /// Un trozo del microfono; `true`, se queda aqui.
+    func oir(_ trozo: [Int16]) -> Bool {
+        let (suyo, oye) = cerrojo.withLock { () -> (Bool, Bool) in
+            // Dos minutos como mucho.
+            if puesto, oyendo, pcm.count < 16_000 * 120 { pcm += trozo }
+            return (puesto, oyendo)
+        }
+        if suyo { if oye { NivelDeVoz.compartido.oir(trozo) } else { NivelDeVoz.compartido.callar() } }
+        return suyo
+    }
+
+    func acabar() -> Data? {
+        let p = cerrojo.withLock { () -> [Int16] in
+            defer { (oyendo, pcm) = (false, []) }
+            return pcm
+        }
+        NivelDeVoz.compartido.callar()
+        return Self.wav(p)
+    }
+
+    /// WAV de 16 bits, un canal, 16 kHz.
+    static func wav(_ p: [Int16]) -> Data {
+        var d = Data()
+        func n(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+        func c(_ v: UInt16) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+        d.append(contentsOf: Array("RIFF".utf8)); n(UInt32(36 + p.count * 2))
+        d.append(contentsOf: Array("WAVEfmt ".utf8)); n(16); c(1); c(1); n(16_000); n(32_000); c(2); c(16)
+        d.append(contentsOf: Array("data".utf8)); n(UInt32(p.count * 2))
+        p.withUnsafeBytes { d.append(contentsOf: $0) }
+        return d
+    }
+}
+
+/// Si la barra de conversar esta abajo (aparte: la charla avisa de cada palabra
+/// y los chats no tienen que repintarse por eso).
+@MainActor
+final class CharlaALaVista: ObservableObject {
+    static let compartida = CharlaALaVista()
+    @Published private(set) var si = false
+    /// Lo que ocupa, mas o menos.
+    static let alto: CGFloat = 176
+    func poner(_ v: Bool) { if si != v { si = v } }
 }

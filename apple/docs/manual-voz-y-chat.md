@@ -315,7 +315,10 @@ página va si pregunta por ello o si en Ajustes se permiten los documentos en la
 
 **La barra de conversar** (`BarraDeCharla.swift`): abajo y encima de todo, vaya donde vaya. La caja para escribirle (con
 un botón para enseñarle una zona de la pantalla) y, debajo, ajustes de la voz, micrófono, altavoz (contestar solo por
-escrito) y ✕. Se pliega arrastrándola hacia abajo: queda un redondel que se mueve, y la charla sigue. Lo hablado se guarda
+escrito) y ✕. Los botones van sueltos, flotando. Con la
+flecha se pliega: queda un redondel que se mueve, y la charla sigue. En un chat ocupa el sitio de su caja de escribir.
+**Pulsar para hablar** (en los ajustes de la barra): solo oye con el micrófono pulsado, así no se oye a sí misma. En manos
+libres, lo oído que se parece a lo que acaba de decir se descarta (`es_eco`). Lo hablado se guarda
 en el chat desde el que se empezó (o en el del Asistente) con `ia_guardar_hablado`: dos notas del lado de la IA. Las
 órdenes hechas al instante no se guardan.
 

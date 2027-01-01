@@ -757,7 +757,7 @@ public protocol AgenteMacProtocol: AnyObject, Sendable {
      * esta palabra», «explicame esta grafica»), lo mira en el acto, tambien
      * si es un escaneado.
      */
-    func pedirHablando(pedido: String, ajustes: AjustesIa, desfaseMs: Int64, pildora: PildoraMac)  -> FinalDelAgente
+    func pedirHablando(pedido: String, ajustes: AjustesIa, desfaseMs: Int64, pildora: PildoraMac, zona: ZonaMarcada?)  -> FinalDelAgente
     
 }
 /**
@@ -886,7 +886,7 @@ open func pedirConZona(pedido: String, ajustes: AjustesIa, desfaseMs: Int64, pil
      * esta palabra», «explicame esta grafica»), lo mira en el acto, tambien
      * si es un escaneado.
      */
-open func pedirHablando(pedido: String, ajustes: AjustesIa, desfaseMs: Int64, pildora: PildoraMac) -> FinalDelAgente  {
+open func pedirHablando(pedido: String, ajustes: AjustesIa, desfaseMs: Int64, pildora: PildoraMac, zona: ZonaMarcada?) -> FinalDelAgente  {
     return try!  FfiConverterTypeFinalDelAgente_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_agentemac_pedir_hablando(
@@ -894,7 +894,8 @@ open func pedirHablando(pedido: String, ajustes: AjustesIa, desfaseMs: Int64, pi
         FfiConverterString.lower(pedido),
         FfiConverterTypeAjustesIa_lower(ajustes),
         FfiConverterInt64.lower(desfaseMs),
-        FfiConverterTypePildoraMac_lower(pildora),uniffiCallStatus
+        FfiConverterTypePildoraMac_lower(pildora),
+        FfiConverterOptionTypeZonaMarcada.lower(zona),uniffiCallStatus
     )
 })
 }
@@ -26036,10 +26037,20 @@ public func FfiConverterTypeOidoTiny_lower(_ value: OidoTiny) -> UInt64 {
 public protocol OrejaDeLlamadaProtocol: AnyObject, Sendable {
     
     /**
+     * Lo que la IA se pone a decir en voz alta.
+     */
+    func dijo(texto: String) 
+    
+    /**
      * **Lo entendido en la pausa `id`**: si la frase suena acabada se cierra
      * enseguida; si se quedo a medias («abre el…»), se le espera.
      */
     func entendido(id: UInt32, texto: String) 
+    
+    /**
+     * **Si lo oido es su propia voz**, que entro por el microfono.
+     */
+    func esEco(oido: String)  -> Bool
     
     /**
      * **Audio nuevo** (16 kHz, mono) que acaba en `ahora_ms`. `ia_hablando`:
@@ -26120,6 +26131,18 @@ public static func nueva(sensibilidad: UInt8, altavoz: Bool) -> OrejaDeLlamada  
 
     
     /**
+     * Lo que la IA se pone a decir en voz alta.
+     */
+open func dijo(texto: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_orejadellamada_dijo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(texto),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * **Lo entendido en la pausa `id`**: si la frase suena acabada se cierra
      * enseguida; si se quedo a medias («abre el…»), se le espera.
      */
@@ -26131,6 +26154,19 @@ open func entendido(id: UInt32, texto: String)  {try! rustCall() {
         FfiConverterString.lower(texto),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * **Si lo oido es su propia voz**, que entro por el microfono.
+     */
+open func esEco(oido: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_orejadellamada_es_eco(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(oido),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -91923,6 +91959,30 @@ fileprivate struct FfiConverterOptionTypeVozReflujo: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeZonaMarcada: FfiConverterRustBuffer {
+    typealias SwiftType = ZonaMarcada?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeZonaMarcada.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeZonaMarcada.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCirculoDia: FfiConverterRustBuffer {
     typealias SwiftType = CirculoDia?
 
@@ -108851,7 +108911,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_agentemac_pedir_con_zona() != 59620) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_pixpin_nucleo_checksum_method_agentemac_pedir_hablando() != 7972) {
+    if (uniffi_pixpin_nucleo_checksum_method_agentemac_pedir_hablando() != 54750) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_pildoramac_confirmar() != 21009) {
@@ -109646,7 +109706,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_llamadaia_terminada() != 59106) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_orejadellamada_dijo() != 60355) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_orejadellamada_entendido() != 41093) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_orejadellamada_es_eco() != 11521) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_orejadellamada_trozo() != 63236) {
