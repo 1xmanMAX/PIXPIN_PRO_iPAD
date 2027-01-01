@@ -321,3 +321,74 @@ fn los_momentos_del_timeline_y_el_tope_de_cada_clase() {
     assert!(r.cancelada);
     let _ = std::fs::remove_dir_all(&raiz);
 }
+
+/// Repartida entre nucleos sale **lo mismo y en el mismo orden** que chat a
+/// chat, tambien cuando el tope corta a la mitad.
+#[test]
+fn repartida_entre_nucleos_sale_lo_mismo_que_de_uno_en_uno() {
+    let (n, raiz) = nucleo("repartida");
+    for c in 0..21 {
+        let chat = n.crear_chat(format!("Obra {c}")).unwrap().id;
+        for i in 0..3 {
+            n.escribir_nota(chat.clone(), format!("zapata {c}-{i}"), None).unwrap();
+        }
+        n.apuntar_tarea_en_el_chat(chat.clone(), format!("medir zapata {c}"), vec![], 0).unwrap();
+        adjuntar(&n, &raiz, &chat, &format!("zapata-{c}.txt"), b"hola");
+    }
+    for tope in [1u32, 10, 50, 200] {
+        let clases = vec![ClaseDeResultado::Mensaje, ClaseDeResultado::Fichero, ClaseDeResultado::Tarea];
+        let c = Consulta { q: normalizar("zapata"), cruda: "zapata".into(), palabras: palabras("zapata") };
+        let mut una = Cesta { tope: tope as usize, quiere: clases.clone(), por_clase: HashMap::new() };
+        let indice = Indice::leer_si_esta(n.ruta()).unwrap();
+        for f in indice.ordenadas() {
+            let fichero = almacen::carpeta(n.ruta(), &f.id).join("guardados.jsonl");
+            let texto = std::fs::read_to_string(fichero).unwrap();
+            assert!(!n.en_cuaderno(&texto, f, &c, &mut una, None));
+        }
+        let r = n.buscar_en_todo(OpcionesBusqueda { clases: clases.clone(), tope, ..opciones("zapata") }, None).unwrap();
+        for k in clases {
+            let claves = |v: Vec<&ResultadoBusqueda>| v.iter().map(|r| r.clave.clone()).collect::<HashSet<_>>();
+            let mut antes = una.por_clase.remove(&k).unwrap_or_default();
+            assert_eq!(r.recortadas.contains(&k), antes.len() > tope as usize, "{k:?} {tope}");
+            antes.truncate(tope as usize);
+            assert!(!antes.is_empty());
+            assert_eq!(claves(antes.iter().collect()), claves(de_clase(&r, k)), "{k:?} {tope}");
+        }
+        // El fichero que sale sigue diciendo donde esta.
+        assert!(de_clase(&r, ClaseDeResultado::Fichero).iter().all(|r| r.ruta.is_some()));
+    }
+    let _ = std::fs::remove_dir_all(raiz);
+}
+
+/// Un chat largo se lee a trozos: cada mensaje sigue en su sitio, con lineas
+/// rotas y de sistema por medio.
+#[test]
+fn en_un_chat_largo_la_posicion_es_la_de_su_mensaje() {
+    let (n, raiz) = nucleo("largo");
+    let chat = n.crear_chat("Obra".into()).unwrap().id;
+    n.escribir_nota(chat.clone(), "molde".into(), None).unwrap();
+    let f = almacen::carpeta(n.ruta(), &chat).join("guardados.jsonl");
+    let molde: serde_json::Value = serde_json::from_str(std::fs::read_to_string(&f).unwrap().trim()).unwrap();
+    let mut s = String::new();
+    for i in 0..3_500i64 {
+        let mut m = molde.clone();
+        let sistema = i % 311 == 5;
+        m["id"] = if sistema { format!("{}x{i}", cuaderno::PREFIJO_DE_SISTEMA) } else { format!("{}", 5_000 + i) }.into();
+        m["cuando"] = (1_700_000_000_000 + i).into();
+        m["texto"] = if i % 700 == 699 { format!("zapata {i}") } else { format!("otra cosa {i}") }.into();
+        s += &format!("{m}\n");
+        if i % 450 == 3 {
+            s += "{rota\n\n";
+        }
+    }
+    std::fs::write(&f, s).unwrap();
+    let r = n.buscar_en_todo(opciones("zapata"), None).unwrap();
+    let v = de_clase(&r, ClaseDeResultado::Mensaje);
+    assert_eq!(v.iter().map(|r| r.fragmento.as_str()).collect::<Vec<_>>(), ["zapata 3499", "zapata 2799", "zapata 2099", "zapata 1399", "zapata 699"]);
+    for m in v {
+        let p = n.mensajes(chat.clone(), m.posicion.unwrap(), 1).unwrap();
+        assert_eq!(p.mensajes[0].id, *m.mensaje.as_ref().unwrap());
+        assert!(!m.resaltado.is_empty());
+    }
+    let _ = std::fs::remove_dir_all(raiz);
+}

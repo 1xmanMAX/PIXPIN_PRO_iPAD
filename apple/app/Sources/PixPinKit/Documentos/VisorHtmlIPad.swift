@@ -126,6 +126,7 @@ final class ControladorHtmlIPad: NSObject, ObservableObject {
                     self?.mirarSiCambio()
                 }
             }
+            mirarMarcas?.tolerance = 0.7
         }
         marcos = MarcosDoc(documento: url, nucleo: nucleo)
         leerMarcadores()

@@ -15768,6 +15768,11 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func crearCarpetaDePaginas(chat: String, primera: String?) throws  -> MensajeChat
     
     /**
+     * Los de un chat, sin leer los demas (Funciones del chat).
+     */
+    func cuadernosDelChat(chat: String)  -> [CuadernoDeLaApp]
+    
+    /**
      * **Las hojas de un lienzo para el PDF de una carpeta**
      * (`exportar::hojas_de_cuaderno`): una por plantilla, en orden de
      * lectura; sin plantilla, cada marco; sin marcos, todo. Con sus ordenes
@@ -20027,6 +20032,19 @@ open func crearCarpetaDePaginas(chat: String, primera: String?)throws  -> Mensaj
             self.uniffiCloneHandle(),
         FfiConverterString.lower(chat),
         FfiConverterOptionString.lower(primera),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Los de un chat, sin leer los demas (Funciones del chat).
+     */
+open func cuadernosDelChat(chat: String) -> [CuadernoDeLaApp]  {
+    return try!  FfiConverterSequenceTypeCuadernoDeLaApp.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_cuadernos_del_chat(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chat),uniffiCallStatus
     )
 })
 }
@@ -107488,6 +107506,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_crear_carpeta_de_paginas() != 33373) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_cuadernos_del_chat() != 32815) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_hojas_de_carpeta() != 56388) {

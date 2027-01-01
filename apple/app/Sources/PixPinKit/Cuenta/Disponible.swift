@@ -98,7 +98,7 @@ public final class Disponible: ObservableObject {
                     Disponible.compartido.version += 1
                 }
             }
-        }
+        }.tolerance = 3
     }
 
     private var novedades: UInt64 = 0

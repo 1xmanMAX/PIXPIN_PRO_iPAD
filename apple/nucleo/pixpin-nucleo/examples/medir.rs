@@ -1,6 +1,7 @@
 //! **Cuanto tarda lo que mas se usa** con muchos datos: 80 chats de 600
 //! mensajes y uno de 15 000. `cargo run --release --example medir`.
 use pixpin_nucleo::*;
+use pixpin_nucleo::buscar::OpcionesBusqueda;
 use std::time::Instant;
 
 fn mide<T>(que: &str, n: u32, mut f: impl FnMut() -> T) {
@@ -59,6 +60,9 @@ fn main() {
     mide("la posicion de un mensaje (15 000)", 5, || n.posicion_de_mensaje(grande.clone(), "1700000007000".into()).unwrap());
     mide("la informacion del chat (15 000)", 3, || n.ficha_del_chat(grande.clone(), None).map(|_| ()));
     mide("buscar «zapata» en todo", 3, || n.buscar("zapata".into(), 0, 50, None).unwrap());
+    let todo = |q: &str| OpcionesBusqueda { consulta: q.into(), clases: vec![], tope: 50, desfase_ms: 0, dias_caducidad: 7 };
+    mide("la pantalla Buscar: «zapata»", 3, || n.buscar_en_todo(todo("zapata"), None).unwrap());
+    mide("la pantalla Buscar: algo que no esta", 3, || n.buscar_en_todo(todo("xilofono"), None).unwrap());
     mide("buscar algo que no esta", 3, || n.buscar("xilofono".into(), 0, 50, None).unwrap());
     mide("escribir una nota en el de 15 000", 10, || n.escribir_nota(grande.clone(), "hola".into(), None).unwrap());
     mide("apuntar una tarea", 5, || n.apuntar_tarea_en_el_chat(medio.clone(), "Otra".into(), vec![], 0).unwrap());

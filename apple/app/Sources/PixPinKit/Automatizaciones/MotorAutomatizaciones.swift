@@ -63,6 +63,7 @@ public final class MotorAutomatizaciones: ObservableObject {
         reloj = Timer.scheduledTimer(withTimeInterval: Self.latido, repeats: true) { _ in
             MainActor.assumeIsolated { MotorAutomatizaciones.compartido.disparar(.reloj) }
         }
+        reloj?.tolerance = 5
         let centro = NotificationCenter.default
         vigias.append(centro.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil,
                                          queue: .main) { _ in

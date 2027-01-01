@@ -351,7 +351,9 @@ final class SalidaDeVoz: @unchecked Sendable {
     /// Las muestras ya tocadas y desde cuando suena el trozo de ahora.
     private var tocadas = 0
     private var desde: Date?
-    private var cola: [Int] = []
+    /// Lo que falta por sonar: cuantas muestras y que trozo es.
+    private var cola: [(n: Int, id: Int)] = []
+    private var siguiente = 0
     private(set) var pausada = false
     /// Sin nada que sonar tras haber sonado.
     var alVaciarse: (() -> Void)?
@@ -360,7 +362,7 @@ final class SalidaDeVoz: @unchecked Sendable {
 
     /// La muestra que suena ahora.
     var posicion: Int {
-        guard let ahora = cola.first, let d = desde, !pausada else { return tocadas }
+        guard let ahora = cola.first?.n, let d = desde, !pausada else { return tocadas }
         return tocadas + min(ahora, Int(Date().timeIntervalSince(d) * 24_000 * Double(ritmo.rate)))
     }
 
@@ -394,14 +396,16 @@ final class SalidaDeVoz: @unchecked Sendable {
         }
         let mia = vuelta
         if cola.isEmpty { desde = Date() }
-        cola.append(n)
+        let id = siguiente
+        siguiente += 1
+        cola.append((n, id))
         guard motor.isRunning else {
             // Sin salida de audio no se espera para siempre.
-            DispatchQueue.main.asyncAfter(deadline: .now() + Double(n) / 24_000) { self.tocado(mia) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(n) / 24_000) { self.tocado(mia, id) }
             return
         }
         nodo.scheduleBuffer(b, completionCallbackType: .dataPlayedBack) { [weak self] _ in
-            DispatchQueue.main.async { self?.tocado(mia) }
+            DispatchQueue.main.async { self?.tocado(mia, id) }
         }
         if !pausada, !nodo.isPlaying { nodo.play() }
     }
@@ -409,16 +413,19 @@ final class SalidaDeVoz: @unchecked Sendable {
     /// Si el sistema corto el audio (otra app, otros cascos), que la voz no se
     /// quede esperando: se vuelve a encender y se sigue por lo que viene.
     func vigilar() {
-        guard let n = cola.first, let d = desde, !pausada,
+        guard let (n, id) = cola.first, let d = desde, !pausada,
               Date().timeIntervalSince(d) > Double(n) / 24_000 / Double(max(0.25, ritmo.rate)) + 1.2 else { return }
         if !motor.isRunning { try? motor.start() }
         if motor.isRunning, !nodo.isPlaying { nodo.play() }
-        tocado(vuelta)
+        tocado(vuelta, id)
     }
 
-    private func tocado(_ v: Int) {
-        guard v == vuelta, !cola.isEmpty else { return }
-        tocadas += cola.removeFirst()
+    /// El trozo `id` ya sono (y los de antes). Uno que `vigilar` ya dio por
+    /// sonado no cuenta otra vez si su aviso llega tarde.
+    private func tocado(_ v: Int, _ id: Int) {
+        guard v == vuelta, let k = cola.firstIndex(where: { $0.id == id }) else { return }
+        tocadas += cola[...k].reduce(0) { $0 + $1.n }
+        cola.removeSubrange(...k)
         desde = cola.isEmpty ? nil : Date()
         if cola.isEmpty { alVaciarse?() }
     }
@@ -427,7 +434,7 @@ final class SalidaDeVoz: @unchecked Sendable {
         let p = posicion
         pausada = true
         // Lo que va del trozo de ahora, contado.
-        if let n = cola.first { cola[0] = max(0, n - (p - tocadas)) }
+        if let n = cola.first?.n { cola[0].n = max(0, n - (p - tocadas)) }
         tocadas = p
         nodo.pause()
     }
