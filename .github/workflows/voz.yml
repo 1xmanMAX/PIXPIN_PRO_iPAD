@@ -1,0 +1,41 @@
+name: Voz (ARM)
+# La voz (apple/librerias/voz-pokka) en un procesador ARM como los del iPhone y
+# los de Android: sus pruebas, el modelo de verdad y cuanto corre con 1, 2, 3…
+# nucleos. A mano: baja el modelo (157 MB) de Hugging Face.
+on: workflow_dispatch
+permissions:
+  contents: read
+env:
+  MODELO: https://huggingface.co/bgub/pokka/resolve/1d01f1defb43f71f35869675f0dd00be3a366ed1/pokka-mini-q8
+  CARGO_INCREMENTAL: "0"
+jobs:
+  voz:
+    strategy:
+      fail-fast: false
+      matrix:
+        maquina: [macos-15, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.maquina }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: apple/librerias/voz-pokka
+    steps:
+      - uses: actions/checkout@v4
+      - name: El modelo
+        run: |
+          mkdir -p modelo/assets
+          for f in config.json tokenizer-v5.json assets/en_us.json.gz assets/en_pos.bin.gz assets/fr_ipa.json.gz model.safetensors; do
+            curl -fsSL --retry 5 "$MODELO/$f" -o "modelo/$f"
+          done
+      - name: Pruebas
+        run: POKKA_PRUEBA="$PWD/modelo" cargo test --release --lib -p voz-pokka -p pokka-core -- --test-threads=1
+      - name: Cuanto corre con cada numero de nucleos
+        run: |
+          cargo build --release --example di
+          target/release/examples/di modelo nucleos
+          target/release/examples/di modelo es "La viga del eje B mide 4.25 m y lleva f'c = 210 kg/cm². Mañana a las 15:30 la revisamos, ¿te parece?" es.f32
+          target/release/examples/di modelo copiar es.f32 "Y esta es la voz copiada, que dice S/ 12,480.50." copia.f32
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voz-${{ matrix.maquina }}
+          path: apple/librerias/voz-pokka/*.f32

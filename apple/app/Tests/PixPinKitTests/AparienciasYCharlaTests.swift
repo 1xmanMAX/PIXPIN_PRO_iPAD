@@ -80,6 +80,23 @@ final class AparienciasYCharlaTests: XCTestCase {
         XCTAssertEqual(todas.listas.flatMap(\.tareas).count, 2)
     }
 
+    func testLoHabladoConLaIaNoSaleEnElChat() throws {
+        let raiz = FileManager.default.temporaryDirectory.appendingPathComponent("pindesk-ia-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let nucleo = try Nucleo.abrir(raiz: raiz.path, nombreDelAparato: "iPad")
+        let chat = try nucleo.crearChat(nombre: "Obra").id
+        let nota = try nucleo.escribirNota(chat: chat, texto: "medir la viga", respondeA: nil)
+        let pregunta = try nucleo.escribirNota(chat: chat, texto: "@asistente ¿cuánto mide?", respondeA: nil)
+        let lienzo = try nucleo.crearLienzo(chat: chat, nombre: nil)
+        XCTAssertFalse(VistaChat.soloDeLaIa(nota))
+        XCTAssertTrue(VistaChat.soloDeLaIa(pregunta))
+        XCTAssertFalse(VistaChat.soloDeLaIa(lienzo))
+        // Mandado desde el lado de la IA, se queda con ella.
+        XCTAssertEqual(try nucleo.iaLoNuevoEsSuyo(chat: chat, desdeMs: lienzo.cuando), 1)
+        let suyo = try nucleo.ultimosMensajes(chat: chat, cuantos: 10).mensajes.first { $0.id == lienzo.id }
+        XCTAssertTrue(VistaChat.soloDeLaIa(try XCTUnwrap(suyo)))
+    }
+
     func testLoQueSeDiceSaleFraseAFrase() {
         var f = FrasesParaDecir()
         XCTAssertEqual(f.dar("Es una grá"), [])
@@ -88,6 +105,47 @@ final class AparienciasYCharlaTests: XCTestCase {
         XCTAssertEqual(f.acabar(), "¿Lo")
         XCTAssertTrue(f.hubo)
         XCTAssertEqual(FrasesParaDecir.limpia("**Carga** `viva`"), "Carga viva")
+    }
+
+    func testEmpiezaAHablarConLasPrimerasPalabras() {
+        var f = FrasesParaDecir()
+        XCTAssertEqual(f.dar("Claro"), [])
+        XCTAssertEqual(f.dar(" que sí, el pico"), ["Claro que sí,"])
+        XCTAssertEqual(f.dar(" está en el centro"), [])
+        XCTAssertEqual(f.dar(". ¿Algo más?"), ["el pico está en el centro."])
+        XCTAssertEqual(f.acabar(), "¿Algo más?")
+    }
+
+    func testLosMotoresDePinDeskSonLosDePorDefecto() {
+        let d = UserDefaults.standard
+        let (a, b) = (d.string(forKey: MotorDeVoz.clave), d.string(forKey: VozDeLaApp.clave))
+        defer { d.set(a, forKey: MotorDeVoz.clave); d.set(b, forKey: VozDeLaApp.clave) }
+        d.removeObject(forKey: MotorDeVoz.clave)
+        d.removeObject(forKey: VozDeLaApp.clave)
+        XCTAssertEqual(MotorDeVoz.puesto, .tinyasr)
+        XCTAssertEqual(VozDeLaApp.puesta, .pokka)
+        // Sin bajar, se sigue oyendo y hablando con los de Apple.
+        if !HablaDePokka.faltan.isEmpty { XCTAssertFalse(HablaDePokka.lista) }
+        if TinyAsr.faltan(["es"])?.isEmpty == false { XCTAssertEqual(MotorDeVoz.deAhora(["es"]), .apple) }
+        XCTAssertEqual(MotorDeVoz.deAhora(["xx"]), .apple)
+        XCTAssertTrue(HablaDePokka.idiomas.isSuperset(of: ["es", "en"]))
+    }
+
+    func testLaSalidaDeVozSuenaYSeVacia() async {
+        let s = SalidaDeVoz()
+        let vacia = expectation(description: "vacia")
+        s.alVaciarse = { vacia.fulfill() }
+        s.poner(velocidad: 1, volumen: 0)
+        s.meter(Data(count: 2_400 * 4))
+        s.meter(Data(count: 2_400 * 4))
+        XCTAssertFalse(s.vacia)
+        let mira = Task { @MainActor in
+            while !Task.isCancelled { try? await Task.sleep(nanoseconds: 100_000_000); s.vigilar() }
+        }
+        await fulfillment(of: [vacia], timeout: 15)
+        mira.cancel()
+        XCTAssertEqual(s.posicion, 4_800)
+        s.callar()
     }
 
     func testLasOrdenesDeLaCharla() {

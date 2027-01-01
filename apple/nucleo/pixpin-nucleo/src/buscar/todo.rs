@@ -27,6 +27,7 @@
 //! con [`Busqueda`]. Los documentos no se leen al buscar: solo se mira el
 //! texto ya guardado.
 
+use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
@@ -134,6 +135,15 @@ impl Cesta {
     }
 }
 
+/// Un resultado de un cuaderno, a falta de lo que cuesta.
+struct Hallado {
+    r: ResultadoBusqueda,
+    /// De donde sale su trozo (si no lo lleva ya).
+    donde: Option<String>,
+    /// El fichero, tal como lo escribe el mensaje.
+    ruta: Option<String>,
+}
+
 /// La consulta ya preparada.
 struct Consulta {
     /// Plegada y sin blancos a los lados (`puntuar`).
@@ -219,11 +229,58 @@ impl Nucleo {
         cesta: &mut Cesta,
         busqueda: Option<&Busqueda>,
     ) -> bool {
-        let mut hallados: Vec<ResultadoBusqueda> = Vec::new();
+        // Un chat largo, a trozos y a la vez; luego cada uno en su sitio.
+        let lineas: Vec<&str> = texto.lines().collect();
+        let quiere = &cesta.quiere;
+        let trozos: Vec<Option<(Vec<Hallado>, u64)>> =
+            lineas.par_chunks(1_000).map(|l| self.en_lineas(l, ficha, c, quiere, busqueda)).collect();
+        let mut hallados: Vec<Hallado> = Vec::new();
+        let mut antes = 0;
+        for t in trozos {
+            let Some((v, cuantas)) = t else { return true };
+            hallados.extend(v.into_iter().map(|mut h| {
+                h.r.posicion = h.r.posicion.map(|p| p + antes);
+                h
+            }));
+            antes += cuantas;
+        }
+        // Lo mas nuevo primero (las tareas de una lista, en su orden).
+        hallados.sort_by(|a, b| b.r.posicion.cmp(&a.r.posicion).then(a.r.tarea.cmp(&b.r.tarea)));
+        // El trozo, lo resaltado y mirar el disco, solo de los que salen.
+        for mut h in hallados {
+            if !cesta.cabe(h.r.clase) {
+                continue;
+            }
+            h.r.resaltado = c.resaltado(&h.r.titulo);
+            if let Some(donde) = h.donde {
+                h.r.fragmento = trozo(&donde, &c.palabras);
+            }
+            if let Some(ruta) = h.ruta {
+                h.r.ruta = self
+                    .resolver(&ficha.id, &ruta)
+                    .filter(|r| r.is_file())
+                    .map(|r| r.display().to_string());
+            }
+            cesta.meter(h.r);
+        }
+        false
+    }
+
+    /// Lo de unas lineas seguidas del cuaderno (con la posicion contada desde
+    /// la primera) y cuantas cuentan. `None` si se cancelo.
+    fn en_lineas(
+        &self,
+        lineas: &[&str],
+        ficha: &almacen::Ficha,
+        c: &Consulta,
+        quiere: &[ClaseDeResultado],
+        busqueda: Option<&Busqueda>,
+    ) -> Option<(Vec<Hallado>, u64)> {
+        let mut hallados: Vec<Hallado> = Vec::new();
         let mut posicion: u64 = 0;
-        for linea in texto.lines() {
+        for &linea in lineas {
             if busqueda.is_some_and(Busqueda::cancelada) {
-                return true;
+                return None;
             }
             if linea.trim().is_empty() {
                 continue;
@@ -254,7 +311,7 @@ impl Nucleo {
                 r
             };
             if es_lista(&m) {
-                if !cesta.quiere(ClaseDeResultado::Tarea) {
+                if !quiere.contains(&ClaseDeResultado::Tarea) {
                     continue;
                 }
                 let lista = nombre_de_lista(&m);
@@ -281,9 +338,8 @@ impl Nucleo {
                     r.fragmento = lista.clone();
                     r.crudo = t.texto.clone();
                     r.puntos = puntos;
-                    r.resaltado = c.resaltado(&limpio);
                     r.clave = format!("tarea/{}/{}/{i}", ficha.id, m.id);
-                    hallados.push(r);
+                    hallados.push(Hallado { r, donde: None, ruta: None });
                 }
                 continue;
             }
@@ -294,7 +350,7 @@ impl Nucleo {
             } else {
                 ClaseDeResultado::Mensaje
             };
-            if !cesta.quiere(cual) {
+            if !quiere.contains(&cual) {
                 continue;
             }
             let de_ruta = m.ruta.as_deref().map(nombre_de_ruta).unwrap_or("");
@@ -307,14 +363,10 @@ impl Nucleo {
                 if t.is_empty() { clase.clone() } else { t }
             };
             // El fichero en este aparato (solo los que tienen ruta).
-            let ruta = if fichero && !matches!(clase.as_str(), "DIBUJO" | "PAGINA") {
-                m.ruta
-                    .as_deref()
-                    .and_then(|r| self.resolver(&ficha.id, r))
-                    .filter(|r| r.is_file())
-            } else {
-                None
-            };
+            let con_ruta = m
+                .ruta
+                .as_deref()
+                .filter(|_| fichero && !matches!(clase.as_str(), "DIBUJO" | "PAGINA"));
             let transcripcion = m.transcripcion.as_deref().unwrap_or("");
             let dentro_mensaje = format!("{}\n{transcripcion}", m.texto);
             let (puntos, dentro, fragmento) = if c.vacia() {
@@ -322,18 +374,19 @@ impl Nucleo {
                 if !fichero {
                     continue;
                 }
-                (0, false, primera_linea(&dentro_mensaje, LARGO_DEL_TITULO))
+                (0, false, Err(primera_linea(&dentro_mensaje, LARGO_DEL_TITULO)))
             } else {
                 let p = c.puntos(&titulo, &dentro_mensaje);
                 if p > 0 {
                     let donde = format!("{}\n{dentro_mensaje}", m.nombre);
-                    (p, false, trozo(&donde, &c.palabras))
+                    (p, false, Ok(donde))
                 } else {
                     // Lo que pone dentro del documento.
-                    let texto = ruta
-                        .as_deref()
-                        .filter(|r| textos::lector_de(&pindesk_docs::nombre(r)).is_some())
-                        .and_then(|r| textos::guardado(self.ruta(), r));
+                    let texto = con_ruta
+                        .filter(|r| textos::lector_de(&pindesk_docs::nombre(Path::new(r))).is_some())
+                        .and_then(|r| self.resolver(&ficha.id, r))
+                        .filter(|r| r.is_file())
+                        .and_then(|r| textos::guardado(self.ruta(), &r));
                     let Some(t) = texto else {
                         continue;
                     };
@@ -341,31 +394,31 @@ impl Nucleo {
                     if p == 0 {
                         continue;
                     }
-                    (p, true, trozo(&t.original, &c.palabras))
+                    (p, true, Err(trozo(&t.original, &c.palabras)))
                 }
             };
             let mut r = base(cual, &titulo);
-            r.tipo = clase;
-            r.fragmento = fragmento;
+            let donde = match fragmento {
+                Ok(donde) => Some(donde),
+                Err(hecho) => {
+                    r.fragmento = hecho;
+                    None
+                }
+            };
             r.puntos = puntos;
             r.dentro = dentro;
-            r.resaltado = c.resaltado(&titulo);
             r.bytes = m.bytes.max(0) as u64;
-            r.ruta = ruta.map(|r| r.display().to_string());
             r.clave = format!(
                 "{}/{}/{}",
                 if fichero { "fichero" } else { "mensaje" },
                 ficha.id,
                 m.id
             );
-            hallados.push(r);
+            let ruta = con_ruta.map(str::to_string);
+            r.tipo = clase;
+            hallados.push(Hallado { r, donde, ruta });
         }
-        // Lo mas nuevo primero (las tareas de una lista, en su orden).
-        hallados.sort_by(|a, b| b.posicion.cmp(&a.posicion).then(a.tarea.cmp(&b.tarea)));
-        for r in hallados {
-            cesta.meter(r);
-        }
-        false
+        Some((hallados, posicion))
     }
 
     /// Una captura de la galeria como resultado.
@@ -553,20 +606,33 @@ impl Nucleo {
             ClaseDeResultado::Fichero,
             ClaseDeResultado::Tarea,
         ];
-        for f in &fichas {
+        // Por tandas y a la vez en varios nucleos; se juntan en su orden, asi
+        // que sale lo mismo que de uno en uno.
+        for tanda in fichas.chunks(8) {
             if !de_chats.iter().any(|k| cesta.cabe(*k)) {
                 break;
             }
-            if busqueda.is_some_and(Busqueda::cancelada) {
-                cancelada = true;
-                break;
+            let (quiere, tope) = (&cesta.quiere, cesta.tope);
+            let suyos: Vec<(Cesta, bool)> = tanda
+                .par_iter()
+                .map(|f| {
+                    let mut suya = Cesta { tope, quiere: quiere.clone(), por_clase: HashMap::new() };
+                    if busqueda.is_some_and(Busqueda::cancelada) {
+                        return (suya, true);
+                    }
+                    let fichero = almacen::carpeta(self.ruta(), &f.id).join("guardados.jsonl");
+                    let parada = std::fs::read_to_string(&fichero)
+                        .is_ok_and(|texto| self.en_cuaderno(&texto, f, &c, &mut suya, busqueda));
+                    (suya, parada)
+                })
+                .collect();
+            for (mut suya, parada) in suyos {
+                cancelada |= parada;
+                for k in de_chats {
+                    suya.por_clase.remove(&k).unwrap_or_default().into_iter().for_each(|r| cesta.meter(r));
+                }
             }
-            let fichero = almacen::carpeta(self.ruta(), &f.id).join("guardados.jsonl");
-            let Ok(texto) = std::fs::read_to_string(&fichero) else {
-                continue;
-            };
-            if self.en_cuaderno(&texto, f, &c, &mut cesta, busqueda) {
-                cancelada = true;
+            if cancelada {
                 break;
             }
         }

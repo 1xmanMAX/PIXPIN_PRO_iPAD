@@ -1,0 +1,18 @@
+[package]
+name = "voz-pokka"
+version = "0.1.0"
+edition = "2024"
+license = "LicenseRef-PinDesk-Propietaria"
+authors = ["Max Anthony Mamani Maquera"]
+publish = false
+description = "Pokka Mini (Apache-2.0, en pokka-core/) para PinDesk: leer en voz alta en el aparato, palabra a palabra, y copiar una voz."
+
+[lib]
+name = "voz_pokka"
+
+[dependencies]
+pokka-core = { path = "pokka-core" }
+regex = "1"
+
+[workspace]
+

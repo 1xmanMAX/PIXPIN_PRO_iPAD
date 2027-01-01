@@ -88,20 +88,30 @@ public struct VistaChat: View {
         clase == .compact ? MedidasChatCompacto.anchoBurbuja(anchoChat: anchoChat, f: f) : 560 * f
     }
 
-    /// Hablando con la IA de este chat (`EntornoDelChat`): se ve solo eso, y lo
-    /// que se escribe es para ella.
+    /// El lado de la IA de este chat (`EntornoDelChat`): se ve solo lo hablado
+    /// con ella, y lo que se manda es para ella y se queda aqui.
     private let conIa: Bool
-    /// Algo pedido desde Funciones del chat.
-    @Binding private var pedida: AccionAdjuntar?
+    /// Es el lado que se ve.
+    private let activo: Bool
+    /// Hay un lado de la IA: lo suyo no sale en la conversacion, y se va alli
+    /// (a un mensaje, si se dice).
+    private let aLaIa: ((String?) -> Void)?
+    /// Al que hay que ir en el lado de la IA.
+    @Binding private var irEnLaIa: String?
+    /// Desde cuando se esta en el (lo puesto desde entonces es de la IA).
+    @State private var desdeLaIa: Int64 = .max
     @ObservedObject private var apariencia = AparienciaDeLaApp.compartida
 
     public init(almacen: Almacen, chat: String, alVolver: (() -> Void)? = nil) {
-        self.init(almacen: almacen, chat: chat, alVolver: alVolver, conIa: false, pedida: .constant(nil))
+        self.init(almacen: almacen, chat: chat, alVolver: alVolver, conIa: false)
     }
 
-    init(almacen: Almacen, chat: String, alVolver: (() -> Void)?, conIa: Bool, pedida: Binding<AccionAdjuntar?>) {
+    init(almacen: Almacen, chat: String, alVolver: (() -> Void)?, conIa: Bool, activo: Bool = true,
+         aLaIa: ((String?) -> Void)? = nil, irEnLaIa: Binding<String?> = .constant(nil)) {
         self.conIa = conIa
-        _pedida = pedida
+        self.activo = activo
+        self.aLaIa = aLaIa
+        _irEnLaIa = irEnLaIa
         self.almacen = almacen
         self.chat = chat
         self.alVolver = alVolver
@@ -142,19 +152,43 @@ public struct VistaChat: View {
     private var filas: [MensajeChat] {
         if buscador.enLista { return buscador.hallados.map(\.mensaje) }
         let todas = hechas.filas(cargados, salvo: destacado)
-        if conIa { return todas.filter(Self.esConLaIa) }
         // Con una asignatura elegida arriba, solo lo suyo (y lo recien puesto,
         // que aun no lleva la etiqueta).
-        guard esDeAsignaturas, let a = asignaturaElegida else { return todas }
-        return todas.filter { m in
+        let asignatura = esDeAsignaturas && !conIa ? asignaturaElegida : nil
+        guard conIa || aLaIa != nil || asignatura != nil else { return todas }
+        return hechas.lado("\(conIa)|\(aLaIa != nil)|\(asignatura ?? "")|\(asignaturaDesde)", todas) { m in
+            guard seVeAqui(m) else { return false }
+            guard let a = asignatura else { return true }
             if let suya = m.asignatura { return FilaDeAsignaturas.misma(suya, a) }
             return m.cuando >= asignaturaDesde
         }
     }
 
-    /// Lo que se hablo con la IA: lo suyo y lo que se le dijo.
-    static func esConLaIa(_ m: MensajeChat) -> Bool {
-        m.esDelAsistente || iaMencionaAlAsistente(texto: m.texto)
+    /// Lo que solo se ve en el lado de la IA. Un documento que hizo ella (un
+    /// lienzo, una tabla) tambien es del chat.
+    static func soloDeLaIa(_ m: MensajeChat) -> Bool {
+        m.conLaIa && !(m.esDelAsistente && m.clase != "NOTA")
+    }
+
+    private func seVeAqui(_ m: MensajeChat) -> Bool {
+        conIa ? m.conLaIa : aLaIa == nil || !Self.soloDeLaIa(m)
+    }
+
+    private static func ahoraMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
+
+    /// Lo puesto desde el lado de la IA sin mencionarla (una foto, un archivo),
+    /// suyo. Lo que ella crea mientras contesta es del chat.
+    private func marcarLoDeLaIa() async {
+        guard conIa, activo else { return }
+        if AsistenteEnElChat.compartido.ocupado(chat) {
+            desdeLaIa = Self.ahoraMs() + 1
+            return
+        }
+        let (nucleo, chat, desde) = (almacen.nucleo, self.chat, desdeLaIa)
+        let n = await Task.detached(priority: .userInitiated) {
+            (try? nucleo.iaLoNuevoEsSuyo(chat: chat, desdeMs: desde)) ?? 0
+        }.value
+        if n > 0 { await almacen.abrir(chat: chat) }
     }
 
     /// Lo que se escribe para la IA del chat, sin la mencion delante: aqui ya
@@ -207,7 +241,7 @@ public struct VistaChat: View {
     /// La cabecera (aparte: junta en `body` es demasiado para el compilador).
     private var cabecera: some View {
         let biblioteca: (() -> Void)? = ficha?.esGuardados == true ? { [almacen] in BibliotecaAudio.abrir(almacen: almacen) } : nil
-        return CabeceraChat(ficha: ficha, personas: chapas.personas[chat], alVolver: alVolver,
+        return CabeceraChat(ficha: ficha, deLaIa: conIa, personas: chapas.personas[chat], alVolver: alVolver,
                      buscar: { buscador.abrir() }, elegir: { empezarAElegir() },
                      escala: $escala, avisar: { menu.avisar($0) },
                      biblioteca: biblioteca,
@@ -255,6 +289,12 @@ public struct VistaChat: View {
             }
         .background(PapelChat().ignoresSafeArea())
         .task {
+            if conIa {
+                // Lo del chat ya esta cargado: aqui solo falta lo de antes.
+                if almacen.mensajes[chat] == nil { await almacen.abrir(chat: chat) }
+                await almacen.cargarAnteriores(chat: chat)
+                return
+            }
             // Si se vino por un salto, la carga es la suya.
             if atenderSalto() || enSalto { return }
             await almacen.abrir(chat: chat)
@@ -263,7 +303,14 @@ public struct VistaChat: View {
             await almacen.prepararFotos(chat: chat)
             await menu.recogerRestos()
         }
-        .onReceive(nav.$saltoAMensaje) { _ in _ = atenderSalto() }
+        .onReceive(nav.$saltoAMensaje) { _ in if !conIa { _ = atenderSalto() } }
+        .onChange(of: irEnLaIa, initial: true) { _, id in
+            guard conIa, let id else { return }
+            irEnLaIa = nil
+            // Recien nacida, que la lista este puesta.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { ir(a: id) }
+        }
+        .onChange(of: activo, initial: true) { _, si in if conIa, si { desdeLaIa = Self.ahoraMs() } }
         // Compartido, de quien es cada burbuja: al cambiar lo que se ve o
         // quien esta dentro (Windows b89c058).
         .task(id: FilasHechas.firma(filas)) { compartida.releer(filas) }
@@ -271,7 +318,7 @@ public struct VistaChat: View {
         // Lo que trae otro aparato al sincronizar: se relee (si no se esta
         // en un salto, que se perderia).
         .onReceive(NotificationCenter.default.publisher(for: .pixpinTrajoCambios)) { _ in
-            guard !enSalto else { return }
+            guard !enSalto, !conIa else { return }
             trayendo = true
             Task {
                 await almacen.abrir(chat: chat)
@@ -284,13 +331,9 @@ public struct VistaChat: View {
         .onChange(of: almacen.mensajes[chat]?.count) { _, _ in
             menu.eleccion.quedarse(con: Set(idsCargados))
             etiquetarLoNuevo()
+            if conIa { Task { await marcarLoDeLaIa() } }
         }
         .onAppear(perform: alAparecer)
-        .onChange(of: pedida) { _, a in
-            guard let a else { return }
-            pedida = nil
-            adjuntar(a)
-        }
     }
 
     @ViewBuilder private func bordeDelPapel(_ borde: VerticalEdge) -> some View {
@@ -303,13 +346,11 @@ public struct VistaChat: View {
 
     private func alAparecer() {
         menu.irA = { id in ir(a: id) }
+        buscador.cabe = seVeAqui
+        // Lo de las capturas, en el chat.
+        if conIa { return prepararDosDedos() }
         CompartirDelIPad.activar()
-        dosDedos.orden = { filas.map(\.id) }
-        dosDedos.elegidos = { [menu] in menu.eleccion.ids }
-        dosDedos.poner = { [menu] nuevos, ultimo in
-            withAnimation(.easeOut(duration: 0.12)) { menu.eleccion.poner(nuevos, ultimo: ultimo) }
-        }
-        ancla.alTenerLista = { [dosDedos] s in dosDedos.ir(a: s) }
+        prepararDosDedos()
         // Las capturas (`-PixPinModo buscar`).
         let d = UserDefaults.standard
         if d.string(forKey: "PixPinSeccion") == "chat", d.string(forKey: "PixPinModo") == "buscar" {
@@ -321,6 +362,15 @@ public struct VistaChat: View {
         } else if d.string(forKey: "PixPinModo") == "fotos" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { paraLasCapturas(d) }
         }
+    }
+
+    private func prepararDosDedos() {
+        dosDedos.orden = { filas.map(\.id) }
+        dosDedos.elegidos = { [menu] in menu.eleccion.ids }
+        dosDedos.poner = { [menu] nuevos, ultimo in
+            withAnimation(.easeOut(duration: 0.12)) { menu.eleccion.poner(nuevos, ultimo: ultimo) }
+        }
+        ancla.alTenerLista = { [dosDedos] s in dosDedos.ir(a: s) }
     }
 
     /// Lo que se ve en las capturas del chat (`-PixPinModo fotos`).
@@ -489,17 +539,18 @@ public struct VistaChat: View {
         if ficha?.esAsistente == true, !buscador.abierto {
             CabeceraDelAsistente(almacen: almacen, chat: chat, compacta: apariencia.nueva)
         }
-        if esDeAsignaturas, !chipsAsignaturas.isEmpty {
+        if esDeAsignaturas, !conIa, !chipsAsignaturas.isEmpty {
             FilaDeAsignaturas(chips: chipsAsignaturas, elegida: asignaturaElegida) { cual in
                 asignaturaElegida = cual
                 asignaturaDesde = Int64(Date().timeIntervalSince1970 * 1000)
             }
         }
-        if let fijado, !buscador.abierto {
+        // Con la IA no: lo fijado es del chat.
+        if let fijado, !conIa, seVeAqui(fijado), !buscador.abierto {
             BarraDeFijado(fijado: fijado) { ir(a: fijado.id) }
         }
         // «Enviados» (Windows 72a39366): cuanto dura lo de aqui.
-        if chat == idDeEnviados() {
+        if !conIa, chat == idDeEnviados() {
             FranjaDeEnviados(almacen: almacen, chat: chat)
         }
     }
@@ -569,7 +620,7 @@ public struct VistaChat: View {
                         borrador = texto
                         enviar()
                     }
-                } else if !buscador.enLista, cargados.isEmpty, almacen.totales[chat] == 0 {
+                } else if !buscador.enLista, sinNada {
                     PildoraDelPapel(texto: "Aún no hay nada aquí")
                 }
             }
@@ -577,13 +628,13 @@ public struct VistaChat: View {
                 // Al abrir ya sale por el final.
                 if let ultimo, antes != nil, !enSalto, !buscador.filtrando, !(trayendo && lejosDelFinal) {
                     ancla.soltar()
-                    withAnimation(.easeOut(duration: 0.2)) { lector.scrollTo(ultimo, anchor: .bottom) }
+                    withAnimation(.easeOut(duration: 0.2)) { lector.scrollTo(filas.last?.id ?? ultimo, anchor: .bottom) }
                 }
             }
             // La caja crece (algo espera para enviarse) o el ultimo gana su hora:
             // quien estaba al final sigue viendolo entero.
             .onChange(of: alturaDelFinal) { _, _ in
-                guard !lejosDelFinal, !enSalto, !buscador.abierto, let ultimo = cargados.last?.id else { return }
+                guard !lejosDelFinal, !enSalto, !buscador.abierto, let ultimo = filas.last?.id else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                     ancla.soltar()
                     withAnimation(.easeOut(duration: 0.2)) { lector.scrollTo(ultimo, anchor: .bottom) }
@@ -591,6 +642,11 @@ public struct VistaChat: View {
             }
             .onChange(of: saltos) { _, _ in
                 guard let id = irA else { return }
+                // Es de la IA: se ve en su lado.
+                if let aLaIa, let m = cargados.first(where: { $0.id == id }), Self.soloDeLaIa(m) {
+                    irA = nil
+                    return aLaIa(id)
+                }
                 // Una vuelta despues: que la pila perezosa ya tenga la fila.
                 // Sin animar: la pagina es otra, y lo de alrededor llega ya.
                 DispatchQueue.main.async {
@@ -621,6 +677,12 @@ public struct VistaChat: View {
         .environment(\.agujaDelChat, buscador.filtrando ? buscador.texto : "")
         // Sin el relleno de los lados (12 y 12).
         .onGeometryChange(for: CGFloat.self) { max(0, $0.size.width - 24) } action: { anchoChat = $0 }
+    }
+
+    /// No hay nada que ver: el chat vacio, o todo lo suyo es de la IA.
+    private var sinNada: Bool {
+        if cargados.isEmpty { return almacen.totales[chat] == 0 }
+        return aLaIa != nil && !almacen.quedanAnteriores(chat: chat) && filas.isEmpty
     }
 
     /// Cambia cuando lo hace el alto de lo del final sin que llegue nada nuevo.
@@ -1071,6 +1133,8 @@ public struct VistaChat: View {
         // Contestando a un mensaje (Responder): la nota lleva `respondeA`.
         let respondeA = menu.respondiendo
         menu.respondiendo = nil
+        // Mencionada desde el chat: la conversacion con ella sigue en su lado.
+        if let aLaIa, hayTexto, iaMencionaAlAsistente(texto: texto) { aLaIa(nil) }
         let (almacen, chat, menu) = (self.almacen, self.chat, self.menu)
         Task {
             @MainActor func nota(_ aviso: AvisoElegido?) async {
@@ -1081,12 +1145,17 @@ public struct VistaChat: View {
             }
             // Con una foto o un archivo, lo escrito es su pie; con una nota de
             // voz, un video o un sticker, va aparte.
-            let conPie = van.first { $0.clase == .archivo }
-            if conPie == nil { await nota(van.isEmpty ? aviso : nil) }
+            // Para la IA, primero los archivos: cuando lee la pregunta ya estan.
+            let conPie = conIa ? nil : van.first { $0.clase == .archivo }
+            if conPie == nil, !conIa { await nota(van.isEmpty ? aviso : nil) }
             var hechos: [(PendienteDelChat, MensajeChat)] = []
             for p in van {
                 guard let m = await almacen.enviar(p, en: chat) else { continue }
                 hechos.append((p, m))
+            }
+            if conIa {
+                if !hechos.isEmpty { await marcarLoDeLaIa() }
+                await nota(van.isEmpty ? aviso : nil)
             }
             if let conPie {
                 if hayTexto, let m = hechos.first(where: { $0.0 == conPie })?.1, m.sePuedeDescribir {
@@ -1311,6 +1380,8 @@ public struct VistaChat: View {
 /// nombre y cuantas hojas) y a la derecha la de la lupa y el menu.
 struct CabeceraChat: View {
     let ficha: FichaChat?
+    /// El lado de la IA del chat: se dice en un globito, en la esquina del nombre.
+    var deLaIa = false
     /// Compartido: cuantas personas (la chapa verde y «Compartido · N
     /// personas» delante, lo primero que hay que saber antes de escribir).
     var personas: UInt32?
@@ -1377,6 +1448,18 @@ struct CabeceraChat: View {
             .frame(height: 44)
             // La pastilla del chat, de cristal (Liquid Glass en iOS 26).
             .cristal(interactivo: informacion != nil)
+            .overlay(alignment: .topTrailing) {
+                if deLaIa {
+                    Label("IA", systemImage: "sparkles").labelStyle(.titleAndIcon)
+                        .font(.system(size: 11, weight: .bold)).imageScale(.small)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 7).frame(height: 20)
+                        .background(Paleta.v2.azulLleno, in: Capsule())
+                        .overlay { Capsule().strokeBorder(Paleta.proyectos.papelArriba, lineWidth: 2).padding(-2) }
+                        .offset(x: 9, y: -7)
+                        .allowsHitTesting(false)
+                }
+            }
             // Tocar el nombre abre la ficha del chat (como el Mac y Telegram:
             // proyectos, fotos, videos, archivos y enlaces).
             .contentShape(Capsule())

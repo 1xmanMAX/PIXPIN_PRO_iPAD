@@ -206,10 +206,10 @@ final class AltavozMicrosoft: NSObject, Altavoz, AVAudioPlayerDelegate {
     /// Lo que se esta bajando, para no pedirlo dos veces.
     private var bajando: [String: Task<URL, Error>] = [:]
 
-    /// Si `voz` se dice con Microsoft: puestas, y sin una natural del aparato
+    /// Si `voz` se dice con Microsoft: puestas, sin la de PinDesk, sin una natural del aparato
     /// ni una elegida a mano.
     static func toca(_ voz: AVSpeechSynthesisVoice?) -> Bool {
-        EdgeVoz.activas && !(voz.map(VozAlta.esNatural) ?? false)
+        EdgeVoz.activas && !HablaDePokka.lista && !(voz.map(VozAlta.esNatural) ?? false)
     }
 
     private func nombre(_ voz: AVSpeechSynthesisVoice?) -> String {
@@ -218,7 +218,9 @@ final class AltavozMicrosoft: NSObject, Altavoz, AVAudioPlayerDelegate {
 
     /// Como se llama la que va a leer, para la barra.
     func rotulo(_ voz: AVSpeechSynthesisVoice?) -> String {
-        Self.toca(voz) ? EdgeVoz.nombre(nombre(voz)) : voz.map(VozAlta.nombre(de:)) ?? ""
+        if Self.toca(voz) { return EdgeVoz.nombre(nombre(voz)) }
+        if HablaDePokka.lista, HablaDePokka.idiomas.contains(VozAlta.partes(voz?.language ?? "es").lengua) { return HablaDePokka.nombre() + " · PinDesk" }
+        return voz.map(VozAlta.nombre(de:)) ?? ""
     }
 
     private func mp3(_ t: String, _ nombre: String) async throws -> URL {
@@ -242,7 +244,7 @@ final class AltavozMicrosoft: NSObject, Altavoz, AVAudioPlayerDelegate {
         callar()
         // Sin una natural del aparato y sin haber preguntado: se pregunta, y
         // mientras tanto lee la del aparato.
-        if VersionDeLaApp.conVocesDeMicrosoft(), PermisoDeTerceros.microsoft.respuesta == nil, !Lengua.enPruebas, !(voz.map(VozAlta.esNatural) ?? false) {
+        if VozDeLaApp.puesta != .pokka, VersionDeLaApp.conVocesDeMicrosoft(), PermisoDeTerceros.microsoft.respuesta == nil, !Lengua.enPruebas, !(voz.map(VozAlta.esNatural) ?? false) {
             PermisoDeTerceros.microsoft.preguntar()
         }
         guard Self.toca(voz), Date() > caidaHasta, !texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {

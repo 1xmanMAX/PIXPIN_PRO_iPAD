@@ -5,10 +5,11 @@
 // - **Chat**: la conversacion, como siempre.
 // - **IA**: la misma IA de la app trabajando en este chat. Escribirle aqui es
 //   lo mismo que escribir `@asistente` en el: se guarda en el chat y conoce lo
-//   que hay (notas, titulos, descripciones, tareas: `ficha_del_chat.rs`). Solo
-//   se ve lo hablado con ella.
+//   que hay (notas, titulos, descripciones, tareas: `ficha_del_chat.rs`). Lo
+//   hablado con ella se ve aqui y no en la conversacion.
 // - **Tareas**: las de este chat, y lo que se apunta se queda en el.
-// - **Funciones**: lo que se hace o se anade aqui.
+// - **Funciones**: lo que reune varias cosas dentro: sus cuadernos y sus
+//   grabaciones, para abrirlos o empezar otro. (Adjuntar es el «+» de la caja.)
 //
 // El chat «Asistente» ya es la IA: alli los iconos son los de la app.
 
@@ -24,41 +25,45 @@ struct EntornoDelChat: View {
     @ObservedObject private var apariencia = AparienciaDeLaApp.compartida
     @ObservedObject private var disponible = Disponible.compartido
     @State private var lado = LadoDelChat.chat
-    /// Lo pedido en Funciones, que lo hace el chat.
-    @State private var pedida: AccionAdjuntar?
-    @State private var info = false
+    /// El lado de la IA nace la primera vez que se va a el y se queda: lo
+    /// escrito y donde se leia no se pierden, ni aqui ni en el chat.
+    @State private var conLaIa = false
+    @State private var irEnLaIa: String?
 
     private var ficha: FichaChat? { almacen.chats.first { $0.id == chat } }
     private var delAsistente: Bool { ficha?.esAsistente == true }
+    private var hayIa: Bool { !delAsistente && Disponible.ve(Disponible.asistente) }
+
+    private func irALaIa(_ mensaje: String?) {
+        irEnLaIa = mensaje
+        lado = .ia
+    }
 
     var body: some View {
         if apariencia.nueva {
             ZStack {
-                let enElChat = lado == .chat || lado == .ia
-                // Sigue vivo debajo: lo escrito y donde se leia no se pierden.
-                VistaChat(almacen: almacen, chat: chat, alVolver: alVolver, conIa: lado == .ia, pedida: $pedida)
-                    .opacity(enElChat ? 1 : 0)
-                    .allowsHitTesting(enElChat)
-                    .accessibilityHidden(!enElChat)
+                VistaChat(almacen: almacen, chat: chat, alVolver: alVolver, conIa: false,
+                          aLaIa: hayIa ? irALaIa : nil)
+                    .modifier(LadoALaVista(si: lado == .chat))
+                if conLaIa || lado == .ia {
+                    VistaChat(almacen: almacen, chat: chat, alVolver: alVolver, conIa: true, activo: lado == .ia, irEnLaIa: $irEnLaIa)
+                        .modifier(LadoALaVista(si: lado == .ia))
+                }
                 if lado == .tareas {
                     VistaTareas(almacen: almacen, soloChat: chat)
                         .environment(\.volverDeLaPila, { lado = .chat })
                         .transition(.opacity)
                 } else if lado == .funciones {
-                    FuncionesDelChat(almacen: almacen, chat: chat, nombre: ficha?.nombre ?? "", adjuntar: { a in
-                        lado = .chat
-                        // Una vuelta despues: los selectores los abre el chat, ya delante.
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { pedida = a }
-                    }, informacion: { info = true })
-                    .environment(\.volverDeLaPila, { lado = .chat })
-                    .transition(.opacity)
+                    FuncionesDelChat(almacen: almacen, chat: chat, nombre: ficha?.nombre ?? "")
+                        .environment(\.volverDeLaPila, { lado = .chat })
+                        .transition(.opacity)
                 }
             }
+            .onChange(of: lado) { _, l in if l == .ia { conLaIa = true } }
             .animation(.easeOut(duration: 0.18), value: lado)
             .modifier(ConIconosAbajo(iconos: delAsistente ? IconosDeLaApp.todos(.asistente, almacen: almacen) : iconos,
                                      conFondo: lado == .funciones))
             .onAppear(perform: paraLasCapturas)
-            .sheet(isPresented: $info) { VistaInfoChat(almacen: almacen, chat: chat, titulo: ficha?.nombre ?? "") }
         } else {
             VistaChat(almacen: almacen, chat: chat, alVolver: alVolver)
         }
@@ -82,6 +87,13 @@ struct EntornoDelChat: View {
         if UserDefaults.standard.bool(forKey: "PixPinCharla") { AgenteGlobal.compartido.conversar(deMuestra: true) }
         guard let l = UserDefaults.standard.string(forKey: "PixPinLado").flatMap(LadoDelChat.init) else { return }
         lado = l
+        // Un cuaderno, para ver la lista.
+        if l == .funciones, almacen.nucleo.cuadernosDelChat(chat: chat).isEmpty {
+            Task {
+                guard let c = await AccionesCarpeta.crear(en: chat, con: nil, almacen: almacen) else { return }
+                _ = await almacen.cambiar(mensaje: c.id, en: chat, .nombre(nombre: "Estructuras"))
+            }
+        }
         // Una llamada y un aviso, para ver sus colores.
         guard l == .tareas, let suyas = try? almacen.nucleo.tareas(desfaseMs: desfaseLocalMs()), !suyas.contains(where: { $0.chat == chat }) else { return }
         Task {
@@ -213,82 +225,150 @@ struct EmpezarConLaIa: View {
 
 // MARK: - Las funciones de este chat
 
+/// **Lo que reune varias cosas dentro**, de este chat: sus cuadernos (con sus
+/// PDF, notas, fotos...) y sus grabaciones, con su boton de empezar otro.
 struct FuncionesDelChat: View {
-    let almacen: Almacen
+    @ObservedObject var almacen: Almacen
     let chat: String
     let nombre: String
-    let adjuntar: (AccionAdjuntar) -> Void
-    let informacion: () -> Void
     @ObservedObject private var apariencia = AparienciaDeLaApp.compartida
+    @State private var todos: [CuadernoDeLaApp] = []
+    @State private var leido = false
 
-    private struct Fila: Identifiable {
-        let id: String
-        let icono: String
-        /// La del catalogo: oculta, no sale.
-        let catalogo: String
-        let hacer: () -> Void
+    private func leer() async {
+        let (nucleo, chat) = (almacen.nucleo, self.chat)
+        todos = await Task.detached(priority: .userInitiated) { nucleo.cuadernosDelChat(chat: chat) }.value
+        leido = true
     }
 
-    private func funcion(_ f: FuncionDeLaLista, _ titulo: String, _ icono: String) -> Fila {
-        Fila(id: titulo, icono: icono, catalogo: EntradaDeFunciones.delCatalogo(f)) {
-            HacerFuncion.hacer(f, almacen: almacen, abierto: chat)
+    private func nuevoCuaderno() {
+        guard Compra.deja(.cosa) else { return }
+        let (almacen, chat) = (self.almacen, self.chat)
+        CuadrosIPad.pedirTexto("Nuevo cuaderno", pista: "Nombre", boton: "Crear") { nombre in
+            guard let nombre else { return }
+            _ = Task<Void, Never> {
+                guard let c = await AccionesCarpeta.crear(en: chat, con: nil, almacen: almacen) else { return }
+                _ = await almacen.cambiar(mensaje: c.id, en: chat, .nombre(nombre: nombre))
+                await leer()
+                VistaCarpeta.abrir(chat: chat, carpeta: c.id, almacen: almacen)
+            }
         }
     }
 
-    private func accion(_ a: AccionAdjuntar, _ titulo: String, _ icono: String) -> Fila {
-        Fila(id: titulo, icono: icono, catalogo: HojaAdjuntarChat.delCatalogo(a)) { adjuntar(a) }
-    }
-
-    private var grupos: [(titulo: String, filas: [Fila])] {
-        [
-            ("Crear en este chat", [
-                funcion(.grabar, "Grabar reunión", "record.circle"),
-                funcion(.lienzo, "Nuevo lienzo", "scribble.variable"),
-                funcion(.cuadernoDelLienzo, "Cuaderno de hojas", "book"),
-                accion(.nota, "Nota", "note.text"),
-                accion(.tareas, "Lista de tareas", "checklist"),
-                accion(.tabla, "Tabla", "tablecells"),
-                accion(.carpeta, "Carpeta de páginas", "folder"),
-                accion(.levantamiento, Lengua.t("adjuntar-levantamiento"), "scope"),
-            ]),
-            ("Añadir a este chat", [
-                accion(.foto, "Foto o vídeo", "photo"),
-                accion(.camara, "Cámara", "camera"),
-                accion(.escanear, "Escanear", "doc.viewfinder"),
-                accion(.archivo, "Archivo", "doc"),
-                accion(.figura, "Figura", "square.on.circle"),
-            ]),
-            ("Ver", [
-                Fila(id: "Fotos, archivos y enlaces del chat", icono: "info.circle", catalogo: Disponible.chats, hacer: informacion),
-            ]),
-        ]
-        .map { g in (g.0, g.1.filter { Disponible.ve($0.catalogo) }) }
-        .filter { !$0.1.isEmpty }
+    private func grabar() {
+        Disponible.siSePuede(Disponible.grabar) { GrabarClase.abrir(chat: chat, almacen: almacen) }
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Cabecera("Funciones", subtitulo: nombre) {}
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 20) {
-                    ForEach(grupos, id: \.titulo) { g in
-                        GrupoDeFilas(titulo: g.titulo, enTarjeta: !apariencia.sencilla) {
-                            ForEach(g.filas) { f in
-                                FilaDeFuncion(titulo: f.id, icono: f.icono, conRaya: f.id != g.filas.last?.id && !apariencia.sencilla) {
-                                    Disponible.siSePuede(f.catalogo) { f.hacer() }
-                                }
-                            }
-                        }
-                    }
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 26) {
+                grupo("Cuadernos", nuevo: "Nuevo cuaderno", todos.filter { !$0.grabacion },
+                      vacio: "Un cuaderno junta varios PDF, notas, fotos y lo que quieras en un solo sitio.", nuevoCuaderno)
+                if Disponible.ve(Disponible.grabar) {
+                    grupo("Grabaciones", nuevo: "Grabar", todos.filter(\.grabacion),
+                          vacio: "Las clases y reuniones que grabes en este chat, con su texto y sus capturas.", grabar)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .frame(maxWidth: 620)
-                .frame(maxWidth: .infinity)
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: 620)
+            .frame(maxWidth: .infinity)
+        }
+        .refreshable { await leer() }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Cabecera("Funciones", subtitulo: nombre) {}
+                .background { FundidoDelBorde(borde: .top, papel: Paleta.v2.fondo, asoma: 24) }
+                .environment(\.cabeceraFlotante, true)
         }
         .ventanaConCabecera()
         .background(Paleta.v2.fondo.ignoresSafeArea())
+        // Lo creado, renombrado o borrado (tambien desde un cuaderno abierto).
+        .task(id: almacen.mensajes[chat]) { await leer() }
+    }
+
+    private func grupo(_ titulo: String, nuevo: String, _ suyos: [CuadernoDeLaApp], vacio: String,
+                       _ crear: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
+                Text(titulo).font(.system(size: 19, weight: .semibold)).foregroundStyle(Paleta.v2.texto)
+                if !suyos.isEmpty { Text("\(suyos.count)").font(.subheadline.monospacedDigit()).foregroundStyle(Paleta.v2.gris) }
+                Spacer(minLength: 8)
+                Button(action: crear) {
+                    Label(nuevo, systemImage: nuevo == "Grabar" ? "mic" : "plus")
+                        .font(.system(size: 14.5, weight: .medium))
+                        .foregroundStyle(Paleta.v2.texto)
+                        .padding(.horizontal, 13).frame(height: 36)
+                        .background(Paleta.v2.caja, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .hoverEffect(.highlight)
+            }
+            .padding(.horizontal, 4)
+            if suyos.isEmpty {
+                if leido {
+                    Text(vacio).font(.subheadline).foregroundStyle(Paleta.v2.gris)
+                        .padding(.horizontal, 4).padding(.vertical, 6)
+                }
+            } else {
+                GrupoDeFilas(titulo: "", enTarjeta: !apariencia.sencilla) {
+                    ForEach(suyos, id: \.id) { c in
+                        FilaDeCuaderno(c: c, conRaya: c.id != suyos.last?.id) {
+                            VistaCarpeta.abrir(chat: chat, carpeta: c.id, almacen: almacen)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Un cuaderno o una grabacion: su sello, cuanto lleva y de que.
+private struct FilaDeCuaderno: View {
+    let c: CuadernoDeLaApp
+    let conRaya: Bool
+    let abrir: () -> Void
+
+    var body: some View {
+        Button(action: abrir) {
+            HStack(spacing: 13) {
+                Image(systemName: c.grabacion ? "mic.fill" : "book.closed.fill")
+                    .font(.system(size: 15))
+                    .foregroundStyle(.white)
+                    .frame(width: 36, height: 36)
+                    .background(Color(hex: c.grabacion ? 0xE5484D : 0x7A5900), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(c.nombre).font(.system(size: 16.5)).foregroundStyle(Paleta.v2.texto).lineLimit(1)
+                    Text(c.piezas == 0 ? "Vacío" : c.piezas == 1 ? "1 elemento" : "\(c.piezas) elementos")
+                        .font(.footnote).foregroundStyle(Paleta.v2.gris)
+                }
+                Spacer(minLength: 6)
+                HStack(spacing: 3) {
+                    ForEach(Array(c.logos.filter { !$0.isEmpty }.prefix(3).enumerated()), id: \.offset) { _, n in
+                        CuadroExtensionChat(ext: (n as NSString).pathExtension, lado: 20)
+                    }
+                }
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Paleta.v2.gris.opacity(0.7))
+            }
+            .frame(minHeight: 60)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .hoverEffect(.highlight)
+        .overlay(alignment: .bottom) { if conRaya { Paleta.v2.linea.frame(height: 0.7).padding(.leading, 49) } }
+    }
+}
+
+/// Los lados del chat que siguen vivos sin verse.
+private struct LadoALaVista: ViewModifier {
+    let si: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(si ? 1 : 0)
+            .allowsHitTesting(si)
+            .disabled(!si)
+            .accessibilityHidden(!si)
     }
 }
 
@@ -307,27 +387,5 @@ struct GrupoDeFilas<Filas: View>: View {
                 .padding(.horizontal, enTarjeta ? 14 : 4)
                 .background(enTarjeta ? Paleta.v2.tarjeta : .clear, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-    }
-}
-
-struct FilaDeFuncion: View {
-    let titulo: String
-    let icono: String
-    var conRaya = false
-    let hacer: () -> Void
-
-    var body: some View {
-        Button(action: hacer) {
-            HStack(spacing: 15) {
-                Image(systemName: icono).font(.system(size: 18)).foregroundStyle(Paleta.v2.gris).frame(width: 26)
-                Text(titulo).font(.system(size: 16.5)).foregroundStyle(Paleta.v2.texto)
-                Spacer(minLength: 0)
-            }
-            .frame(minHeight: 50)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .hoverEffect(.highlight)
-        .overlay(alignment: .bottom) { if conRaya { Paleta.v2.linea.frame(height: 0.7).padding(.leading, 41) } }
     }
 }

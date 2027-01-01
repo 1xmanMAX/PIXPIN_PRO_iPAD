@@ -59,6 +59,8 @@ propios = [
     ("Letras del lector de PDF", "librerias/lector-pdf/src/dibujo/fuentes/LICENCIAS.txt"),
     ("Lector de Revit: partes de rvt-rs", "librerias/lector-rvt/NOTICE"),
     ("TinyASR, el segundo motor de voz (Apache-2.0) — https://github.com/dkaraush/tinyasr", "librerias/voz-tinyasr/tinyasr/LICENSE"),
+    ("Pokka Mini, la voz (Apache-2.0) — https://github.com/bgub/pokka", "librerias/voz-pokka/pokka-core/LICENSE"),
+    ("Las voces de Pokka Mini", "librerias/voz-pokka/voces/CREDITOS.md"),
 ]
 
 raya = "=" * 60

@@ -57,6 +57,8 @@ struct HalladoEnChat: Identifiable {
 final class BuscadorDelChat: ObservableObject {
     let chat: String
     private let nucleo: Nucleo
+    /// Lo que se ve de este lado del chat (`VistaChat`): solo se busca en eso.
+    var cabe: (MensajeChat) -> Bool = { _ in true }
     @Published private(set) var abierto = false
     @Published var texto = "" {
         didSet { if texto != oldValue { filtrar() } }
@@ -168,7 +170,7 @@ final class BuscadorDelChat: ObservableObject {
         todos = leidos
         chips = etiquetasUsadas(leidos.map(\.emoji))
         cuantos = leidos.reduce(into: [:]) { n, m in if let e = m.emoji { n[e, default: 0] += 1 } }
-        total = leidos.count
+        total = leidos.count(where: cabe)
         cargando = false
         filtrar()
     }
@@ -179,7 +181,7 @@ final class BuscadorDelChat: ObservableObject {
             elegido = nil
             return
         }
-        hallados = BuscadorDelChat.filtrar(todos, aguja: texto, etiqueta: etiqueta)
+        hallados = BuscadorDelChat.filtrar(todos, aguja: texto, etiqueta: etiqueta).filter { cabe($0.mensaje) }
         // El mas nuevo, que es lo que queda abajo, a la vista.
         elegido = hallados.isEmpty ? nil : hallados.count - 1
     }

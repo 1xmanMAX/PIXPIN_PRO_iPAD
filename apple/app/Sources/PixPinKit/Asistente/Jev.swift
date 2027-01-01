@@ -151,6 +151,8 @@ final class EstadoDeLasIa: ObservableObject {
         reloj = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
             MainActor.assumeIsolated { EstadoDeLasIa.compartido.releer() }
         }
+        // Con margen, el sistema junta los avisos y el procesador descansa.
+        reloj?.tolerance = 1
     }
 
     func releer() {

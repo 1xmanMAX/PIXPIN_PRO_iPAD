@@ -108,9 +108,7 @@ public enum TranscriptorVoz {
     /// su permiso.
     @MainActor
     static func listo() async -> Bool {
-        if MotorDeVoz.puesto == .tinyasr {
-            do { try await TinyAsr.compartido.asegurar(IdiomasDeVoz.ahora); return true } catch TinyAsr.Fallo.idioma {} catch { return false }
-        }
+        if MotorDeVoz.deAhora(IdiomasDeVoz.ahora) == .tinyasr { return true }
         return await autorizar()
     }
 
@@ -118,7 +116,7 @@ public enum TranscriptorVoz {
     /// llamada o una conversacion.
     static func frase(wav: Data) async -> String {
         let idiomas = IdiomasDeVoz.ahora
-        if MotorDeVoz.puesto == .tinyasr, TinyAsr.faltan(idiomas)?.isEmpty == true, wav.count > 44 {
+        if MotorDeVoz.deAhora(idiomas) == .tinyasr, wav.count > 44 {
             let muestras = wav.dropFirst(44).withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }.map { Float(Int16(littleEndian: $0)) / 32_768 }
             let pcm = muestras.withUnsafeBytes { Data($0) }
             if let d = try? await TinyAsr.compartido.frase(FraseCortada(desdeMs: 0, pcm: pcm), idiomas) { return d.texto }
@@ -152,12 +150,8 @@ public enum TranscriptorVoz {
     /// nota queda con estado `mal`, como en Windows).
     public static func transcribir(_ url: URL, idioma: Locale? = nil) async throws -> [SegmentoVoz] {
         let idiomas = idioma.map { [IdiomasDeVoz.codigo($0)] } ?? IdiomasDeVoz.ahora
-        if MotorDeVoz.puesto == .tinyasr {
-            do {
-                return Reconocido(palabras: try await transcribir(url, con: .tinyasr, idiomas: idiomas)).segmentos
-            } catch TinyAsr.Fallo.idioma {
-                // No lo sabe: el de Apple.
-            }
+        if MotorDeVoz.deAhora(idiomas) == .tinyasr {
+            return Reconocido(palabras: try await transcribir(url, con: .tinyasr, idiomas: idiomas)).segmentos
         }
         // El que se practica en Pronunciar, con su acento.
         if let idioma { return try await transcribirConConfianza(url, idioma: idioma).segmentos }

@@ -154,6 +154,9 @@ pub struct MensajeChat {
     /// dice. Es igual para todas las personas del chat.
     #[uniffi(default = 0)]
     pub avisa: u8,
+    /// Hablado con la IA del chat: se ve en su lado, no en la conversacion.
+    #[uniffi(default = false)]
+    pub con_la_ia: bool,
 }
 
 /// Una pagina de mensajes, del mas antiguo al mas nuevo.
@@ -219,6 +222,7 @@ impl From<Mensaje> for MensajeChat {
             veces: e.veces,
         });
         MensajeChat {
+            con_la_ia: crate::asistente::chat::es_con_la_ia(&m),
             asignatura,
             editado,
             tipo: Some(tipo),
@@ -283,10 +287,12 @@ struct Cabeza {
     id: String,
     numero: i64,
     cuando: i64,
+    #[serde(rename = "enBuzon")]
+    en_buzon: bool,
 }
 
 /// El indice de lineas de un cuaderno (ver la doc del modulo).
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub(crate) struct IndiceCuaderno {
     largo: u64,
     modificado: Option<SystemTime>,
@@ -299,9 +305,36 @@ pub(crate) struct IndiceCuaderno {
     /// mensaje lleva este mas uno (`Cuaderno::siguiente_numero`).
     pub(crate) mayor_numero: i64,
     lineas_rotas: u64,
+    /// Hay algo en el buzon (lo que caduca): sin nada, no hay que mirarlo.
+    hay_buzon: bool,
+    /// La hora del ultimo de `lineas`.
+    ultima: i64,
 }
 
 impl IndiceCuaderno {
+    /// **Una linea mas al final**, sin releer las demas: `cola` es lo que crecio
+    /// el fichero. `false` si no es justo eso (otra linea, rota, mas vieja que
+    /// la ultima): entonces se rehace entero.
+    fn crecer(&mut self, cola: &[u8], id: &str, modificado: Option<SystemTime>) -> bool {
+        let salto = usize::from(cola.first() == Some(&b'\n'));
+        let linea = cola[salto..].strip_suffix(b"\n").unwrap_or(&[]);
+        if linea.is_empty() || linea.contains(&b'\n') {
+            return false;
+        }
+        match serde_json::from_slice::<Cabeza>(linea) {
+            Ok(c) if c.id == id && c.cuando >= self.ultima && !c.id.starts_with(cuaderno::PREFIJO_DE_SISTEMA) => {
+                self.mayor_numero = self.mayor_numero.max(c.numero);
+                self.lineas.push((self.largo + salto as u64, linea.len() as u32));
+                self.ultima = c.cuando;
+                self.hay_buzon |= c.en_buzon;
+                self.largo += cola.len() as u64;
+                self.modificado = modificado;
+                true
+            }
+            _ => false,
+        }
+    }
+
     fn de_bytes(texto: &[u8], largo: u64, modificado: Option<SystemTime>) -> IndiceCuaderno {
         let mut ind = IndiceCuaderno {
             largo,
@@ -320,6 +353,7 @@ impl IndiceCuaderno {
                 match serde_json::from_slice::<Cabeza>(linea) {
                     Ok(c) => {
                         ind.mayor_numero = ind.mayor_numero.max(c.numero);
+                        ind.hay_buzon |= c.en_buzon;
                         // Los de sistema (`auto-...`) existen y viajan, pero
                         // no son conversacion: no salen como burbujas.
                         if !c.id.starts_with(cuaderno::PREFIJO_DE_SISTEMA) {
@@ -335,6 +369,7 @@ impl IndiceCuaderno {
         // Lo mas viejo arriba, como `ventana_chat` de Windows
         // (`mensajes.sort_by_key(|m| m.cuando)`, estable: a la misma hora,
         // el orden del fichero). Lo ya ordenado no se toca.
+        ind.ultima = horas.iter().copied().max().unwrap_or(i64::MIN);
         if horas.windows(2).any(|w| w[0] > w[1]) {
             let mut orden: Vec<usize> = (0..ind.lineas.len()).collect();
             orden.sort_by_key(|&i| horas[i]);
@@ -357,6 +392,24 @@ impl Cache {
 
     pub(crate) fn quitar(&mut self, fichero: &Path) {
         self.cuadernos.retain(|(r, _)| r != fichero);
+    }
+
+    /// Se acaba de anadir el mensaje `id` al final de `fichero` (con el indice
+    /// al dia justo antes): se apunta sin releer el resto.
+    pub(crate) fn anadida(&mut self, fichero: &Path, id: &str) {
+        let Some(n) = self.cuadernos.iter().position(|(r, _)| r == fichero) else { return };
+        let antes = self.cuadernos[n].1.largo;
+        let cola = (|| {
+            let mut f = std::fs::File::open(fichero)?;
+            f.seek(SeekFrom::Start(antes))?;
+            let mut v = Vec::new();
+            f.read_to_end(&mut v)?;
+            Ok::<_, std::io::Error>((v, f.metadata()?.modified().ok()))
+        })();
+        let bien = cola.is_ok_and(|(v, m)| Arc::make_mut(&mut self.cuadernos[n].1).crecer(&v, id, m));
+        if !bien {
+            self.cuadernos.remove(n);
+        }
     }
 
     /// Cuantos indices hay guardados (para las pruebas del tope).
@@ -527,7 +580,12 @@ impl Nucleo {
         // **El buzon se limpia al entrar** (Windows c2f1dac7, como el movil):
         // lo que paso su semana se va, con su marca y su fichero, y no se
         // queda aqui cuando ya se fue de los demas aparatos.
-        if validar_chat(&chat).is_ok() {
+        // (Casi nunca hay nada en el: el indice lo sabe sin releer el chat.)
+        let con_buzon = validar_chat(&chat).is_ok() && {
+            let fichero = almacen::carpeta(self.ruta(), &chat).join("guardados.jsonl");
+            self.cache_tomada().indice(&fichero).is_ok_and(|i| i.is_some_and(|i| i.hay_buzon))
+        };
+        if con_buzon {
             match pindesk_proyecto::vista::limpiar_el_buzon(self.ruta(), &chat, crate::ahora_ms()) {
                 Ok(idos) if !idos.is_empty() => {
                     let carpeta = almacen::carpeta(self.ruta(), &chat);
@@ -599,7 +657,7 @@ impl Nucleo {
         m.responde_a = responde_a;
         retoque(&mut m);
         cuaderno::anadir(&carpeta, &m)?;
-        cache.quitar(&fichero);
+        cache.anadida(&fichero, &m.id);
         drop(cache);
         let nuevo_resumen = m.resumen();
         pindesk_proyecto::almacen::Indice::cambiar_ficha(raiz, &chat, |f| { f.tocado = cuando; f.resumen = nuevo_resumen; })?;
@@ -1058,6 +1116,53 @@ impl Nucleo {
 #[uniffi::export]
 pub fn texto_visible(texto: String) -> String {
     pindesk_frase::marcador::visible(&texto).into_owned()
+}
+
+#[cfg(test)]
+mod pruebas_indice {
+    use super::*;
+
+    fn rehecho(f: &Path) -> IndiceCuaderno {
+        let t = std::fs::read(f).unwrap();
+        IndiceCuaderno::de_bytes(&t, t.len() as u64, std::fs::metadata(f).unwrap().modified().ok())
+    }
+
+    #[test]
+    fn escribir_deja_el_indice_como_si_se_releyera() {
+        let r = std::env::temp_dir().join(format!("pindesk-indice-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&r);
+        std::fs::create_dir_all(&r).unwrap();
+        let n = Nucleo::abrir(r.display().to_string(), "iPhone".into()).unwrap();
+        let chat = n.crear_chat("Obra".into()).unwrap().id;
+        let f = almacen::carpeta(n.ruta(), &chat).join("guardados.jsonl");
+        let igual = |n: &Nucleo| {
+            let mio = n.cache_tomada().cuadernos.iter().find(|(r, _)| *r == f).map(|(_, i)| i.as_ref().clone()).unwrap();
+            assert_eq!(format!("{mio:?}"), format!("{:?}", rehecho(&f)));
+        };
+        for i in 0..5 {
+            n.escribir_nota(chat.clone(), format!("nota {i}\ncon dos lineas"), None).unwrap();
+            if i > 0 {
+                igual(&n);
+            }
+        }
+        // Un fichero que acaba sin salto de linea, y algo escrito por otro.
+        let t = std::fs::read_to_string(&f).unwrap();
+        std::fs::write(&f, t.trim_end()).unwrap();
+        n.escribir_nota(chat.clone(), "sigue".into(), None).unwrap();
+        igual(&n);
+        let p = n.ultimos_mensajes(chat.clone(), 50).unwrap();
+        assert_eq!((p.total, p.mensajes.last().unwrap().texto.as_str()), (6, "sigue"));
+        // Lo del buzon que caduco se sigue yendo al entrar.
+        let mut viejo: serde_json::Value = serde_json::from_str(t.lines().next().unwrap()).unwrap();
+        viejo["id"] = "1000".into();
+        viejo["cuando"] = 1000.into();
+        viejo["enBuzon"] = true.into();
+        let t = std::fs::read_to_string(&f).unwrap();
+        std::fs::write(&f, format!("{viejo}\n{t}")).unwrap();
+        assert_eq!(n.mensajes(chat.clone(), 0, 50).unwrap().total, 7);
+        assert_eq!(n.ultimos_mensajes(chat, 50).unwrap().total, 6);
+        let _ = std::fs::remove_dir_all(r);
+    }
 }
 
 #[cfg(test)]

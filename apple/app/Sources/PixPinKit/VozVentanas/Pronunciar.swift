@@ -146,7 +146,7 @@ final class ModeloPronunciar: ObservableObject {
     private var abriendo: Task<Void, Never>?
     private var soltado = false
     private var reproductor: AVAudioPlayer?
-    private let voz = AVSpeechSynthesizer()
+    private let voz = VozQueHabla()
     private let carpeta = Ventanita.carpeta("pronunciar-\(UUID().uuidString)")
     /// El microfono pulsado con el dedo (no con Espacio).
     var conElDedo = false

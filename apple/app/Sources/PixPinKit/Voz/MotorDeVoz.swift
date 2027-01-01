@@ -1,6 +1,6 @@
 // **Quien pasa la voz a texto en toda la app** (el usuario, 1-ene-2027: «que
-// sea una elección que valga para todo el sistema»): el de Apple o TinyASR, el
-// mismo motor abierto que usa PinDesk en Android. Se elige en Ajustes › Voz y
+// sea una elección que valga para todo el sistema»): TinyASR, el mismo motor
+// abierto que usa PinDesk en Android (el de por defecto), o el de Apple. Se elige en Ajustes › Voz y
 // dictado, con los dos idiomas que se hablan, y vale para las notas de voz, el
 // dictado, las clases, las llamadas y la conversacion con la IA.
 //
@@ -16,11 +16,21 @@ import PixPinCore
 public enum MotorDeVoz: String, CaseIterable, Sendable {
     case apple, tinyasr
 
-    static let clave = "pindesk.voz.motor"
+    /// (Otra que la primera: desde el 1-ene-2027 el de por defecto es TinyASR.)
+    static let clave = "pindesk.voz.oido"
 
     static var puesto: MotorDeVoz {
-        get { MotorDeVoz(rawValue: UserDefaults.standard.string(forKey: clave) ?? "") ?? .apple }
+        get { MotorDeVoz(rawValue: UserDefaults.standard.string(forKey: clave) ?? "") ?? .tinyasr }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: clave) }
+    }
+
+    /// **El que oye ahora** esos idiomas: el elegido o, si TinyASR no los sabe o
+    /// aun no esta bajado (se ofrece), el de Apple.
+    static func deAhora(_ idiomas: [String]) -> MotorDeVoz {
+        guard puesto == .tinyasr, let faltan = TinyAsr.faltan(idiomas) else { return .apple }
+        if faltan.isEmpty { return .tinyasr }
+        Task { @MainActor in BajarModelos.ofrecer() }
+        return .apple
     }
 
     var nombre: String { self == .apple ? "Apple" : "TinyASR" }
@@ -102,11 +112,7 @@ final class TinyAsr: ObservableObject, @unchecked Sendable {
         tinyasrFaltan(carpeta: carpeta, primero: idiomas.first ?? "es", segundo: idiomas.count > 1 ? idiomas[1] : nil)
     }
 
-    static var ocupa: Int64 {
-        let f = FileManager.default.enumerator(at: raiz, includingPropertiesForKeys: [.fileSizeKey])
-        return (f?.compactMap { ($0 as? URL).flatMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize } } ?? [])
-            .reduce(0) { $0 + Int64($1) }
-    }
+    static var ocupa: Int64 { BajarModelos.ocupa(raiz) }
 
     enum Fallo: LocalizedError {
         case idioma, descarga(String)
@@ -126,51 +132,22 @@ final class TinyAsr: ObservableObject, @unchecked Sendable {
         guard !faltan.isEmpty else { return }
         fallo = nil
         bajando = 0
-        let d = Task { try await self.bajar(faltan) }
+        let carpeta = Self.carpeta
+        let d = Task {
+            try await BajarModelos.bajar(faltan, en: Self.raiz, avance: { p in Task { @MainActor in TinyAsr.compartido.avanza(p) } }) {
+                try tinyasrGuardar(gz: $0, carpeta: carpeta, nombre: $1)
+            }
+        }
         descarga = d
         defer { descarga = nil; bajando = nil; vuelta += 1 }
         do { try await d.value } catch is CancellationError { throw CancellationError() } catch {
-            let m = (error as? URLError).map { $0.code == .notConnectedToInternet ? "sin conexión." : $0.localizedDescription } ?? error.localizedDescription
+            let m = BajarModelos.explicar(error)
             fallo = "No se pudo bajar: \(m)"
             throw Fallo.descarga(m)
         }
     }
 
-    @MainActor
-    private func bajar(_ faltan: [FicheroDeVoz]) async throws {
-        let total = Double(faltan.reduce(0) { $0 + $1.bytes })
-        var hecho = 0.0
-        for f in faltan {
-            var ultimo: Error = URLError(.badServerResponse)
-            var bien = false
-            for sitio in f.sitios {
-                guard let url = URL(string: sitio) else { continue }
-                do {
-                    let antes = hecho
-                    let avance = AvanceDeDescarga { [weak self] parte in
-                        Task { @MainActor in self?.bajando = min(0.99, (antes + parte * Double(f.bytes)) / total) }
-                    }
-                    let (gz, r) = try await URLSession.shared.download(from: url, delegate: avance)
-                    defer { try? FileManager.default.removeItem(at: gz) }
-                    guard (r as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-                    let (ruta, carpeta, nombre) = (gz.path, Self.carpeta, f.nombre)
-                    try await Task.detached(priority: .userInitiated) { try tinyasrGuardar(gz: ruta, carpeta: carpeta, nombre: nombre) }.value
-                    bien = true
-                    break
-                } catch {
-                    if Task.isCancelled { throw CancellationError() }
-                    ultimo = error
-                }
-            }
-            guard bien else { throw ultimo }
-            hecho += Double(f.bytes)
-        }
-        // Se vuelven a bajar cuando haga falta: fuera de las copias de iCloud.
-        var raiz = Self.raiz
-        var v = URLResourceValues()
-        v.isExcludedFromBackup = true
-        try? raiz.setResourceValues(v)
-    }
+    @MainActor private func avanza(_ p: Double) { if bajando != nil { bajando = p } }
 
     @MainActor
     func cancelar() { descarga?.cancel() }
@@ -234,17 +211,6 @@ final class TinyAsr: ObservableObject, @unchecked Sendable {
         }
         for f in cortador.acabar() { v += try await frase(f, idiomas).palabras }
         return v
-    }
-}
-
-/// Cuanto va bajado (con `async`, `URLSession` solo lo cuenta en el `progress`
-/// de la tarea).
-private final class AvanceDeDescarga: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    private let avisar: @Sendable (Double) -> Void
-    private var mira: NSKeyValueObservation?
-    init(_ avisar: @escaping @Sendable (Double) -> Void) { self.avisar = avisar }
-    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
-        mira = task.progress.observe(\.fractionCompleted) { [avisar] p, _ in avisar(p.fractionCompleted) }
     }
 }
 

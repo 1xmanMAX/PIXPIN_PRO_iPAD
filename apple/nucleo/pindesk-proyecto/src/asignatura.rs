@@ -174,7 +174,7 @@ pub fn pasa(m: &Mensaje, filtro: &str, asignaturas: &[Chip], aparato: &str, desd
     }
 }
 
-fn recien_puesto(m: &Mensaje, aparato: &str, desde: i64) -> bool {
+pub fn recien_puesto(m: &Mensaje, aparato: &str, desde: i64) -> bool {
     m.cuando >= desde && m.aparato.as_deref() == Some(aparato) && !crate::cuaderno::es_de_sistema(m)
 }
 

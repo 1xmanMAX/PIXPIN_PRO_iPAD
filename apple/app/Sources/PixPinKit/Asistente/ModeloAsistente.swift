@@ -567,7 +567,7 @@ public final class ModeloAsistente: ObservableObject {
 
     // MARK: Voz
 
-    private static let voz = AVSpeechSynthesizer()
+    private static let voz = VozQueHabla()
 
     /// Lee la burbuja en voz alta (otra pulsacion la para).
     public func leerEnVoz(_ b: Burbuja) {

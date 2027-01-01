@@ -74,6 +74,8 @@ lector-nubes = { path = "../../librerias/lector-nubes" }
 pindesk-codec = { path = "../pindesk-codec" }
 # TinyASR (Apache-2.0), el segundo motor de voz: el mismo de Android.
 voz-tinyasr = { path = "../../librerias/voz-tinyasr" }
+# Pokka Mini (Apache-2.0), la voz con la que lee y contesta la IA.
+voz-pokka = { path = "../../librerias/voz-pokka" }
 # Las tarjetas de Anki de una nota, una foto o una clase grabada y
 # AnkiConnect (127.0.0.1:8765): el mismo crate que Windows (2561be0).
 pindesk-anki = { version = "0.1.0", path = "../pindesk-anki" }

@@ -399,7 +399,7 @@ extension LeerEnVoz: DuenoDeLosMandos {
 /// `AVSpeechSynthesizer` detras del `Altavoz`.
 @MainActor
 final class AltavozDelMac: NSObject, Altavoz, AVSpeechSynthesizerDelegate {
-    private let sintetizador = AVSpeechSynthesizer()
+    private let sintetizador = VozQueHabla()
     private var dicho: AVSpeechUtterance?
     private var alDecir: (@MainActor (NSRange) -> Void)?
     private var alAcabar: (@MainActor () -> Void)?

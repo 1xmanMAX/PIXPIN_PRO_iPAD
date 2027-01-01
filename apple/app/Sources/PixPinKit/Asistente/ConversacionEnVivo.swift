@@ -24,13 +24,14 @@ struct FrasesParaDecir {
     /// Si ya salio alguna.
     private(set) var hubo = false
 
-    /// Lo nuevo; las frases que ya se pueden decir.
+    /// Lo nuevo; lo que ya se puede decir. La primera vez, en cuanto hay media
+    /// frase: que empiece a hablar con las primeras palabras.
     mutating func dar(_ t: String) -> [String] {
         resto += t
         var v: [String] = []
-        while let fin = corte() {
-            let f = String(resto[..<fin]).trimmingCharacters(in: .whitespacesAndNewlines)
-            resto = String(resto[fin...])
+        while case let n = Int(hastaDondeDecir(texto: resto, primera: !hubo)), n > 0 {
+            let f = String(decoding: Array(resto.utf16.prefix(n)), as: UTF16.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            resto = String(decoding: Array(resto.utf16.dropFirst(n)), as: UTF16.self)
             if !f.isEmpty { v.append(f); hubo = true }
         }
         return v
@@ -40,22 +41,6 @@ struct FrasesParaDecir {
     mutating func acabar() -> String {
         defer { resto = "" }
         return resto.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    /// Tras un punto (o ? ! …) con algo detras que no sea de un numero ni de
-    /// un archivo («3.5», «plano.dwg»), o en un salto de linea.
-    private func corte() -> String.Index? {
-        var i = resto.startIndex
-        while i < resto.endIndex {
-            let c = resto[i], sig = resto.index(after: i)
-            if c == "\n" { return sig }
-            if ".?!…".contains(c), sig < resto.endIndex {
-                let d = resto[sig]
-                if d.isWhitespace || d.isUppercase || d == "¿" || d == "¡" { return sig }
-            }
-            i = sig
-        }
-        return nil
     }
 
     /// Lo que se lee en voz alta: sin asteriscos ni almohadillas.
@@ -94,7 +79,7 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
     @Published private(set) var microfono = true
     @Published private(set) var aviso: String?
 
-    private let voz = AVSpeechSynthesizer()
+    private let voz = VozQueHabla()
     private var oreja: MicrofonoDeCharla?
     private var ajustes: AjustesMac?
     private var turno = 0
@@ -131,7 +116,8 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
             guard await GrabadoraVoz.permisoMicrofono() else { return noSePudo("Falta el permiso del micrófono (Ajustes → PinDesk).") }
             guard await TranscriptorVoz.listo() else { return noSePudo(OidosEnVivo.porQueNo) }
             guard enMarcha else { return }
-            if MotorDeVoz.puesto == .tinyasr { TinyAsr.compartido.precargar(IdiomasDeVoz.ahora) }
+            if MotorDeVoz.deAhora(IdiomasDeVoz.ahora) == .tinyasr { TinyAsr.compartido.precargar(IdiomasDeVoz.ahora) }
+            HablaDePokka.compartida.precargar()
             encenderMicrofono()
         }
     }

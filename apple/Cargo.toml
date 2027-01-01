@@ -59,6 +59,8 @@ codegen-units = 16
 # paquetes: el resto se sigue compilando como siempre.
 [profile.dev.package.tinyasr]
 opt-level = 3
+[profile.dev.package.pokka-core]
+opt-level = 3
 [profile.dev.package.aes]
 opt-level = 3
 [profile.dev.package.aes-gcm]

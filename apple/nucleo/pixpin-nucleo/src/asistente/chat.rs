@@ -28,6 +28,18 @@ pub fn es_del_asistente(m: &Nota) -> bool {
     m.aparato.as_deref() == Some(APARATO)
 }
 
+/// En `resto` de lo que se mando desde la IA de un chat sin mencionarla (una
+/// foto, un archivo): es de esa conversacion. Los demas aparatos lo conservan.
+pub const CON_LA_IA: &str = "conLaIa";
+
+/// **Lo hablado con la IA en un chat**: lo suyo, lo que la menciona y lo que
+/// se le mando desde su lado.
+pub fn es_con_la_ia(m: &Nota) -> bool {
+    es_del_asistente(m)
+        || m.resto.get(CON_LA_IA).and_then(|v| v.as_bool()) == Some(true)
+        || (es_nota(m) && mencion(&m.texto).is_some())
+}
+
 fn es_nota(m: &Nota) -> bool {
     matches!(m.clase, None | Some(Clase::Nota))
 }
