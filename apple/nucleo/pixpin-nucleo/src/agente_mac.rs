@@ -152,8 +152,9 @@ impl AgenteMac {
         ajustes: AjustesIa,
         desfase_ms: i64,
         pildora: Arc<dyn PildoraMac>,
+        zona: Option<ZonaMarcada>,
     ) -> FinalDelAgente {
-        self.pedir_con(pedido, ajustes, desfase_ms, pildora, None, true)
+        self.pedir_con(pedido, ajustes, desfase_ms, pildora, zona, true)
     }
 
     /// **Un pedido sobre la zona marcada** («Marcar zona», Windows a6992fea,
@@ -1267,7 +1268,7 @@ mod pruebas {
             .unwrap()
             .agente_mac(manos.clone(), CatalogoDeTextos::nuevo("es".into(), "es".into()));
         let ajustes = AjustesIa { motor: String::new(), pensar: None, documentos_a_la_nube: String::new() };
-        let f = a.pedir_hablando("Siguiente página".into(), ajustes.clone(), 0, Arc::new(Barra));
+        let f = a.pedir_hablando("Siguiente página".into(), ajustes.clone(), 0, Arc::new(Barra), None);
         assert!(f.al_instante && f.ok && f.texto.is_empty(), "{f:?}");
         assert!(manos.0.lock().unwrap()[0].contains("pagina_siguiente"));
         assert_eq!(a.pedir("Siguiente página".into(), ajustes, 0, Arc::new(Barra)).texto, "Listo.");

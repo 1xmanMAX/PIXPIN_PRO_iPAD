@@ -183,18 +183,16 @@ final class AgenteGlobal: ObservableObject {
     // MARK: Conversar
 
     /// **Conversar de viva voz** por encima de cualquier pantalla
-    /// (`ConversacionEnVivo`): a pantalla completa o, con un documento delante,
-    /// en la pildora para seguir viendolo. Lo hablado queda en `chat` (sin el,
-    /// en el del Asistente).
-    func conversar(grande: Bool? = nil, chat: String? = nil, deMuestra: Bool = false) {
+    /// (`ConversacionEnVivo`), con su barra abajo (`BarraDeCharla`). Lo hablado
+    /// queda en `chat` (sin el, en el del Asistente).
+    func conversar(chat: String? = nil, deMuestra: Bool = false, plegada: Bool = false) {
         // El teclado, fuera.
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        let grande = grande ?? (Navegacion.compartida.visor == nil)
         abrir()
         guard abierta else { return }
         voz.stopSpeaking(at: .immediate)
         dictado.parar()
-        if deMuestra { ConversacionEnVivo.compartida.ensenar(grande: grande) } else { ConversacionEnVivo.compartida.empezar(grande: grande, chat: chat) }
+        if deMuestra { ConversacionEnVivo.compartida.ensenar(plegada: plegada) } else { ConversacionEnVivo.compartida.empezar(chat: chat) }
     }
 
     func acabarDeConversar() {
@@ -209,11 +207,14 @@ final class AgenteGlobal: ObservableObject {
         let agente = elAgente(almacen.nucleo)
         let (ajustes, desfase) = Self.ajustesDelTurno(almacen.nucleo)
         let barra = BarraDelAgente(agente: self, corte: corte, alPaso: alPaso, alMirar: alMirar)
+        // Lo marcado en la pantalla va con esta pregunta.
+        let laZona = zona
+        zona = nil
         // Un turno cortado acaba antes de empezar el siguiente: el agente es uno.
         let anterior = ultimoTurno
         let t = Task.detached(priority: .userInitiated) { () -> FinalDelAgente in
             _ = await anterior?.value
-            return agente.pedirHablando(pedido: pedido, ajustes: ajustes, desfaseMs: desfase, pildora: barra)
+            return agente.pedirHablando(pedido: pedido, ajustes: ajustes, desfaseMs: desfase, pildora: barra, zona: laZona)
         }
         ultimoTurno = t
         return await t.value
@@ -380,15 +381,26 @@ struct VistaAgenteGlobal: View {
 
     var body: some View {
         Group {
-            if charla.enMarcha, charla.grande {
-                PantallaDeCharla(c: charla, cerrar: a.acabarDeConversar)
-                    .seQuedaLosToques()
-                    .transition(.opacity)
+            if charla.enMarcha {
+                VStack(alignment: .trailing) {
+                    Spacer(minLength: 0)
+                    if charla.plegada {
+                        RedondelDeCharla(c: charla)
+                            .seQuedaLosToques()
+                            .padding(.trailing, 14)
+                            .padding(.bottom, 130)
+                            .transition(.scale.combined(with: .opacity))
+                    } else {
+                        BarraDeCharla(c: charla, a: a, cerrar: a.acabarDeConversar)
+                            .seQuedaLosToques()
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
             } else {
                 flotante
             }
         }
-        .animation(.easeOut(duration: 0.22), value: charla.grande)
         .onChange(of: charla.enMarcha) { _, si in if !si, a.abierta { a.cerrar() } }
     }
 
@@ -396,18 +408,14 @@ struct VistaAgenteGlobal: View {
         VStack {
             Spacer()
             HStack {
-                Group {
-                    if charla.enMarcha { PildoraDeCharla(c: charla, cerrar: a.acabarDeConversar) } else { barra }
-                }
+                barra
                     .frame(maxWidth: clase == .compact ? .infinity : 560)
                     .seQuedaLosToques()
                 Spacer(minLength: 0)
             }
         }
         .padding(.horizontal, clase == .compact ? 10 : 24)
-        // Hablando, por encima de la caja de escribir, de la barra de abajo y de
-        // la ✕ de los visores.
-        .padding(.bottom, charla.enMarcha ? 132 : 24)
+        .padding(.bottom, 24)
     }
 
     private var barra: some View {

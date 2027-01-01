@@ -87,8 +87,20 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
     @Published private(set) var contestado = ""
     @Published private(set) var microfono = true
     @Published private(set) var aviso: String?
-    /// A pantalla completa (`PantallaDeCharla`) o en la pildora.
-    @Published var grande = false
+    /// Plegada en un redondel (`BarraDeCharla.swift`), y donde se dejo.
+    @Published var plegada = false
+    @Published var sitio = CGSize.zero
+    /// Contesta hablando, o solo por escrito.
+    @Published var conVoz = UserDefaults.standard.object(forKey: "pindesk.charla.voz") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(conVoz, forKey: "pindesk.charla.voz")
+            guard !conVoz else { return }
+            voz.stopSpeaking(at: .immediate)
+            porDecir = 0
+            callada()
+            if pensando { estado = .pensando }
+        }
+    }
     /// El chat donde se escribe lo hablado; `nil`, el del Asistente.
     private var chat: String?
 
@@ -127,9 +139,10 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
 
     // MARK: Empezar y acabar
 
-    func empezar(grande: Bool, chat: String?) {
+    func empezar(chat: String?) {
+        plegada = false
         guard !enMarcha, let almacen = HacerPedidos.compartidos.almacenDeLaApp else { return }
-        (self.grande, self.chat) = (grande, chat)
+        self.chat = chat
         enMarcha = true
         // Hablando no se toca la pantalla: que no se apague.
         UIApplication.shared.isIdleTimerDisabled = true
@@ -147,8 +160,8 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
     }
 
     /// Sin microfono (las capturas).
-    func ensenar(grande: Bool) {
-        self.grande = grande
+    func ensenar(plegada: Bool) {
+        self.plegada = plegada
         enMarcha = true
         estado = .hablando
         dicho = "¿Qué significa esta gráfica?"
@@ -191,6 +204,15 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
         UIApplication.shared.isIdleTimerDisabled = false
         NivelDeVoz.compartido.callar()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    /// Lo que se le escribe, como si se dijera.
+    func escribir(_ t: String) {
+        let t = t.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard enMarcha, !t.isEmpty else { return }
+        (adelantado, aMedias, hablaElUsuario) = (nil, nil, false)
+        callo = Date()
+        atender(t)
     }
 
     /// ■: calla y deja lo que estuviera haciendo.
@@ -339,7 +361,7 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
 
     private func decir(_ t: String) {
         let limpia = FrasesParaDecir.limpia(t)
-        guard enMarcha, !limpia.isEmpty else { return }
+        guard enMarcha, conVoz, !limpia.isEmpty else { return }
         estado = .hablando
         oreja?.suena(true)
         porDecir += 1
@@ -449,68 +471,5 @@ final class MicrofonoDeCharla {
         SeguirAlSalir.conversando = false
         motor.inputNode.removeTap(onBus: 0)
         motor.stop()
-    }
-}
-
-// MARK: - La pildora
-
-/// Pequena y encima de todo, para no tapar lo que se mira. Se arrastra.
-struct PildoraDeCharla: View {
-    @ObservedObject var c: ConversacionEnVivo
-    let cerrar: () -> Void
-    @State private var corrida = CGSize.zero
-    @GestureState private var arrastre = CGSize.zero
-    @Environment(\.accessibilityReduceMotion) private var quieto
-
-    private var lectura: String {
-        if c.estado == .hablando || (c.estado == .escuchando && !c.contestado.isEmpty) { return c.contestado }
-        return c.dicho
-    }
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: c.estado == .pensando ? "sparkles" : "waveform")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(c.estado == .escuchando && c.microfono ? Color.green : Color.accentColor)
-                .symbolEffect(.variableColor.iterative, isActive: !quieto && (c.estado != .escuchando || c.microfono))
-                .frame(width: 28)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(c.rotulo).font(.subheadline.weight(.semibold)).lineLimit(2)
-                if !lectura.isEmpty {
-                    Text(FrasesParaDecir.limpia(lectura)).font(.caption).foregroundStyle(.secondary).lineLimit(3)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .onTapGesture { c.grande = true }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHint("A pantalla completa")
-            if c.estado == .hablando || c.estado == .pensando {
-                boton("stop.fill", "Parar", accion: c.parar)
-            } else {
-                boton(c.microfono ? "mic.fill" : "mic.slash.fill", c.microfono ? "Apagar el micrófono" : "Encender el micrófono",
-                      accion: c.alternarMicrofono)
-            }
-            boton("xmark", "Terminar la conversación", accion: cerrar)
-        }
-        .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 8)
-        .cristal(RoundedRectangle(cornerRadius: 28))
-        .offset(x: corrida.width + arrastre.width, y: corrida.height + arrastre.height)
-        .gesture(DragGesture(minimumDistance: 8).updating($arrastre) { v, s, _ in s = v.translation }
-            .onEnded { v in
-                corrida.height = min(0, max(-600, corrida.height + v.translation.height))
-            })
-        .accessibilityElement(children: .contain)
-    }
-
-    private func boton(_ icono: String, _ nombre: String, accion: @escaping () -> Void) -> some View {
-        Button(action: accion) {
-            Image(systemName: icono).font(.system(size: 16, weight: .semibold))
-                .frame(width: 42, height: 42)
-                .background(Color.primary.opacity(0.08), in: Circle())
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(nombre)
     }
 }

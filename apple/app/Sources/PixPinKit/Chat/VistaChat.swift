@@ -728,8 +728,12 @@ public struct VistaChat: View {
                        },
                        adjuntar: adjuntar,
                        pista: conIa ? "Pregunta sobre este chat" : apariencia.nueva && ficha?.esAsistente == true ? "Pregunta algo" : nil,
-                       hablar: conIa || (apariencia.nueva && ficha?.esAsistente == true)
-                           ? { [chat] in AgenteGlobal.compartido.conversar(chat: chat) } : nil)
+                       // (En un chat compartido, lo hablado no es de los demas
+                       // salvo que se hable desde el lado de la IA.)
+                       hablar: apariencia.nueva && Disponible.ve(Disponible.asistente)
+                           ? { [chat, deOtros = chapas.personas[chat] != nil && !conIa] in
+                               AgenteGlobal.compartido.conversar(chat: deOtros ? nil : chat)
+                           } : nil)
             .environment(\.escalaChat, f)
     }
 

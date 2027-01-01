@@ -83,10 +83,10 @@ struct EntornoDelChat: View {
         IconoDeAbajo(id: l.rawValue, icono: simbolo, nombre: nombre, puesto: lado == l) { lado = l }
     }
 
-    /// Las capturas (`-PixPinLado ia`, `-PixPinCharla pildora` o `pantalla`).
+    /// Las capturas (`-PixPinLado ia`, `-PixPinCharla barra` o `plegada`).
     private func paraLasCapturas() {
         if let c = UserDefaults.standard.string(forKey: "PixPinCharla") {
-            AgenteGlobal.compartido.conversar(grande: c == "pantalla", deMuestra: true)
+            AgenteGlobal.compartido.conversar(deMuestra: true, plegada: c == "plegada")
         }
         guard let l = UserDefaults.standard.string(forKey: "PixPinLado").flatMap(LadoDelChat.init) else { return }
         lado = l
