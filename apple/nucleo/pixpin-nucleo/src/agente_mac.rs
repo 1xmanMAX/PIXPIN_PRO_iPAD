@@ -238,6 +238,12 @@ impl AgenteMac {
         de_voz: bool,
     ) -> FinalDelAgente {
         let parar = Arc::new(AtomicBool::new(false));
+        // «Hola», «gracias», «¿me oyes?»: no hay nada que pensar.
+        if zona.is_none()
+            && let Some(t) = cortesia(&pedido)
+        {
+            return FinalDelAgente { texto: t.into(), ok: true, al_instante: true };
+        }
         // Pasar pagina, acercar, volver… ya, sin modelo.
         if zona.is_none()
             && let Some(que) = manejo_dicho(&pedido)
@@ -365,7 +371,7 @@ fn motor_rapido_de(p: Proveedor, clave: String) -> MotorNube {
     let m = MotorNube::nuevo(p, clave).ligero();
     match p {
         Proveedor::Claude => m.con_modelo(pindesk_ia::nube::calidad::HAIKU),
-        Proveedor::DeepSeek => m,
+        Proveedor::DeepSeek => m.estricto(),
     }
 }
 
@@ -373,8 +379,20 @@ fn motor_rapido_de(p: Proveedor, clave: String) -> MotorNube {
 /// piense («piénsalo bien»); escrito, el de siempre.
 fn motor_del_agente(ajustes: &AjustesIa, pedido: &str, de_voz: bool) -> Result<(Arc<dyn Motor>, String), crate::ErrorNucleo> {
     use pindesk_ia::complejidad::{Motivo, clasificar};
+    let compleja = clasificar(pedido);
+    // DeepSeek acierta mas pensando un poco lo que lleva varios pasos; lo demas,
+    // enseguida. Y siempre con las acciones en su forma exacta.
+    let p = crate::asistente::turno::eleccion_publica(&ajustes.motor);
+    if p == Proveedor::DeepSeek
+        && ajustes.motor != crate::ia_apple::ID
+        && pindesk_ia::nube::http::hay_transporte()
+        && (compleja.is_some() || !de_voz)
+        && let Some(clave) = claves::leer(p)
+    {
+        return Ok((Arc::new(MotorNube::nuevo(p, clave).pensando(compleja.is_some()).estricto()), String::new()));
+    }
     if de_voz
-        && clasificar(pedido) != Some(Motivo::Pedido)
+        && compleja != Some(Motivo::Pedido)
         && let Some(m) = motor_rapido(ajustes)
     {
         return Ok((Arc::new(m), String::new()));
@@ -490,6 +508,24 @@ const MANEJOS: &[(&str, &[&str])] = &[
     ("modo_oscuro", &["modo oscuro", "pon el modo oscuro", "ponlo oscuro", "ponlo en oscuro", "modo noche", "pon el modo noche", "dark mode"]),
     ("modo_claro", &["modo claro", "pon el modo claro", "ponlo claro", "ponlo en claro", "modo dia", "pon el modo dia", "quita el modo oscuro", "quita el modo noche", "light mode"]),
 ];
+
+/// **Lo que se contesta sin preguntar a nadie**, si es todo lo que dijo.
+fn cortesia(pedido: &str) -> Option<&'static str> {
+    let t = en_palabras(pedido);
+    Some(match t.trim() {
+        "hola" | "hola hola" | "buenas" | "hey" | "hola que tal" | "hola como estas" | "que tal" | "como estas" => "¡Hola! ¿Qué necesitas?",
+        "buenos dias" | "hola buenos dias" => "¡Buenos días! ¿Qué necesitas?",
+        "buenas tardes" | "hola buenas tardes" => "¡Buenas tardes! ¿Qué necesitas?",
+        "buenas noches" | "hola buenas noches" => "¡Buenas noches! ¿Qué necesitas?",
+        "gracias" | "muchas gracias" | "ok gracias" | "vale gracias" | "listo gracias" => "De nada.",
+        "me oyes" | "me escuchas" | "estas ahi" | "hola me oyes" | "hola me escuchas" | "sigues ahi" => "Sí, te oigo. Dime.",
+        "hello" | "hi" | "hi there" | "hello there" | "how are you" => "Hi! What do you need?",
+        "good morning" => "Good morning! What do you need?",
+        "thanks" | "thank you" | "thank you very much" => "You're welcome.",
+        "can you hear me" | "are you there" => "Yes, I can hear you.",
+        _ => return None,
+    })
+}
 
 /// «Siguiente página», «acerca un poco, por favor»: que hacer, si eso es todo
 /// lo que dijo.
@@ -1273,6 +1309,25 @@ mod pruebas {
         assert!(manos.0.lock().unwrap()[0].contains("pagina_siguiente"));
         assert_eq!(a.pedir("Siguiente página".into(), ajustes, 0, Arc::new(Barra)).texto, "Listo.");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn saludar_no_hace_pensar() {
+        assert_eq!(cortesia("¡Hola!"), Some("¡Hola! ¿Qué necesitas?"));
+        assert_eq!(cortesia("Hola, ¿me escuchas?"), Some("Sí, te oigo. Dime."));
+        assert_eq!(cortesia("Muchas gracias."), Some("De nada."));
+        for t in ["Hola, abre el presupuesto", "gracias a quién se hizo esto", ""] {
+            assert!(cortesia(t).is_none(), "{t}");
+        }
+    }
+
+    #[test]
+    fn las_acciones_del_agente_caben_en_el_modo_estricto() {
+        let app = app_de_prueba("estricto");
+        let (_, h) = planificador::lo_fijo_hablando(&app, true);
+        for x in peticion("", &[], &h).herramientas {
+            assert!(pindesk_ia::nube::deepseek::estrictas(std::slice::from_ref(&x)).is_some(), "{}: {}", x.nombre, x.parametros);
+        }
     }
 
     #[test]

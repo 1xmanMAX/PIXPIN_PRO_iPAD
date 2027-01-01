@@ -248,7 +248,7 @@ pub const SOLO_HABLAR: &str = "No hagas nada más en este turno: algo falló, fa
 /// **Las instrucciones** del agente para el modelo.
 pub fn sistema(app: &dyn App) -> String {
     let mut s = String::from(
-        "Eres el agente de PinDesk en Windows: la píldora que está encima de todas las ventanas. Haces lo que pide el usuario con tus acciones, que pasan de verdad en su app (abren ventanas, crean tareas, mandan mensajes).\n\
+        "Eres el agente de PinDesk, encima de todo lo que el usuario tiene abierto en la app. Haces lo que pide el usuario con tus acciones, que pasan de verdad en su app (abren ventanas, crean tareas, mandan mensajes).\n\
 Reglas:\n\
 - Contesta corto: una o dos frases que se puedan decir en voz alta, en el idioma del usuario y sin Markdown (nada de asteriscos, almohadillas, listas, tablas ni enlaces; sin emojis).\n\
 - Al actuar: nada de preámbulo («claro, lo voy a hacer»): llama a la acción y ya. Si lo hecho se ve en pantalla (abrir, apuntar, tachar, marcar, cambiar algo), contesta SOLO «Listo.» o «Ya lo puse.» (en su idioma, 2 a 6 palabras) y NO cuentes ni repitas lo que hiciste. Da detalle solo si algo falló, si tiene que elegir o si lo hecho no se ve (lo que encontraste, lo abierto por su nombre).\n\

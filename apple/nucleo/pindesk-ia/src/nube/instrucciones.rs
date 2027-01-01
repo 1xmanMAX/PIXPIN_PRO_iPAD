@@ -185,7 +185,7 @@ pub fn en_dos(proveedor: Proveedor, base: &str, herramientas: &[Herramienta]) ->
         .iter()
         .any(|h| h.nombre == crate::artefactos::CREAR)
         .then(|| crate::artefactos::INSTRUCCIONES.trim());
-    const ENTORNO: &str = "Vives dentro de PinDesk, en Windows: una app de capturas, pines, notas, chats y lienzo. \
+    const ENTORNO: &str = "Vives dentro de PinDesk, en el aparato del usuario: una app de capturas, pines, notas, chats y lienzo. \
         Lo que hacen tus herramientas pasa de verdad en la app del usuario, y su resultado te llega como respuesta de la herramienta.";
     match proveedor {
         Proveedor::Claude => {

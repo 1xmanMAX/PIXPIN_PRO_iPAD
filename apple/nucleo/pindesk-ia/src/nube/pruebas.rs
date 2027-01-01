@@ -1400,6 +1400,39 @@ fn un_turno_simple_no_piensa_en_la_nube() {
     }
 }
 
+/// **DeepSeek en modo estricto**: va con `strict`, lo vacio se quita y, si la API
+/// no lo admite, se repite sin el y no se vuelve a probar.
+#[test]
+fn deepseek_estricto_y_si_no_lo_admite_sigue_sin_el() {
+    let h = crate::herramientas::Herramienta {
+        nombre: "abrir".into(),
+        descripcion: "abre".into(),
+        parametros: json!({"type": "object", "properties": {"nombre": {"type": "string"}, "pagina": {"type": "integer"}}, "required": ["nombre"]}),
+    };
+    let mut p = crate::motor::Peticion::nueva(vec![Mensaje::sistema("s"), Mensaje::usuario("abre el plano")]);
+    p.herramientas = vec![h];
+    let llama = |args: &str| {
+        let d = json!({"choices": [{"index": 0, "delta": {"tool_calls": [{"index": 0, "id": "c1", "type": "function",
+            "function": {"name": "abrir", "arguments": args}}]}, "finish_reason": "tool_calls"}]});
+        crudo(200, &format!("data: {d}\n\ndata: [DONE]\n\n"))
+    };
+    let s = servidor("/x", vec![
+        llama(r#"{"nombre":"plano","pagina":""}"#),
+        crudo(400, r#"{"error":{"message":"schema not supported"}}"#),
+        llama(r#"{"nombre":"plano"}"#),
+    ]);
+    let m = deepseek(&s.url).ligero().estricto();
+    let piensa = deepseek(&s.url).pensando(true).estricto().cuerpo(&p);
+    assert_eq!((&piensa["thinking"]["type"], &piensa["reasoning_effort"]), (&json!("enabled"), &json!("low")));
+    let r = m.completar(&p, &mut |_| Seguir::Si).unwrap();
+    assert_eq!(r.llamadas[0].argumentos, r#"{"nombre":"plano"}"#);
+    let r = m.completar(&p, &mut |_| Seguir::Si).unwrap();
+    assert_eq!(r.llamadas[0].nombre, "abrir");
+    let v = s.recibidas.lock().unwrap();
+    let va = |i: usize| v[i].cuerpo.pointer("/tools/0/function/strict").is_some();
+    assert!(va(0) && va(1) && !va(2));
+}
+
 /// **Preparar la conversacion**: lo mismo fijo que mandara la primera pregunta
 /// (modelo, esfuerzo, herramientas e instrucciones, con su punto de memoria) y
 /// sin pedir respuesta.

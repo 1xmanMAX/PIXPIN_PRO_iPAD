@@ -197,6 +197,9 @@ pub fn comprobar_en(p: Proveedor, clave: &str, url: &str) -> Option<u32> {
 /// Lo que se suma al tope de la respuesta para que el modelo pueda pensar.
 pub const RESERVA_PENSAR: u32 = 8_192;
 
+/// La API no admitio el modo estricto: mientras dure la app, sin el.
+static ESTRICTO_APAGADO: AtomicBool = AtomicBool::new(false);
+
 /// Cuanto se espera antes de cada reintento (si el servidor no dice otra
 /// cosa con `retry-after`).
 pub const ESPERAS: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(4)];
@@ -337,6 +340,8 @@ pub struct MotorNube {
     /// `clave` es la sesion de la cuenta y va como `Authorization: Bearer`;
     /// el servidor pone su clave de Claude y cuenta el cupo del dia.
     por_el_servidor: bool,
+    /// DeepSeek en modo estricto ([`deepseek::estrictas`]): el agente.
+    estricto: bool,
     /// **La calidad** ([`calidad::Ruta`], 12-nov-2026): con Claude, el modelo
     /// y el esfuerzo de cada vuelta; manda sobre `modelo`.
     ruta: Option<std::sync::Arc<calidad::Ruta>>,
@@ -449,6 +454,7 @@ impl MotorNube {
             ligero: false,
             modelo: None,
             por_el_servidor: false,
+            estricto: false,
             ruta: None,
             servido: Mutex::new(None),
             al_servir: None,
@@ -542,6 +548,13 @@ impl MotorNube {
         self
     }
 
+    /// **Que las acciones salgan con la forma exacta de su esquema** (DeepSeek;
+    /// Claude ya lo hace bien solo).
+    pub fn estricto(mut self) -> MotorNube {
+        self.estricto = true;
+        self
+    }
+
     /// **Ligero**: sin pensar y con el menor esfuerzo (ver `ligero`).
     pub fn ligero(mut self) -> MotorNube {
         self.ligero = true;
@@ -596,6 +609,7 @@ impl MotorNube {
             modelo: Some(MotorNube::modelo_fuerte(self.proveedor)),
             // Por el servidor sigue por el servidor (alli se decide el modelo).
             por_el_servidor: self.por_el_servidor,
+            estricto: self.estricto,
             // Con la calidad, la ruta sigue mandando (sube a Opus al crear).
             ruta: self.ruta.clone(),
             servido: Mutex::new(None),
@@ -665,6 +679,20 @@ impl MotorNube {
             && let Some(m) = self.modelo
         {
             c["model"] = Value::String(m.into());
+        }
+        if self.estricto
+            && self.proveedor == Proveedor::DeepSeek
+            && !self.por_el_servidor
+            && !ESTRICTO_APAGADO.load(Ordering::Relaxed)
+            && !p.herramientas.is_empty()
+            && let Some(h) = deepseek::estrictas(&p.herramientas)
+        {
+            c["tools"] = Value::Array(h);
+        }
+        // El agente piensa poco: lo justo para encadenar pasos (su guia,
+        // mirada el 1-ene-2027: `low`, `high` o `max`).
+        if self.estricto && c.get("reasoning_effort").is_some() {
+            c["reasoning_effort"] = Value::from("low");
         }
         c
     }
@@ -743,8 +771,9 @@ impl MotorNube {
                 cabeceras.push(("anthropic-beta", betas.join(",")));
             }
         }
+        let estricta = json.pointer("/tools/0/function/strict").is_some();
         let pedido = http::Pedido {
-            url: &self.url,
+            url: if estricta && self.url == deepseek::URL { deepseek::URL_ESTRICTA } else { &self.url },
             cabeceras,
             cuerpo: &cuerpo,
         };
@@ -868,6 +897,16 @@ impl MotorNube {
                         Seguir::Parar
                     }
                 });
+                // No le gusto algun esquema (o ya no esta la beta): se repite
+                // como siempre, y se recuerda.
+                if estricta
+                    && let Err(http::Fallo::Http { codigo: 400 | 404 | 422, cuerpo, .. }) = &r
+                    && !(imagenes.0 && vision::imagen_rechazada(cuerpo))
+                {
+                    tracing::warn!(motivo = %motivo_del_rechazo(cuerpo), "asistente: {n} no admitio el modo estricto; se sigue sin el");
+                    ESTRICTO_APAGADO.store(true, Ordering::Relaxed);
+                    return Err(Intento::Cambiar(self.nube("No se pudo contestar; vuelve a pedirlo.")));
+                }
                 let cortado = self.resultado_http(r, escalon, imagenes)?;
                 if let Some(e) = roto {
                     tracing::warn!(%e, "asistente: error a mitad del flujo");
@@ -887,7 +926,14 @@ impl MotorNube {
                         esperar: None,
                     });
                 }
-                let r = acum.respuesta(cortado);
+                let mut r = acum.respuesta(cortado);
+                if estricta {
+                    for l in &mut r.llamadas {
+                        if let Some(h) = p.herramientas.iter().find(|h| h.nombre == l.nombre) {
+                            l.argumentos = deepseek::sin_vacios(&l.argumentos, &h.parametros);
+                        }
+                    }
+                }
                 if r.fin != Fin::Cortado
                     && self.pensar.load(Ordering::Relaxed)
                     && let Some(primera) = r.llamadas.first()
