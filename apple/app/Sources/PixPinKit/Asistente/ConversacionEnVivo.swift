@@ -8,6 +8,15 @@
 // DeepSeek): abre documentos, va a su pagina, crea tareas y notas… Si se le
 // pregunta por lo que hay delante, mira la pantalla (`FotoDeLaApp`).
 //
+// **Que conteste enseguida** (el usuario, 1-ene-2027: «priorices la velocidad
+// de respuesta como el agente de voz de Claude»):
+// - Lo dicho se pasa a texto en cuanto hace una pausa, no al acabar; y segun lo
+//   que dijo, se le da la palabra ya o se le espera («abre el…»).
+// - Contesta el modelo rapido, con la conexion abierta y las instrucciones ya
+//   leidas desde que empieza la charla (`AgenteGlobal.calentar`).
+// - La voz arranca con las primeras palabras.
+// - Si sigue hablando antes de que conteste, las dos mitades son una pregunta.
+//
 // **Hablarle encima** la calla y deja lo que estuviera haciendo. ■ la para; el
 // microfono se apaga sin acabar la charla; ✕ la acaba.
 
@@ -88,6 +97,13 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
     private var porDecir = 0
     private var frases = FrasesParaDecir()
     private var corte: CorteDeCharla?
+    /// Lo dicho hasta la ultima pausa, pasandose ya a texto.
+    private var adelantado: (id: UInt32, texto: Task<String, Never>)?
+    /// Siguio hablando antes de que le contestara: lo de antes, para juntarlo.
+    private var aMedias: String?
+    private var hablaElUsuario = false
+    /// Cuando acabo de hablar, para saber lo que tarda en contestar.
+    private var callo: Date?
 
     override init() {
         super.init()
@@ -117,7 +133,8 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
             guard await TranscriptorVoz.listo() else { return noSePudo(OidosEnVivo.porQueNo) }
             guard enMarcha else { return }
             if MotorDeVoz.deAhora(IdiomasDeVoz.ahora) == .tinyasr { TinyAsr.compartido.precargar(IdiomasDeVoz.ahora) }
-            HablaDePokka.compartida.precargar()
+            HablaDePokka.compartida.precargar(caliente: true)
+            AgenteGlobal.compartido.calentar()
             encenderMicrofono()
         }
     }
@@ -140,6 +157,7 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
         let o = MicrofonoDeCharla(sensibilidad: ajustes?.llamadaSensibilidad ?? 1) { [weak self] e in self?.oido(e) }
         guard o.encender() else { return noSePudo("No se pudo abrir el micrófono.") }
         oreja = o
+        (adelantado, aMedias, hablaElUsuario) = (nil, nil, false)
         microfono = true
         aviso = nil
         estado = .escuchando
@@ -166,6 +184,11 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
 
     /// ■: calla y deja lo que estuviera haciendo.
     func parar() {
+        aMedias = nil
+        dejarElTurno()
+    }
+
+    private func dejarElTurno() {
         turno += 1
         corte?.parado = true
         corte = nil
@@ -182,13 +205,40 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
     private func oido(_ e: EventoDeOreja) {
         switch e {
         case .interrumpe:
-            if estado == .hablando || pensando { parar() }
-        case .frase(let wav, _):
+            hablaElUsuario = true
+            if estado == .hablando || pensando { dejarElTurno() }
+        case .empieza:
+            hablaElUsuario = true
+            guard pensando else { break }
+            // Aun no habia contestado: no habia acabado de preguntar.
+            let antes = frases.hubo ? nil : dicho
+            dejarElTurno()
+            aMedias = antes
+        case .pausa(let id, let wav):
+            let t = Task { await TranscriptorVoz.frase(wav: wav) }
+            adelantado = (id, t)
             Task {
-                let t = await TranscriptorVoz.frase(wav: wav)
-                guard enMarcha, !t.isEmpty else { return }
-                atender(t)
+                let texto = await t.value
+                guard adelantado?.id == id else { return }
+                oreja?.entendido(id, texto)
             }
+        case .sigue:
+            adelantado = nil
+        case .frase(let wav, _):
+            hablaElUsuario = false
+            callo = Date()
+            let ya = adelantado?.texto
+            adelantado = nil
+            Task {
+                var t = await ya?.value ?? ""
+                if t.isEmpty { t = await TranscriptorVoz.frase(wav: wav) }
+                guard enMarcha else { return }
+                if t.isEmpty { retomar() } else { atender(t) }
+            }
+        case .ruido:
+            hablaElUsuario = false
+            adelantado = nil
+            retomar()
         case .mudo:
             aviso = Lengua.t("llamada-ia-sin-oido")
         default:
@@ -196,18 +246,28 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
         }
     }
 
-    private func atender(_ t: String) {
-        dicho = t
+    /// No dijo nada mas: se contesta a lo que habia dicho.
+    private func retomar() {
+        guard let t = aMedias, !pensando, !hablaElUsuario else { return }
+        aMedias = nil
+        preguntar(t)
+    }
+
+    private func atender(_ nuevo: String) {
         contestado = ""
         aviso = nil
-        switch OrdenDeLaCharla.de(t) {
-        case .callar: return parar()
-        case .terminar: return terminar()
+        switch OrdenDeLaCharla.de(nuevo) {
+        case .callar: dicho = nuevo; return parar()
+        case .terminar: dicho = nuevo; return terminar()
         case nil: break
         }
+        let t = aMedias.map { $0 + " " + nuevo } ?? nuevo
+        dicho = t
         // Lo nuevo manda sobre lo que estuviera diciendo o haciendo.
-        if pensando || estado == .hablando { parar() }
-        preguntar(t)
+        if pensando || estado == .hablando { dejarElTurno() }
+        // Mientras se pasaba a texto siguio hablando: se espera a que acabe.
+        aMedias = hablaElUsuario ? t : nil
+        if !hablaElUsuario { preguntar(t) }
     }
 
     private func preguntar(_ t: String) {
@@ -220,11 +280,15 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
         frases = FrasesParaDecir()
         oreja?.cortable(ajustes?.llamadaInterrumpir ?? true)
         Task {
-            let f = await AgenteGlobal.compartido.pedirHablando(t, corte: c) { [weak self] trozo in
+            let f = await AgenteGlobal.compartido.pedirHablando(t, corte: c, alPaso: { [weak self] trozo in
                 guard let self, este == self.turno else { return }
                 self.contestado += trozo
                 self.frases.dar(trozo).forEach(self.decir)
-            }
+            }, alMirar: { [weak self] in
+                // Va a buscar algo: que no parezca que no oyo.
+                guard let self, este == self.turno, !self.frases.hubo, self.porDecir == 0 else { return }
+                self.decir(IdiomasDeVoz.primero == "en" ? "Let me check." : "A ver, lo miro.")
+            })
             guard este == turno, enMarcha else { return }
             pensando = false
             let ultima = frases.acabar()
@@ -268,11 +332,21 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
         return VozAlta.voz(para: IdiomasDeVoz.locale(idioma).identifier, preferida: deSuIdioma ? elegida : VozAlta.preferida(lengua: idioma))
     }
 
+    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didStart u: AVSpeechUtterance) {
+        Task { @MainActor in
+            guard let c = self.callo else { return }
+            self.callo = nil
+            NSLog("PinDeskLatencia: empezo a contestar %.0f ms despues de cerrar la frase", Date().timeIntervalSince(c) * 1000)
+        }
+    }
+
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) {
         Task { @MainActor in
             guard self.porDecir > 0 else { return }
             self.porDecir -= 1
-            if self.porDecir == 0, !self.pensando { self.callada() }
+            guard self.porDecir == 0 else { return }
+            self.callada()
+            if self.pensando { self.estado = .pensando }
         }
     }
 
@@ -309,6 +383,8 @@ final class MicrofonoDeCharla {
     }
 
     func suena(_ si: Bool) { sonando.parado = si }
+    /// Lo que se entendio en una pausa: segun acabe, cierra la frase o espera.
+    func entendido(_ id: UInt32, _ texto: String) { oreja.entendido(id: id, texto: texto) }
     func cortable(_ si: Bool) { interrumpible.parado = si }
 
     func encender() -> Bool {

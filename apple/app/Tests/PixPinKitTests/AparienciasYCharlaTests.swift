@@ -116,6 +116,44 @@ final class AparienciasYCharlaTests: XCTestCase {
         XCTAssertEqual(f.acabar(), "¿Algo más?")
     }
 
+    func testElAgenteManejaSoloLoSuyo() {
+        // Lo que no es de aqui sigue su camino.
+        XCTAssertNil(ManejarLaApp.atender(#"{"pindesk":1,"accion":"ventana","cual":"tareas"}"#))
+        XCTAssertNil(ManejarLaApp.atender("no es json"))
+        // Un documento que ya no esta abierto, y algo que no existe: lo dice.
+        for json in [#"{"accion":"manejar_app","que":"cerrar","ventana":9}"#, #"{"accion":"manejar_app","que":"volar"}"#] {
+            guard case let .some(motivo) = ManejarLaApp.atender(json) else { XCTFail(json); continue }
+            XCTAssertFalse((motivo ?? "").isEmpty, json)
+        }
+    }
+
+    func testSabeDondeEsta() {
+        let nav = Navegacion.compartida
+        let (v, s, c, f) = (nav.visor, nav.seccion, nav.chatAbierto, nav.enFunciones)
+        defer { (nav.visor, nav.seccion, nav.chatAbierto, nav.enFunciones) = (v, s, c, f) }
+        (nav.visor, nav.chatAbierto, nav.enFunciones) = (nil, nil, false)
+        nav.seccion = .tareas
+        XCTAssertEqual(ManejarLaApp.donde(nil).sitio, "la pantalla Tareas")
+        nav.seccion = .proyectos
+        XCTAssertEqual(ManejarLaApp.donde(nil).sitio, "la lista de chats")
+        nav.visor = .plano(url: URL(fileURLWithPath: "/x/casa.dwg"), titulo: "casa.dwg")
+        XCTAssertEqual(ManejarLaApp.donde(nil).sitio, "el plano «casa.dwg»")
+    }
+
+    func testElDesenfoqueSePoneYSeQuitaSinRomperse() {
+        // Una animacion a medias que se suelta sin pararla tumba la app.
+        for _ in 0 ..< 3 {
+            let w = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 200))
+            let d = VistaDesenfoque(arriba: true)
+            d.frame = w.bounds
+            w.addSubview(d)
+            w.isHidden = false
+            d.layoutIfNeeded()
+            NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+            d.removeFromSuperview()
+        }
+    }
+
     func testLosMotoresDePinDeskSonLosDePorDefecto() {
         let d = UserDefaults.standard
         let (a, b) = (d.string(forKey: MotorDeVoz.clave), d.string(forKey: VozDeLaApp.clave))

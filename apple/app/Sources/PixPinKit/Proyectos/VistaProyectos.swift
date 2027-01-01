@@ -373,18 +373,7 @@ public struct VistaProyectos: View {
         .padding(.top, 6)
         .padding(.bottom, 8)
         // Lo que pasa por debajo se desvanece (el borde de la barra de iOS 26).
-        .background {
-            if apariencia.nueva {
-                FundidoDelBorde(borde: .top, papel: Paleta.proyectos.lista, asoma: 26)
-            } else {
-                LinearGradient(stops: [.init(color: Paleta.proyectos.lista, location: 0),
-                                       .init(color: Paleta.proyectos.lista.opacity(0.85), location: 0.7),
-                                       .init(color: Paleta.proyectos.lista.opacity(0), location: 1)],
-                               startPoint: .top, endPoint: .bottom)
-                    .ignoresSafeArea(edges: .top)
-                    .allowsHitTesting(false)
-            }
-        }
+        .background { FundidoDelBorde(borde: .top, papel: Paleta.proyectos.lista, asoma: 26) }
     }
 
     // MARK: Abajo: la barra y, encima, el «+» y la camara

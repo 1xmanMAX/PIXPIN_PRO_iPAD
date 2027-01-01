@@ -26,7 +26,37 @@ public final class TransporteHttps: TransporteApp, @unchecked Sendable {
         c.waitsForConnectivity = false
         c.urlCache = nil
         return c
-    }()
+    }() { didSet { soltarLaDeSiempre() } }
+
+    /// **La conexion con la IA se queda abierta** entre una pregunta y otra:
+    /// abrirla de nuevo son varias idas y vueltas que, hablando, se notan.
+    nonisolated(unsafe) private static var deSiempre: (sesion: URLSession, reparto: Reparto)?
+
+    /// Una peticion por ella, con quien la atiende. (Con el cerrojo: que nadie
+    /// la suelte mientras.)
+    private static func tarea(_ pedido: URLRequest, _ delegado: Delegado) -> URLSessionDataTask {
+        cerrojo.lock()
+        defer { cerrojo.unlock() }
+        let d: (sesion: URLSession, reparto: Reparto)
+        if let ya = deSiempre { d = ya } else {
+            let r = Reparto()
+            let cola = OperationQueue()
+            cola.maxConcurrentOperationCount = 1
+            cola.qualityOfService = .userInitiated
+            d = (sesion: URLSession(configuration: configuracion, delegate: r, delegateQueue: cola), reparto: r)
+            deSiempre = d
+        }
+        let t = d.sesion.dataTask(with: pedido)
+        d.reparto.poner(delegado, a: t)
+        return t
+    }
+
+    private static func soltarLaDeSiempre() {
+        cerrojo.lock()
+        defer { cerrojo.unlock() }
+        deSiempre?.sesion.finishTasksAndInvalidate()
+        deSiempre = nil
+    }
 
     private static let cerrojo = NSLock()
     nonisolated(unsafe) private static var instalado = false
@@ -58,15 +88,23 @@ public final class TransporteHttps: TransporteApp, @unchecked Sendable {
             pedido.setValue(c.valor, forHTTPHeaderField: c.nombre)
         }
         pedido.httpBody = cuerpo
+        var error = TransporteHttps.mandar(pedido, receptor)
+        // La conexion guardada se habia caido (la app estuvo fuera): otra, una vez.
+        if error?.caida == true {
+            TransporteHttps.soltarLaDeSiempre()
+            error = TransporteHttps.mandar(pedido, receptor)
+        }
+        return error?.texto
+    }
+
+    private static func mandar(_ pedido: URLRequest, _ receptor: ReceptorHttp) -> (texto: String, caida: Bool)? {
         let delegado = Delegado(receptor: receptor)
-        let cola = OperationQueue()
-        cola.maxConcurrentOperationCount = 1
-        cola.qualityOfService = .utility
-        let sesion = URLSession(configuration: TransporteHttps.configuracion, delegate: delegado, delegateQueue: cola)
-        sesion.dataTask(with: pedido).resume()
+        let t = tarea(pedido, delegado)
+        t.priority = URLSessionTask.highPriority
+        t.resume()
         delegado.hecho.wait()
-        sesion.finishTasksAndInvalidate()
-        return delegado.error
+        guard let error = delegado.error else { return nil }
+        return (texto: error, caida: delegado.seCayo)
     }
 
     /// Una peticion cualquiera de las conexiones (Google Drive y su OAuth):
@@ -178,6 +216,30 @@ public final class TransporteHttps: TransporteApp, @unchecked Sendable {
         return delegado.error
     }
 
+    /// Da a cada peticion de la sesion compartida lo suyo.
+    private final class Reparto: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+        private let cerrojo = NSLock()
+        private var suyos: [Int: Delegado] = [:]
+
+        func poner(_ d: Delegado, a t: URLSessionTask) { cerrojo.withLock { suyos[t.taskIdentifier] = d } }
+        private func de(_ t: URLSessionTask) -> Delegado? { cerrojo.withLock { suyos[t.taskIdentifier] } }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+            guard let d = de(dataTask) else { return completionHandler(.cancel) }
+            d.urlSession(session, dataTask: dataTask, didReceive: response, completionHandler: completionHandler)
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            de(dataTask)?.urlSession(session, dataTask: dataTask, didReceive: data)
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            let d = cerrojo.withLock { suyos.removeValue(forKey: task.taskIdentifier) }
+            d?.urlSession(session, task: task, didCompleteWithError: error)
+        }
+    }
+
     /// Pasa la respuesta a Rust mientras llega.
     final class Delegado: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         let receptor: ReceptorHttp
@@ -188,6 +250,9 @@ public final class TransporteHttps: TransporteApp, @unchecked Sendable {
         /// Los conectores: todas las cabeceras, y antes que el codigo.
         var todasLasCabeceras = false
         private var cortado = false
+        private var contesto = false
+        /// La conexion se corto sin que llegara nada.
+        var seCayo = false
 
         init(receptor: ReceptorHttp) {
             self.receptor = receptor
@@ -195,6 +260,7 @@ public final class TransporteHttps: TransporteApp, @unchecked Sendable {
 
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                         completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+            contesto = true
             let http = response as? HTTPURLResponse
             if todasLasCabeceras, let http {
                 for (k, v) in http.allHeaderFields {
@@ -240,6 +306,7 @@ public final class TransporteHttps: TransporteApp, @unchecked Sendable {
         func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
             if let error, !cortado {
                 self.error = TransporteHttps.texto(de: error)
+                seCayo = !contesto && (error as NSError).code == NSURLErrorNetworkConnectionLost
             }
             hecho.signal()
         }

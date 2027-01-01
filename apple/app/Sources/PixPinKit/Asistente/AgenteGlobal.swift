@@ -198,11 +198,12 @@ final class AgenteGlobal: ObservableObject {
     }
 
     /// Lo dicho en la charla; `alPaso`, lo que va contestando.
-    func pedirHablando(_ pedido: String, corte: CorteDeCharla, alPaso: @escaping @MainActor (String) -> Void) async -> FinalDelAgente? {
+    func pedirHablando(_ pedido: String, corte: CorteDeCharla, alPaso: @escaping @MainActor (String) -> Void,
+                       alMirar: @escaping @MainActor () -> Void) async -> FinalDelAgente? {
         guard let almacen = HacerPedidos.compartidos.almacenDeLaApp else { return nil }
         let agente = elAgente(almacen.nucleo)
         let (ajustes, desfase) = Self.ajustesDelTurno(almacen.nucleo)
-        let barra = BarraDelAgente(agente: self, corte: corte, alPaso: alPaso)
+        let barra = BarraDelAgente(agente: self, corte: corte, alPaso: alPaso, alMirar: alMirar)
         // Un turno cortado acaba antes de empezar el siguiente: el agente es uno.
         let anterior = ultimoTurno
         let t = Task.detached(priority: .userInitiated) { () -> FinalDelAgente in
@@ -214,6 +215,16 @@ final class AgenteGlobal: ObservableObject {
     }
 
     private var ultimoTurno: Task<FinalDelAgente, Never>?
+
+    /// Deja la conexion abierta y las instrucciones leidas, para que la primera
+    /// respuesta de la charla no tarde mas que las demas.
+    func calentar() {
+        guard let almacen = HacerPedidos.compartidos.almacenDeLaApp else { return }
+        let agente = elAgente(almacen.nucleo)
+        let (ajustes, _) = Self.ajustesDelTurno(almacen.nucleo)
+        let barra = BarraDelAgente(agente: self)
+        Task.detached(priority: .userInitiated) { agente.calentar(ajustes: ajustes, pildora: barra) }
+    }
 
     /// **El boton «Marcar zona»**: sin zona, la pide; con ella, la quita.
     func tocarZona() {
@@ -289,10 +300,26 @@ final class BarraDelAgente: PildoraMac, @unchecked Sendable {
     /// Hablando: su corte y a donde va lo que contesta.
     private let corte: CorteDeCharla?
     private let alPaso: (@MainActor (String) -> Void)?
-    init(agente: AgenteGlobal, corte: CorteDeCharla? = nil, alPaso: (@MainActor (String) -> Void)? = nil) {
+    private let alMirar: (@MainActor () -> Void)?
+    init(agente: AgenteGlobal, corte: CorteDeCharla? = nil, alPaso: (@MainActor (String) -> Void)? = nil,
+         alMirar: (@MainActor () -> Void)? = nil) {
         self.agente = agente
         self.corte = corte
         self.alPaso = alPaso
+        self.alMirar = alMirar
+    }
+
+    /// La pantalla, el documento y su pagina.
+    func donde() -> SitioDelUsuario {
+        func mirar() -> SitioDelUsuario {
+            MainActor.assumeIsolated { ManejarLaApp.donde(HacerPedidos.compartidos.almacenDeLaApp) }
+        }
+        return Thread.isMainThread ? mirar() : DispatchQueue.main.sync(execute: mirar)
+    }
+
+    func mirando() {
+        guard let alMirar else { return }
+        DispatchQueue.main.async { MainActor.assumeIsolated { alMirar() } }
     }
 
     /// La app como se ve ahora, sin la barra.

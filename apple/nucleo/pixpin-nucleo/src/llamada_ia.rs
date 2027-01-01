@@ -24,6 +24,7 @@ use pindesk_ia::nube::{MotorNube, claves};
 use pindesk_voz::llamada::al_colgar::{self, Dicho, Preferencias};
 use pindesk_voz::llamada::interrumpir::{DetectorDeInterrupcion, EcoDelPc, Sensibilidad};
 use pindesk_voz::llamada::oido::{Oido, Oreja};
+use pindesk_voz::llamada::turnos::FinDeTurno;
 use serde_json::{Map, Value};
 
 use crate::asistente::turno::{AjustesIa, FuenteDelMac};
@@ -36,8 +37,9 @@ use crate::{ErrorNucleo, Nucleo};
 pub enum EventoDeOreja {
     /// Empieza una frase.
     Empieza,
-    /// Una pausa a media frase.
-    Pausa,
+    /// Una pausa a media frase, con lo dicho hasta ahi: se pasa a texto ya y se
+    /// dice en [`OrejaDeLlamada::entendido`].
+    Pausa { id: u32, wav: Vec<u8> },
     /// Tras la pausa, siguio hablando.
     Sigue,
     /// **Una frase acabada**: su audio en WAV de 16 kHz, para el reconocedor.
@@ -59,6 +61,45 @@ pub enum EventoDeOreja {
 #[derive(uniffi::Object)]
 pub struct OrejaDeLlamada {
     oreja: Mutex<Oreja>,
+    ritmo: Mutex<Ritmo>,
+}
+
+/// **El ritmo de quien habla**: cuanto calla entre frase y frase. Si sigue
+/// justo despues de darle por acabado, se le espera algo mas; si no, algo menos.
+struct Ritmo {
+    turno: FinDeTurno,
+    /// Cuando callo en la ultima frase, hasta que se sepa si siguio.
+    callo: Option<i64>,
+}
+
+/// Lo mas que se espera a quien dejo la frase a medias («abre el…»).
+const A_MEDIAS_MS: i64 = 1_600;
+/// Lo que se espera a una frase que suena acabada, al principio.
+const ACABADA_MS: i64 = 420;
+/// Pasado esto sin seguir, la frase estaba acabada.
+const SIGUIO_MS: i64 = 1_800;
+
+impl Ritmo {
+    fn oir(&mut self, e: &Oido, ahora: i64) {
+        match e {
+            Oido::Frase { .. } => self.callo = Some(ahora - self.turno.ms()),
+            Oido::Empieza => match self.callo.take().map(|c| ahora - c) {
+                Some(p) if p < SIGUIO_MS => self.turno.pausa(p),
+                Some(_) => self.turno.turno_limpio(),
+                None => {}
+            },
+            _ => {}
+        }
+    }
+
+    /// El silencio que cierra una frase que va por `texto`.
+    fn espera(&self, texto: &str) -> i64 {
+        if FinDeTurno::pide_mas(texto) {
+            A_MEDIAS_MS
+        } else {
+            self.turno.ms().min(900)
+        }
+    }
 }
 
 #[uniffi::export]
@@ -75,6 +116,7 @@ impl OrejaDeLlamada {
         );
         Arc::new(OrejaDeLlamada {
             oreja: Mutex::new(Oreja::nueva(None, Some(detector), None)),
+            ritmo: Mutex::new(Ritmo { turno: FinDeTurno::nuevo(ACABADA_MS), callo: None }),
         })
     }
 
@@ -88,11 +130,16 @@ impl OrejaDeLlamada {
         interrumpible: bool,
     ) -> Vec<EventoDeOreja> {
         let mut o = self.oreja.lock().unwrap_or_else(|e| e.into_inner());
-        o.trozo(&pcm, ahora_ms, ia_hablando, interrumpible)
-            .into_iter()
+        let oido = o.trozo(&pcm, ahora_ms, ia_hablando, interrumpible);
+        let mut ritmo = self.ritmo.lock().unwrap_or_else(|e| e.into_inner());
+        oido.into_iter()
+            .inspect(|e| ritmo.oir(e, ahora_ms))
             .filter_map(|e| match e {
                 Oido::Empieza => Some(EventoDeOreja::Empieza),
-                Oido::Pausa { .. } => Some(EventoDeOreja::Pausa),
+                Oido::Pausa { id, audio } => Some(EventoDeOreja::Pausa {
+                    id,
+                    wav: pindesk_voz::llamada::oido::wav_16k(&audio),
+                }),
                 Oido::Sigue => Some(EventoDeOreja::Sigue),
                 Oido::Frase {
                     audio, ms_de_voz, ..
@@ -108,6 +155,16 @@ impl OrejaDeLlamada {
                 Oido::Eco(_) => None,
             })
             .collect()
+    }
+
+    /// **Lo entendido en la pausa `id`**: si la frase suena acabada se cierra
+    /// enseguida; si se quedo a medias («abre el…»), se le espera.
+    pub fn entendido(&self, id: u32, texto: String) {
+        if texto.trim().is_empty() {
+            return;
+        }
+        let ms = self.ritmo.lock().unwrap_or_else(|e| e.into_inner()).espera(&texto);
+        self.oreja.lock().unwrap_or_else(|e| e.into_inner()).esperar(id, ms);
     }
 }
 
@@ -403,6 +460,43 @@ mod pruebas {
         });
         let wav = frase.expect("una frase");
         assert_eq!(&wav[..4], b"RIFF");
+    }
+
+    #[test]
+    fn lo_acabado_se_cierra_antes_y_lo_que_queda_a_medias_se_espera() {
+        // Cuanto tarda en cerrar la frase desde que calla, con ese texto.
+        let tarda = |texto: &str| {
+            let o = OrejaDeLlamada::nueva(1, false);
+            let mut ms = 0i64;
+            let voz = |k: i64| -> Vec<i16> {
+                (0..320)
+                    .map(|i| ((((k * 320 + i) as f64) * 2.0 * std::f64::consts::PI * 220.0 / 16_000.0).sin() * 8000.0) as i16)
+                    .collect()
+            };
+            for k in 0..110 {
+                ms += 20;
+                o.trozo(if k < 50 { vec![0; 320] } else { voz(k) }, ms, false, false);
+            }
+            let callo = ms;
+            for _ in 0..150 {
+                ms += 20;
+                for e in o.trozo(vec![0; 320], ms, false, false) {
+                    match e {
+                        EventoDeOreja::Pausa { id, wav } => {
+                            assert!(wav.len() > 16_000, "con lo dicho");
+                            o.entendido(id, texto.into());
+                        }
+                        EventoDeOreja::Frase { .. } => return ms - callo,
+                        _ => {}
+                    }
+                }
+            }
+            panic!("no se cerro");
+        };
+        let (acabada, medias, sin_texto) = (tarda("Pasa a la siguiente página."), tarda("Ábreme el"), tarda(""));
+        assert!(acabada <= 440, "{acabada}");
+        assert!(medias >= 1_500, "{medias}");
+        assert!((650..=760).contains(&sin_texto), "{sin_texto}");
     }
 
     #[test]

@@ -11,8 +11,16 @@ import PixPinCore
 enum VigiaDeVentanas {
     /// Lo cuenta cada vez que cambia el visor (lo llama `RaizIPad`).
     static func contar(_ visor: Visor?) {
-        ventanasDelMac(lista: visor.map { [describir($0)] } ?? [])
+        // El de delante y, detras, los que se dejaron abiertos (el agente los
+        // cierra o los trae por su numero).
+        let detras = visor == nil ? [] : Navegacion.compartida.abiertos.reversed().map(\.visor).filter { $0.id != visor?.id }
+        let todos = (visor.map { [$0] } ?? []) + detras
+        contadas = todos.map(\.id)
+        ventanasDelMac(lista: todos.map(describir))
     }
+
+    /// Los `id` de lo contado, en su orden.
+    private(set) static var contadas: [String] = []
 
     static func titulo(_ v: Visor) -> String { describir(v).titulo }
 

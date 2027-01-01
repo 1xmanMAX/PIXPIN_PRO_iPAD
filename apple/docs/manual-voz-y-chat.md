@@ -290,7 +290,30 @@ El flujo **`voz.yml`** del repositorio del iPad hace los puntos 1 y 2 en un Mac 
 
 ---
 
-## 11. Créditos obligatorios
+## 11. Conversar deprisa (build 101)
+
+Lo que hace que la charla conteste enseguida, por orden de lo que ahorra:
+
+1. **El modelo**: hablando contesta el rápido del proveedor elegido (Haiku en Claude, Flash en DeepSeek), sin pensar y
+   con esfuerzo bajo. «Piénsalo bien» usa el de siempre. (`agente_mac.rs`: `motor_del_agente`, `motor_rapido`.)
+2. **La conexión no se cierra** entre preguntas, y al empezar la charla se manda lo fijo (instrucciones y herramientas)
+   con `max_tokens: 0`: la nube lo deja leído y no cobra respuesta. Por eso, hablando, **las herramientas y las
+   instrucciones son siempre las mismas** (`registro::hablando`, `planificador::HABLANDO`): si cambiaran de un turno a
+   otro habría que leerlas de nuevo. Lo que cambia (dónde está, la página) va con la pregunta.
+3. **Cerrar la frase según lo que dijo**: a los 200 ms de silencio se pasa a texto lo dicho (`EventoDeOreja::Pausa`) y se
+   devuelve con `entendido(id, texto)`. Si suena acabada, se cierra a unos 420 ms; si acaba en «el», «de», «y»…, se le
+   esperan 1.600. Sin texto, 700 como antes. Y aprende: si sigue justo después, espera algo más la próxima vez.
+4. **Seguir hablando antes de que conteste** no pierde la primera mitad: se corta lo pedido y se juntan las dos.
+5. **Sin foto si hay texto**: con la página escrita no se manda la captura, salvo que pregunte por una figura.
+6. **La voz** arranca con las primeras seis palabras (o la primera coma).
+
+**Dónde está**: cada turno lleva la pantalla, el documento, su página y el chat (`PildoraMac::donde`). El texto de la
+página va si pregunta por ello o si en Ajustes se permiten los documentos en la nube; con «no», nunca.
+
+**Manejar la app**: «siguiente página», «baja», «acerca», «vuelve», «modo oscuro»… se hacen sin modelo
+(`manejo_dicho`, frase entera o nada); dicho de otra manera, el modelo usa `manejar_app`.
+
+## 12. Créditos obligatorios
 
 En «Licencias» de cada app:
 
@@ -304,7 +327,7 @@ se tratan en el aparato.
 
 ---
 
-## 12. Sin decidir
+## 13. Sin decidir
 
 - Si las voces copiadas se sincronizan entre aparatos.
 - La versión grande de Pokka (497 MB): suena mejor según sus autores, pero no se ha probado aquí.

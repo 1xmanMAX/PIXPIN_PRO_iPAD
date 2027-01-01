@@ -235,12 +235,12 @@ pub fn hasta_donde_decir(texto: String, primera: bool) -> u32 {
     let hasta = |k: usize| texto[..c[k].0 + c[k].1.len_utf8()].encode_utf16().count() as u32;
     let util = |k: usize| texto[..c[k].0].chars().any(char::is_alphanumeric);
     if primera {
-        // La primera pausa que haya; sin ninguna, a las nueve palabras.
+        // La primera pausa que haya; sin ninguna, a las seis palabras.
         if let Some(k) = (0..c.len()).find(|&k| util(k) && (acaba(k) || (pausa(k) && palabras(c[k].0) >= 2))) {
             return hasta(k);
         }
         return match (0..c.len()).rfind(|&k| c[k].1.is_whitespace()) {
-            Some(k) if palabras(c[k].0) >= 9 => hasta(k),
+            Some(k) if palabras(c[k].0) >= 6 => hasta(k),
             _ => 0,
         };
     }

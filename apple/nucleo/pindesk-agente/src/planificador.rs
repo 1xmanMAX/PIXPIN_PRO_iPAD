@@ -229,6 +229,19 @@ pub const MAX_TOKENS: u32 = 1024;
 /// …y tras hacer algo que se ve, cuando solo queda decir «Listo.».
 pub const MAX_TOKENS_TRAS_ACTUAR: u32 = 400;
 
+/// Hablando: dos o tres frases y, si pide que se lo expliquen, unas pocas mas.
+pub const MAX_TOKENS_HABLANDO: u32 = 500;
+
+/// **Las instrucciones de la conversacion hablada**, detras de las de siempre
+/// (son fijas: la nube las recuerda de un turno a otro y contesta antes).
+pub const HABLANDO: &str = "Ahora estáis hablando en voz alta, como dos personas. Esto manda sobre lo de arriba:\n\
+- Ve directo: la primera frase ya es la respuesta, corta (menos de diez palabras si se puede). En total, una o dos frases; tres o cuatro solo si pide que se lo expliques o que sigas. Nada de repetir la pregunta, de presentarte ni de «¿algo más?».\n\
+- Habla como se habla: sin listas, títulos, símbolos, rutas ni enlaces; las fórmulas y las unidades, dichas con palabras. Lo largo, lo esencial primero y ofrece seguir en media frase.\n\
+- Con cada cosa que dice va una nota con dónde está en la app (la pantalla, el documento y su página). «Esto», «aquí», «esta página» es eso: contesta con lo que trae la nota. Si trae lo que hace falta, no uses ninguna acción para mirarlo otra vez. Solo si de verdad hay que ver una figura o algo que no viene escrito, ver_pantalla.\n\
+- No leas la nota en voz alta ni digas que existe.\n\
+- Moverse y manejar la app es con manejar_app, abrir_documento, abrir_chat, abrir_pantalla, ir_a_pagina y cerrar_ventana: hazlo y di como mucho «Listo».\n\
+- Te llega lo que entendió el micrófono: si algo suena raro, piensa qué quiso decir. Si de verdad no se entiende, pregunta en cinco palabras.\n";
+
 /// Lo que se le dice al modelo cuando ya no debe hacer nada mas.
 pub const SOLO_HABLAR: &str = "No hagas nada más en este turno: algo falló, falta un dato o el usuario dijo que no. Cuéntale en una frase corta qué pasó o pregúntale lo que falta; no lo intentes otra vez por tu cuenta.";
 
@@ -283,6 +296,21 @@ Reglas:\n\
         }
     }
     s
+}
+
+/// **Lo que va igual en todos los turnos hablados**: las instrucciones y las
+/// acciones. Para mandarlo antes de que hable ([`Modelo`] lo tendra leido).
+pub fn lo_fijo_hablando(app: &dyn App, ve_imagenes: bool) -> (String, Vec<Herramienta>) {
+    let mut s = sistema(app);
+    if ve_imagenes {
+        s.push_str(crate::vista_precisa::REGLAS);
+    }
+    s.push_str(HABLANDO);
+    let h = registro::hablando(app, false)
+        .into_iter()
+        .filter(|h| ve_imagenes || !registro::DE_LA_VISTA.contains(&h.nombre.as_str()))
+        .collect();
+    (s, h)
 }
 
 /// Los argumentos de una llamada: el JSON (o vacio); `None` si esta roto.
@@ -416,7 +444,8 @@ pub fn turno(
         _ => pedido.to_string(),
     };
     // **Estudio**: el tema que dijo de este documento, recordado.
-    let estudio = !o.entera && agente.estudio.activo_en(clase_delante);
+    // Hablando no: sus instrucciones son otras (y fijas).
+    let estudio = !o.entera && !o.de_voz && agente.estudio.activo_en(clase_delante);
     let mas = estudio && crate::estudio::pide_mas(pedido);
     if estudio {
         agente.estudio.oir(clave.as_deref(), pedido);
@@ -470,7 +499,12 @@ pub fn turno(
             crate::estudio::pide_repaso(pedido),
         ));
     }
-    let tope_normal = if estudio {
+    if o.de_voz {
+        base.push_str(HABLANDO);
+    }
+    let tope_normal = if o.de_voz {
+        MAX_TOKENS_HABLANDO
+    } else if estudio {
         crate::estudio::max_tokens(mas)
     } else {
         MAX_TOKENS
@@ -484,7 +518,7 @@ pub fn turno(
         let herramientas = if solo_hablar {
             Vec::new()
         } else {
-            registro::de_la_vuelta(app, pedido, todas)
+            if o.de_voz { registro::hablando(app, todas) } else { registro::de_la_vuelta(app, pedido, todas) }
                 .into_iter()
                 .filter(|h| o.ve_imagenes || !registro::DE_LA_VISTA.contains(&h.nombre.as_str()))
                 .collect()

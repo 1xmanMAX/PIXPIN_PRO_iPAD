@@ -555,6 +555,14 @@ impl Oreja {
         }
     }
 
+    /// **El silencio que cierra esta frase**, segun lo que se entendio en la
+    /// pausa `id` (si ya siguio hablando no vale).
+    pub fn esperar(&mut self, id: u32, ms: i64) {
+        if id == self.id_pausa && self.pausa_dicha && self.vad.hablando() {
+            self.vad.callado_ms = ms;
+        }
+    }
+
     /// Si se esta oyendo una frase.
     pub fn hablando(&self) -> bool {
         self.vad.hablando()

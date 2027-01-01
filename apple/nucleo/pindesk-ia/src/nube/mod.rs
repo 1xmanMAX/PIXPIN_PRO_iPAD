@@ -431,6 +431,7 @@ impl std::fmt::Debug for MotorNube {
             .field("proveedor", &self.proveedor)
             .field("clave", &claves::enmascarar(&self.clave))
             .field("url", &self.url)
+            .field("modelo", &self.modelo)
             .field("por_el_servidor", &self.por_el_servidor)
             .finish()
     }
@@ -666,6 +667,39 @@ impl MotorNube {
             c["model"] = Value::String(m.into());
         }
         c
+    }
+
+    /// **Que la nube tenga ya leido lo fijo** (las instrucciones y las
+    /// herramientas de `p`) y la conexion abierta, antes de la primera
+    /// pregunta. No escribe nada, asi que no contesta ni cobra respuesta. Con
+    /// DeepSeek (que recuerda solo) y por el servidor, solo abre la conexion.
+    pub fn calentar(&self, p: &Peticion) {
+        if self.proveedor != Proveedor::Claude || self.por_el_servidor {
+            if !self.por_el_servidor {
+                comprobar(self.proveedor, &self.clave);
+            }
+            return;
+        }
+        let mut c = self.cuerpo(p);
+        c["max_tokens"] = Value::from(0);
+        // Sin ella no se admite `stream`.
+        if let Some(o) = c.as_object_mut() {
+            o.remove("stream");
+        }
+        // Lo que se recuerda acaba en las instrucciones, no en el relleno.
+        if let Some(b) = c.pointer_mut("/messages/0/content/0").and_then(Value::as_object_mut) {
+            b.remove("cache_control");
+        }
+        let Ok(cuerpo) = serde_json::to_vec(&c) else { return };
+        let mut cabeceras = self.cabeceras();
+        let betas = claude::betas_de(&c);
+        if !betas.is_empty() {
+            cabeceras.push(("anthropic-beta", betas.join(",")));
+        }
+        let pedido = http::Pedido { url: &self.url, cabeceras, cuerpo: &cuerpo };
+        if let Err(e) = http::enviar(&pedido, &mut |_| Seguir::Si) {
+            tracing::debug!(?e, "asistente: no se pudo preparar la conversacion");
+        }
     }
 
     fn recordar(&self, id: &str, v: Value) {

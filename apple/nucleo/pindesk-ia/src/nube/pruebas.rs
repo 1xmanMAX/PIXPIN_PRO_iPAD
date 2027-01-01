@@ -1400,6 +1400,26 @@ fn un_turno_simple_no_piensa_en_la_nube() {
     }
 }
 
+/// **Preparar la conversacion**: lo mismo fijo que mandara la primera pregunta
+/// (modelo, esfuerzo, herramientas e instrucciones, con su punto de memoria) y
+/// sin pedir respuesta.
+#[test]
+fn calentar_manda_lo_fijo_y_no_pide_respuesta() {
+    let s = servidor("/v1/messages", vec![crudo(200, "{}"), crudo(200, "{}")]);
+    let m = claude(&s.url).ligero().con_modelo(super::calidad::HAIKU);
+    let con = |t: &str| crate::motor::Peticion::nueva(vec![Mensaje::sistema("Eres el agente."), Mensaje::usuario(t)]);
+    m.calentar(&con("Hola."));
+    let c = s.recibidas.lock().unwrap()[0].cuerpo.clone();
+    let real = m.cuerpo(&con("¿Que pagina es?"));
+    for k in ["model", "system", "tools", "thinking", "output_config"] {
+        assert_eq!(c[k], real[k], "{k}");
+    }
+    assert_eq!(c["max_tokens"], json!(0));
+    assert!(c.get("stream").is_none(), "con max_tokens 0 no se admite");
+    assert!(c["messages"][0]["content"][0].get("cache_control").is_none());
+    assert_eq!(c["system"][0]["cache_control"]["type"], "ephemeral");
+}
+
 /// **La web en vivo** (20-oct-2026): con la clave guardada por la app
 /// (DPAPI; nunca se imprime) y Haiku, una pregunta que solo se contesta
 /// buscando. Dice si la API acepto las herramientas web y si busco.

@@ -79,7 +79,9 @@ final class ManosDelAsistente: AppIa, @unchecked Sendable {
         let nucleo = self.nucleo
         return esperar(Optional("PinDesk no contestó"), tope: 120) { responder in
             Task { @MainActor in
-                if let hacer = PedidosDelAsistente.hacer {
+                if let hecho = ManejarLaApp.atender(json) {
+                    responder(hecho)
+                } else if let hacer = PedidosDelAsistente.hacer {
                     responder(await hacer(json))
                 } else if ManosDelAsistente.esDeTareas(json) {
                     responder(await ManosDelAsistente.hacerAqui(json, nucleo: nucleo))

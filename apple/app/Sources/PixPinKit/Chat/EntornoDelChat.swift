@@ -43,10 +43,11 @@ struct EntornoDelChat: View {
         if apariencia.nueva {
             ZStack {
                 VistaChat(almacen: almacen, chat: chat, alVolver: alVolver, conIa: false,
-                          aLaIa: hayIa ? irALaIa : nil)
+                          aLaIa: hayIa ? irALaIa : nil, aTareas: { lado = .tareas })
                     .modifier(LadoALaVista(si: lado == .chat))
                 if conLaIa || lado == .ia {
-                    VistaChat(almacen: almacen, chat: chat, alVolver: alVolver, conIa: true, activo: lado == .ia, irEnLaIa: $irEnLaIa)
+                    VistaChat(almacen: almacen, chat: chat, alVolver: alVolver, conIa: true, activo: lado == .ia, irEnLaIa: $irEnLaIa,
+                              aTareas: { lado = .tareas })
                         .modifier(LadoALaVista(si: lado == .ia))
                 }
                 if lado == .tareas {

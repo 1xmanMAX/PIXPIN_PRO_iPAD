@@ -726,6 +726,13 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 public protocol AgenteMacProtocol: AnyObject, Sendable {
     
     /**
+     * **Prepara la conversacion** antes de que hable: la conexion abierta y
+     * las instrucciones ya leidas por la nube, para que la primera respuesta
+     * no tarde mas que las demas. Bloquea lo que tarde la red.
+     */
+    func calentar(ajustes: AjustesIa, pildora: PildoraMac) 
+    
+    /**
      * Olvida lo hablado (la barra se cerro).
      */
     func olvidar() 
@@ -809,6 +816,21 @@ open class AgenteMac: AgenteMacProtocol, @unchecked Sendable {
 
     
 
+    
+    /**
+     * **Prepara la conversacion** antes de que hable: la conexion abierta y
+     * las instrucciones ya leidas por la nube, para que la primera respuesta
+     * no tarde mas que las demas. Bloquea lo que tarde la red.
+     */
+open func calentar(ajustes: AjustesIa, pildora: PildoraMac)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_agentemac_calentar(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeAjustesIa_lower(ajustes),
+        FfiConverterTypePildoraMac_lower(pildora),uniffiCallStatus
+    )
+}
+}
     
     /**
      * Olvida lo hablado (la barra se cerro).
@@ -25993,6 +26015,12 @@ public func FfiConverterTypeOidoTiny_lower(_ value: OidoTiny) -> UInt64 {
 public protocol OrejaDeLlamadaProtocol: AnyObject, Sendable {
     
     /**
+     * **Lo entendido en la pausa `id`**: si la frase suena acabada se cierra
+     * enseguida; si se quedo a medias («abre el…»), se le espera.
+     */
+    func entendido(id: UInt32, texto: String) 
+    
+    /**
      * **Audio nuevo** (16 kHz, mono) que acaba en `ahora_ms`. `ia_hablando`:
      * suena su voz; `interrumpible`: se la puede cortar.
      */
@@ -26069,6 +26097,20 @@ public static func nueva(sensibilidad: UInt8, altavoz: Bool) -> OrejaDeLlamada  
 }
     
 
+    
+    /**
+     * **Lo entendido en la pausa `id`**: si la frase suena acabada se cierra
+     * enseguida; si se quedo a medias («abre el…»), se le espera.
+     */
+open func entendido(id: UInt32, texto: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_orejadellamada_entendido(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(id),
+        FfiConverterString.lower(texto),uniffiCallStatus
+    )
+}
+}
     
     /**
      * **Audio nuevo** (16 kHz, mono) que acaba en `ahora_ms`. `ia_hablando`:
@@ -26929,6 +26971,17 @@ public protocol PildoraMac: AnyObject, Sendable {
      */
     func mirar()  -> FotoDeLaApp?
     
+    /**
+     * **Donde esta el usuario ahora mismo**, en palabras.
+     */
+    func donde()  -> SitioDelUsuario
+    
+    /**
+     * Se pone a consultar algo que no se ve y va a tardar: para que no haya
+     * un silencio raro al hablar.
+     */
+    func mirando() 
+    
 }
 /**
  * **La barra del agente**, vista por el agente: sus preguntas, lo que va
@@ -27033,6 +27086,30 @@ open func mirar() -> FotoDeLaApp?  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * **Donde esta el usuario ahora mismo**, en palabras.
+     */
+open func donde() -> SitioDelUsuario  {
+    return try!  FfiConverterTypeSitioDelUsuario_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_pildoramac_donde(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Se pone a consultar algo que no se ve y va a tardar: para que no haya
+     * un silencio raro al hablar.
+     */
+open func mirando()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_pildoramac_mirando(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
 }
     
 
@@ -27149,6 +27226,50 @@ fileprivate struct UniffiCallbackInterfacePildoraMac {
 
             
             let writeReturn = { uniffiOutReturn.pointee = FfiConverterOptionTypeFotoDeLaApp.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        donde: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> SitioDelUsuario in
+                guard let uniffiObj = try? FfiConverterTypePildoraMac.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.donde(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterTypeSitioDelUsuario_lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        mirando: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypePildoraMac.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.mirando(
+                )
+            }
+
+            
+            let writeReturn = { () }
             uniffiTraitInterfaceCall(
                 callStatus: uniffiCallStatus,
                 makeCall: makeCall,
@@ -72337,6 +72458,86 @@ public func FfiConverterTypeSitioDelAbanico_lower(_ value: SitioDelAbanico) -> R
 
 
 /**
+ * **Donde esta el usuario en la app**: lo que se le dice al modelo en cada
+ * turno, para que «esto» y «aqui» se entiendan sin tener que mirar.
+ */
+public struct SitioDelUsuario: Equatable, Hashable {
+    /**
+     * «El PDF «Contrato», página 3 de 20, del chat «Obra»».
+     */
+    public var sitio: String
+    /**
+     * Lo que se lee delante (la pagina del documento).
+     */
+    public var texto: String
+    /**
+     * Lo que tiene seleccionado.
+     */
+    public var elegido: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * «El PDF «Contrato», página 3 de 20, del chat «Obra»».
+         */sitio: String, 
+        /**
+         * Lo que se lee delante (la pagina del documento).
+         */texto: String, 
+        /**
+         * Lo que tiene seleccionado.
+         */elegido: String) {
+        self.sitio = sitio
+        self.texto = texto
+        self.elegido = elegido
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SitioDelUsuario: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSitioDelUsuario: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SitioDelUsuario {
+        return
+            try SitioDelUsuario(
+                sitio: FfiConverterString.read(from: &buf), 
+                texto: FfiConverterString.read(from: &buf), 
+                elegido: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SitioDelUsuario, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.sitio, into: &buf)
+        FfiConverterString.write(value.texto, into: &buf)
+        FfiConverterString.write(value.elegido, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSitioDelUsuario_lift(_ buf: RustBuffer) throws -> SitioDelUsuario {
+    return try FfiConverterTypeSitioDelUsuario.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSitioDelUsuario_lower(_ value: SitioDelUsuario) -> RustBuffer {
+    return FfiConverterTypeSitioDelUsuario.lower(value)
+}
+
+
+/**
  * **Lo anotado de un visor en un chat de la nube**: la carpeta de datos,
  * el chat (el id que viaja) y la clave de lo anotado (el codigo del
  * adjunto, `anot-<uid>…`, o la referencia de un lienzo,
@@ -81934,9 +82135,11 @@ public enum EventoDeOreja: Equatable, Hashable {
      */
     case empieza
     /**
-     * Una pausa a media frase.
+     * Una pausa a media frase, con lo dicho hasta ahi: se pasa a texto ya y se
+     * dice en [`OrejaDeLlamada::entendido`].
      */
-    case pausa
+    case pausa(id: UInt32, wav: Data
+    )
     /**
      * Tras la pausa, siguio hablando.
      */
@@ -81989,7 +82192,8 @@ public struct FfiConverterTypeEventoDeOreja: FfiConverterRustBuffer {
         
         case 1: return .empieza
         
-        case 2: return .pausa
+        case 2: return .pausa(id: try FfiConverterUInt32.read(from: &buf), wav: try FfiConverterData.read(from: &buf)
+        )
         
         case 3: return .sigue
         
@@ -82018,9 +82222,11 @@ public struct FfiConverterTypeEventoDeOreja: FfiConverterRustBuffer {
             writeInt(&buf, Int32(1))
         
         
-        case .pausa:
+        case let .pausa(id,wav):
             writeInt(&buf, Int32(2))
-        
+            FfiConverterUInt32.write(id, into: &buf)
+            FfiConverterData.write(wav, into: &buf)
+            
         
         case .sigue:
             writeInt(&buf, Int32(3))
@@ -108609,6 +108815,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_zona_al_chat() != 3074) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_agentemac_calentar() != 25340) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_agentemac_olvidar() != 22303) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -108631,6 +108840,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_pildoramac_mirar() != 52858) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_pildoramac_donde() != 41303) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_pildoramac_mirando() != 34202) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_corteia_cancelar() != 6449) {
@@ -109405,6 +109620,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_llamadaia_terminada() != 59106) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_orejadellamada_entendido() != 41093) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_orejadellamada_trozo() != 63236) {

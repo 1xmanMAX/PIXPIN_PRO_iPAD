@@ -285,6 +285,9 @@ public final class Navegacion: ObservableObject {
     /// Cierra los que no se ven.
     public func cerrarEscondidos() { abiertos.removeAll { $0.id != visor?.id } }
 
+    /// Cierra uno de los que se dejaron abiertos.
+    func cerrar(escondido id: String) { abiertos.removeAll { $0.id == id && $0.id != visor?.id } }
+
     private func pasar(a otro: Visor?) {
         guard let v = visor, v.puedeQuedar, let i = abiertos.firstIndex(where: { $0.id == v.id }) else { return visor = otro }
         abiertos[i].queda = true
