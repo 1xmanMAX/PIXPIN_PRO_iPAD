@@ -1425,7 +1425,7 @@ mod en_lookup_tests {
     fn lookup(word: &str) -> Option<String> {
         static FE: OnceLock<PokkaFrontend> = OnceLock::new();
         let fe = FE.get_or_init(|| {
-            let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../pokka/frontend");
+            let dir = std::env::var("POKKA_PRUEBA").unwrap();
             PokkaFrontend::from_bundle_dir(dir).unwrap()
         });
         fe.lookup_en_word(word, fe.en_us().unwrap(), None, None)
@@ -1433,6 +1433,9 @@ mod en_lookup_tests {
 
     #[test]
     fn contraction_suffixes_attach_in_order() {
+        if std::env::var("POKKA_PRUEBA").is_err() {
+            return;
+        }
         let cat = lookup("cat").unwrap();
         assert_eq!(lookup("cat's"), Some(format!("{cat}s")));
         assert_eq!(lookup("Cat's'd"), Some(format!("{cat}sd")));
@@ -1441,6 +1444,9 @@ mod en_lookup_tests {
 
     #[test]
     fn stacked_contractions_do_not_overflow_the_stack() {
+        if std::env::var("POKKA_PRUEBA").is_err() {
+            return;
+        }
         // 256 KiB of stack, well below the 1 MiB that browsers give WASM.
         std::thread::Builder::new()
             .stack_size(256 * 1024)

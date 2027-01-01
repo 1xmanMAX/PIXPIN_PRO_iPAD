@@ -2,6 +2,23 @@
 
 use super::{gelu_exact, sigmoid, silu};
 
+/// PinDesk: `SDOT` (Armv8.2 dotprod). La de `std::arch` aun no es estable en
+/// nuestro Rust: la misma instruccion, a mano.
+#[inline]
+#[target_feature(enable = "dotprod")]
+unsafe fn sdot(
+    mut a: std::arch::aarch64::int32x4_t,
+    b: std::arch::aarch64::int8x16_t,
+    c: std::arch::aarch64::int8x16_t,
+) -> std::arch::aarch64::int32x4_t {
+    std::arch::asm!(
+        "sdot {a:v}.4s, {b:v}.16b, {c:v}.16b",
+        a = inout(vreg) a, b = in(vreg) b, c = in(vreg) c,
+        options(pure, nomem, nostack, preserves_flags)
+    );
+    a
+}
+
 #[inline]
 pub(super) unsafe fn dot_f32_neon(a: &[f32], b: &[f32]) -> f32 {
     use std::arch::aarch64::*;
@@ -597,25 +614,25 @@ pub(super) unsafe fn matvec_q8_64_sdot_range(
             let xv3 = vld1q_s8(px.add(off + 48));
 
             // Interleave 4 rows × 2 independent accumulators so all NEON pipes run at full IPC.
-            let mut a0 = vdotq_s32(vdupq_n_s32(0), vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p0.add(off)), flip)), xv0);
-            let mut a1 = vdotq_s32(vdupq_n_s32(0), vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p1.add(off)), flip)), xv0);
-            let mut a2 = vdotq_s32(vdupq_n_s32(0), vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p2.add(off)), flip)), xv0);
-            let mut a3 = vdotq_s32(vdupq_n_s32(0), vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p3.add(off)), flip)), xv0);
+            let mut a0 = sdot(vdupq_n_s32(0), vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p0.add(off)), flip)), xv0);
+            let mut a1 = sdot(vdupq_n_s32(0), vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p1.add(off)), flip)), xv0);
+            let mut a2 = sdot(vdupq_n_s32(0), vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p2.add(off)), flip)), xv0);
+            let mut a3 = sdot(vdupq_n_s32(0), vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p3.add(off)), flip)), xv0);
 
-            let mut b0_acc = vdotq_s32(vdupq_n_s32(0), vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p0.add(off + 16)), flip)), xv1);
-            let mut b1_acc = vdotq_s32(vdupq_n_s32(0), vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p1.add(off + 16)), flip)), xv1);
-            let mut b2_acc = vdotq_s32(vdupq_n_s32(0), vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p2.add(off + 16)), flip)), xv1);
-            let mut b3_acc = vdotq_s32(vdupq_n_s32(0), vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p3.add(off + 16)), flip)), xv1);
+            let mut b0_acc = sdot(vdupq_n_s32(0), vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p0.add(off + 16)), flip)), xv1);
+            let mut b1_acc = sdot(vdupq_n_s32(0), vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p1.add(off + 16)), flip)), xv1);
+            let mut b2_acc = sdot(vdupq_n_s32(0), vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p2.add(off + 16)), flip)), xv1);
+            let mut b3_acc = sdot(vdupq_n_s32(0), vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p3.add(off + 16)), flip)), xv1);
 
-            a0 = vdotq_s32(a0, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p0.add(off + 32)), flip)), xv2);
-            a1 = vdotq_s32(a1, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p1.add(off + 32)), flip)), xv2);
-            a2 = vdotq_s32(a2, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p2.add(off + 32)), flip)), xv2);
-            a3 = vdotq_s32(a3, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p3.add(off + 32)), flip)), xv2);
+            a0 = sdot(a0, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p0.add(off + 32)), flip)), xv2);
+            a1 = sdot(a1, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p1.add(off + 32)), flip)), xv2);
+            a2 = sdot(a2, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p2.add(off + 32)), flip)), xv2);
+            a3 = sdot(a3, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p3.add(off + 32)), flip)), xv2);
 
-            b0_acc = vdotq_s32(b0_acc, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p0.add(off + 48)), flip)), xv3);
-            b1_acc = vdotq_s32(b1_acc, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p1.add(off + 48)), flip)), xv3);
-            b2_acc = vdotq_s32(b2_acc, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p2.add(off + 48)), flip)), xv3);
-            b3_acc = vdotq_s32(b3_acc, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p3.add(off + 48)), flip)), xv3);
+            b0_acc = sdot(b0_acc, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p0.add(off + 48)), flip)), xv3);
+            b1_acc = sdot(b1_acc, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p1.add(off + 48)), flip)), xv3);
+            b2_acc = sdot(b2_acc, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p2.add(off + 48)), flip)), xv3);
+            b3_acc = sdot(b3_acc, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p3.add(off + 48)), flip)), xv3);
 
             let p01 = vpaddq_s32(vaddq_s32(a0, b0_acc), vaddq_s32(a1, b1_acc));
             let p23 = vpaddq_s32(vaddq_s32(a2, b2_acc), vaddq_s32(a3, b3_acc));
@@ -652,10 +669,10 @@ pub(super) unsafe fn matvec_q8_64_sdot_range(
         for g in 0..ng {
             let off = g * 64;
             let mut acc = vdupq_n_s32(0);
-            acc = vdotq_s32(acc, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p.add(off)), flip)), vld1q_s8(px.add(off)));
-            acc = vdotq_s32(acc, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p.add(off + 16)), flip)), vld1q_s8(px.add(off + 16)));
-            acc = vdotq_s32(acc, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p.add(off + 32)), flip)), vld1q_s8(px.add(off + 32)));
-            acc = vdotq_s32(acc, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p.add(off + 48)), flip)), vld1q_s8(px.add(off + 48)));
+            acc = sdot(acc, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p.add(off)), flip)), vld1q_s8(px.add(off)));
+            acc = sdot(acc, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p.add(off + 16)), flip)), vld1q_s8(px.add(off + 16)));
+            acc = sdot(acc, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p.add(off + 32)), flip)), vld1q_s8(px.add(off + 32)));
+            acc = sdot(acc, vreinterpretq_s8_u8(veorq_u8(vld1q_u8(p.add(off + 48)), flip)), vld1q_s8(px.add(off + 48)));
             let xs = *x_gsums.get_unchecked(g);
             let sx = *x_scales.get_unchecked(g);
             tot += *s.add(g) * (sx * (vaddvq_s32(acc) as f32) + 128.0 * xs) + *b.add(g) * xs;
@@ -750,25 +767,25 @@ pub(super) unsafe fn matmul_small_t_q8_64_sdot_range(
                 let xv2 = vld1q_s8(xptr.add(32));
                 let xv3 = vld1q_s8(xptr.add(48));
 
-                let mut a0 = vdotq_s32(vdupq_n_s32(0), w0_0, xv0);
-                let mut a1 = vdotq_s32(vdupq_n_s32(0), w1_0, xv0);
-                let mut a2 = vdotq_s32(vdupq_n_s32(0), w2_0, xv0);
-                let mut a3 = vdotq_s32(vdupq_n_s32(0), w3_0, xv0);
+                let mut a0 = sdot(vdupq_n_s32(0), w0_0, xv0);
+                let mut a1 = sdot(vdupq_n_s32(0), w1_0, xv0);
+                let mut a2 = sdot(vdupq_n_s32(0), w2_0, xv0);
+                let mut a3 = sdot(vdupq_n_s32(0), w3_0, xv0);
 
-                let mut b0a = vdotq_s32(vdupq_n_s32(0), w0_1, xv1);
-                let mut b1a = vdotq_s32(vdupq_n_s32(0), w1_1, xv1);
-                let mut b2a = vdotq_s32(vdupq_n_s32(0), w2_1, xv1);
-                let mut b3a = vdotq_s32(vdupq_n_s32(0), w3_1, xv1);
+                let mut b0a = sdot(vdupq_n_s32(0), w0_1, xv1);
+                let mut b1a = sdot(vdupq_n_s32(0), w1_1, xv1);
+                let mut b2a = sdot(vdupq_n_s32(0), w2_1, xv1);
+                let mut b3a = sdot(vdupq_n_s32(0), w3_1, xv1);
 
-                a0 = vdotq_s32(a0, w0_2, xv2);
-                a1 = vdotq_s32(a1, w1_2, xv2);
-                a2 = vdotq_s32(a2, w2_2, xv2);
-                a3 = vdotq_s32(a3, w3_2, xv2);
+                a0 = sdot(a0, w0_2, xv2);
+                a1 = sdot(a1, w1_2, xv2);
+                a2 = sdot(a2, w2_2, xv2);
+                a3 = sdot(a3, w3_2, xv2);
 
-                b0a = vdotq_s32(b0a, w0_3, xv3);
-                b1a = vdotq_s32(b1a, w1_3, xv3);
-                b2a = vdotq_s32(b2a, w2_3, xv3);
-                b3a = vdotq_s32(b3a, w3_3, xv3);
+                b0a = sdot(b0a, w0_3, xv3);
+                b1a = sdot(b1a, w1_3, xv3);
+                b2a = sdot(b2a, w2_3, xv3);
+                b3a = sdot(b3a, w3_3, xv3);
 
                 let xs = *xg_all.get_unchecked(ti * ng + g);
                 let sx = *xs_all.get_unchecked(ti * ng + g);
@@ -810,10 +827,10 @@ pub(super) unsafe fn matmul_small_t_q8_64_sdot_range(
             let qb = *b.add(g);
             for (ti, slot) in tot.iter_mut().enumerate().take(t) {
                 let xptr = px.add(ti * in_dim + off);
-                let mut acc = vdotq_s32(vdupq_n_s32(0), w0, vld1q_s8(xptr));
-                acc = vdotq_s32(acc, w1, vld1q_s8(xptr.add(16)));
-                acc = vdotq_s32(acc, w2, vld1q_s8(xptr.add(32)));
-                acc = vdotq_s32(acc, w3, vld1q_s8(xptr.add(48)));
+                let mut acc = sdot(vdupq_n_s32(0), w0, vld1q_s8(xptr));
+                acc = sdot(acc, w1, vld1q_s8(xptr.add(16)));
+                acc = sdot(acc, w2, vld1q_s8(xptr.add(32)));
+                acc = sdot(acc, w3, vld1q_s8(xptr.add(48)));
                 let xs = *xg_all.get_unchecked(ti * ng + g);
                 let sx = *xs_all.get_unchecked(ti * ng + g);
                 *slot += sc * (sx * (vaddvq_s32(acc) as f32) + 128.0 * xs) + qb * xs;

@@ -48,7 +48,7 @@ mod imp {
     }
 
     /// Parse a Linux kernel cpulist string such as `"0-3,8,10-11"` into sorted unique CPU IDs.
-    #[cfg(any(target_os = "linux", test))]
+    #[cfg(any(target_os = "linux", target_os = "android", test))]
     pub(super) fn parse_cpulist(spec: &str) -> Vec<usize> {
         let mut cpus = Vec::new();
         for part in spec.trim().split(',') {
@@ -74,7 +74,7 @@ mod imp {
 
     /// Given `(cpu_id, score)` pairs (capacity or max frequency), return the P-core CPU IDs if
     /// the machine is genuinely heterogeneous (`min < 85% of max`), or `None` if homogeneous.
-    #[cfg(any(target_os = "linux", test))]
+    #[cfg(any(target_os = "linux", target_os = "android", test))]
     pub(super) fn select_hybrid_p_cpus(scored: &[(usize, u64)]) -> Option<Vec<usize>> {
         if scored.len() < 2 {
             return None;
@@ -99,7 +99,7 @@ mod imp {
     }
 
     /// Count unique physical cores represented in `cpus`, collapsing SMT sibling pairs.
-    #[cfg(any(target_os = "linux", test))]
+    #[cfg(any(target_os = "linux", target_os = "android", test))]
     pub(super) fn count_physical_cores(cpus: &[usize], sibling_groups: &[Vec<usize>]) -> usize {
         if cpus.is_empty() {
             return 0;
@@ -154,13 +154,13 @@ mod imp {
         }
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     struct LinuxPCores {
         physical_count: usize,
         logical_cpus: Vec<usize>,
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     fn linux_allowed_cpus() -> Option<Vec<usize>> {
         extern "C" {
             fn sched_getaffinity(pid: i32, cpusetsize: usize, mask: *mut u8) -> i32;
@@ -188,7 +188,7 @@ mod imp {
         }
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     fn linux_p_cores() -> Option<&'static LinuxPCores> {
         static P_CORES: OnceLock<Option<LinuxPCores>> = OnceLock::new();
         P_CORES
@@ -276,12 +276,12 @@ mod imp {
             .as_ref()
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     fn detect_p_cores() -> Option<usize> {
         linux_p_cores().map(|p| p.physical_count.min(8))
     }
 
-    #[cfg(not(any(target_vendor = "apple", target_os = "linux")))]
+    #[cfg(not(any(target_vendor = "apple", target_os = "linux", target_os = "android")))]
     fn detect_p_cores() -> Option<usize> {
         None
     }
@@ -297,7 +297,7 @@ mod imp {
         }
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     fn set_worker_qos(n_workers: usize) {
         extern "C" {
             fn sched_setaffinity(pid: i32, cpusetsize: usize, mask: *const u8) -> i32;
@@ -323,7 +323,7 @@ mod imp {
         }
     }
 
-    #[cfg(not(any(target_vendor = "apple", target_os = "linux")))]
+    #[cfg(not(any(target_vendor = "apple", target_os = "linux", target_os = "android")))]
     fn set_worker_qos(_n_workers: usize) {}
 
     fn desired_workers() -> usize {

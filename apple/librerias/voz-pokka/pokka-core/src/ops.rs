@@ -2213,7 +2213,9 @@ mod tests {
         lin_q8.matmul_rows_range(&x_rng, t_rng, rs, rc, &mut sub);
         for ti in 0..t_rng {
             for c in 0..rc {
-                assert!((sub[ti * rc + c] - full[ti * out_dim + rs + c]).abs() < 1e-4);
+                // PinDesk: en x86 el entero va en i8 y el trozo no (como arriba).
+                let tol = if cfg!(target_arch = "x86_64") { 0.05 } else { 1e-4 };
+                assert!((sub[ti * rc + c] - full[ti * out_dim + rs + c]).abs() < tol);
             }
         }
 

@@ -28,7 +28,7 @@ jobs:
             curl -fsSL --retry 5 "$MODELO/$f" -o "modelo/$f"
           done
       - name: Pruebas
-        run: cargo test --release --lib
+        run: POKKA_PRUEBA="$PWD/modelo" cargo test --release --lib -p voz-pokka -p pokka-core
       - name: Cuanto corre con cada numero de nucleos
         run: |
           cargo build --release --example di
