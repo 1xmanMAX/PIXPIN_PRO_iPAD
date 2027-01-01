@@ -40,6 +40,7 @@ pub mod documentos_acciones;
 pub mod hoja_a_lienzo;
 pub mod letras;
 pub mod en_la_conversacion;
+pub mod ficha_del_chat;
 pub mod memoria;
 pub mod modelos_viejos;
 pub mod ojos;

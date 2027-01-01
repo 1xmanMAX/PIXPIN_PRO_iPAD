@@ -561,25 +561,42 @@ final class ModeloReplanteo: ObservableObject {
     func exportarDxf() { exportar(r.exportarDxf(), nombre: "\(base).dxf") }
 }
 
-extension ReplanteoIPad {
-    /// **Abre el replanteo de `url`** (`nombre`: el del mensaje), a
-    /// pantalla completa. Si no se lee, se abre en su visor de siempre.
-    @MainActor
-    static func abrir(_ url: URL, nombre: String, nucleo: Nucleo) {
-        let ruta = url.path
-        Task {
-            let r = await Task.detached(priority: .userInitiated) { try? nucleo.abrirReplanteo(ruta: ruta, nombre: nombre) }.value
-            guard let r else {
-                return Navegacion.compartida.abrirFichero(url, titulo: nombre, sinReplanteo: true)
-            }
-            let m = ModeloReplanteo(r: r, nombre: nombre, url: url, nucleo: nucleo)
-            _ = ArribaUIKit.presentar(estilo: .fullScreen) { cerrar in
-                ReplanteoIPad(m: m) {
-                    m.cerrar()
-                    cerrar()
+/// **El visor de los puntos** de un levantamiento: uno mas de la app, que se
+/// deja abierto con los otros (`Raiz/VisoresAbiertos.swift`) y se saca a otra
+/// ventana en el iPad. Si no se lee como puntos, se abre en su visor de siempre.
+struct VisorDePuntos: View {
+    let url: URL
+    let titulo: String
+    let nucleo: Nucleo
+    @EnvironmentObject private var nav: Navegacion
+    @State private var modelo: ModeloReplanteo?
+
+    var body: some View {
+        Group {
+            if let modelo {
+                ReplanteoIPad(m: modelo)
+                    // Escondido sigue vivo: que lo apuntado quede en el disco.
+                    .onReceive(NotificationCenter.default.publisher(for: .pindeskVisorSeEsconde)) { n in
+                        if n.object as? String == Visor.puntos(url: url, titulo: titulo).id { modelo.guardarYa() }
+                    }
+            } else {
+                VStack(spacing: 0) {
+                    BarraVisorIPad(tipo: "", icono: "scope", titulo: titulo, archivo: url.lastPathComponent) {}
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .conCierreAbajo()
-                .environmentObject(Navegacion.compartida)
+            }
+        }
+        .task {
+            guard modelo == nil else { return }
+            let (ruta, nombre, nucleo) = (url.path, titulo, self.nucleo)
+            let r = await Task.detached(priority: .userInitiated) {
+                try? nucleo.abrirReplanteo(ruta: ruta, nombre: nombre)
+            }.value
+            guard !Task.isCancelled else { return }
+            if let r {
+                modelo = ModeloReplanteo(r: r, nombre: nombre, url: url, nucleo: nucleo)
+            } else {
+                nav.abrirFichero(url, titulo: nombre, sinReplanteo: true)
             }
         }
     }
@@ -588,8 +605,7 @@ extension ReplanteoIPad {
 /// La pantalla.
 struct ReplanteoIPad: View {
     @ObservedObject var m: ModeloReplanteo
-    let cerrar: () -> Void
-    @ObservedObject private var noche = ModoNoche.compartido
+    @EnvironmentObject private var nav: Navegacion
     @Environment(\.horizontalSizeClass) private var clase
     @State private var eligiendo: Eleccion?
     @State private var porCodigo = false
@@ -606,9 +622,8 @@ struct ReplanteoIPad: View {
     /// Si se mueve el plano (entonces, a pantalla completa).
     @ObservedObject private var quietud: QuietudDelVisor
 
-    init(m: ModeloReplanteo, cerrar: @escaping () -> Void) {
+    init(m: ModeloReplanteo) {
         self.m = m
-        self.cerrar = cerrar
         _quietud = ObservedObject(wrappedValue: m.quietud)
     }
 
@@ -674,7 +689,6 @@ struct ReplanteoIPad: View {
             }
         }
         .onDisappear { m.cerrar() }
-        .preferredColorScheme(noche.activo ? .dark : nil)
     }
 
     /// **De borde a borde**: el plano llena la pantalla; la barra, los mandos
@@ -705,7 +719,6 @@ struct ReplanteoIPad: View {
             abajo
         }
         .overlay { BotonDeLimpio(quietud: quietud, puede: m.perfil == nil && m.modoVista != .perfil, opciones: rapidas,
-                                 cerrarVisor: cerrar,
                                  // Buscando, la ✕ es la de la busqueda; el teclado sube lo de abajo.
                                  cerrable: !buscador.abierto, tapado: tapadoAbajo) }
         .pantallaCompleta(quietud.moviendo)
@@ -842,8 +855,7 @@ struct ReplanteoIPad: View {
 
     /// La barra de todos los visores; compartir (exportar) siempre lo ultimo.
     private var barra: some View {
-        BarraVisorIPad(tipo: contador, icono: "scope", titulo: m.nombre, archivo: m.url.lastPathComponent,
-                       alCerrar: cerrar) {
+        BarraVisorIPad(tipo: contador, icono: "scope", titulo: m.nombre, archivo: m.url.lastPathComponent) {
             Button { m.hacer { $0.cambiarEjes() } } label: {
                 Text(m.vista.ejes).font(.system(size: 14, weight: .bold)).frame(minWidth: 38, minHeight: 38)
             }
@@ -909,20 +921,8 @@ struct ReplanteoIPad: View {
             Button { m.deshacer() } label: { Label(Lengua.t("levantamiento-deshacer"), systemImage: "arrow.uturn.backward") }
         }
         Section {
-            Button {
-                let u = m.url
-                cerrar()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                    MainActor.assumeIsolated { Navegacion.compartida.abrir(.modelo3d(url: u, titulo: u.lastPathComponent)) }
-                }
-            } label: { Label(Lengua.t("replanteo-en-3d"), systemImage: "cube") }
-            Button {
-                let u = m.url
-                cerrar()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                    MainActor.assumeIsolated { Navegacion.compartida.abrir(.vistaRapida(url: u)) }
-                }
-            } label: { Label(Lengua.t("replanteo-como-tabla"), systemImage: "tablecells") }
+            Button { nav.abrir(.modelo3d(url: m.url, titulo: m.nombre)) } label: { Label(Lengua.t("replanteo-en-3d"), systemImage: "cube") }
+            Button { nav.abrir(.vistaRapida(url: m.url)) } label: { Label(Lengua.t("replanteo-como-tabla"), systemImage: "tablecells") }
         }
     }
 

@@ -88,7 +88,20 @@ public struct VistaChat: View {
         clase == .compact ? MedidasChatCompacto.anchoBurbuja(anchoChat: anchoChat, f: f) : 560 * f
     }
 
+    /// Hablando con la IA de este chat (`EntornoDelChat`): se ve solo eso, y lo
+    /// que se escribe es para ella.
+    private let conIa: Bool
+    /// Algo pedido desde Funciones del chat.
+    @Binding private var pedida: AccionAdjuntar?
+    @ObservedObject private var apariencia = AparienciaDeLaApp.compartida
+
     public init(almacen: Almacen, chat: String, alVolver: (() -> Void)? = nil) {
+        self.init(almacen: almacen, chat: chat, alVolver: alVolver, conIa: false, pedida: .constant(nil))
+    }
+
+    init(almacen: Almacen, chat: String, alVolver: (() -> Void)?, conIa: Bool, pedida: Binding<AccionAdjuntar?>) {
+        self.conIa = conIa
+        _pedida = pedida
         self.almacen = almacen
         self.chat = chat
         self.alVolver = alVolver
@@ -129,6 +142,7 @@ public struct VistaChat: View {
     private var filas: [MensajeChat] {
         if buscador.enLista { return buscador.hallados.map(\.mensaje) }
         let todas = hechas.filas(cargados, salvo: destacado)
+        if conIa { return todas.filter(Self.esConLaIa) }
         // Con una asignatura elegida arriba, solo lo suyo (y lo recien puesto,
         // que aun no lleva la etiqueta).
         guard esDeAsignaturas, let a = asignaturaElegida else { return todas }
@@ -137,6 +151,22 @@ public struct VistaChat: View {
             return m.cuando >= asignaturaDesde
         }
     }
+
+    /// Lo que se hablo con la IA: lo suyo y lo que se le dijo.
+    static func esConLaIa(_ m: MensajeChat) -> Bool {
+        m.esDelAsistente || iaMencionaAlAsistente(texto: m.texto)
+    }
+
+    /// Lo que se escribe para la IA del chat, sin la mencion delante: aqui ya
+    /// se sabe para quien es.
+    private func comoSeVe(_ m: MensajeChat) -> MensajeChat {
+        guard conIa, !m.esDelAsistente, m.texto.lowercased().hasPrefix(Self.mencion) else { return m }
+        var x = m
+        x.texto = m.texto.dropFirst(Self.mencion.count).trimmingCharacters(in: .whitespacesAndNewlines)
+        return x
+    }
+
+    static let mencion = "@asistente"
 
     /// Lee si este es el chat «Asignaturas» y sus chips.
     private func mirarAsignaturas() async {
@@ -217,11 +247,11 @@ public struct VistaChat: View {
         conversacionDeslizable
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) { arriba }
-                    .background { BrumaDelPapel(borde: .top) }
+                    .background { bordeDelPapel(.top) }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) { abajo }
-                    .background { BrumaDelPapel(borde: .bottom) }
+                    .background { bordeDelPapel(.bottom) }
             }
         .background(PapelChat().ignoresSafeArea())
         .task {
@@ -256,6 +286,19 @@ public struct VistaChat: View {
             etiquetarLoNuevo()
         }
         .onAppear(perform: alAparecer)
+        .onChange(of: pedida) { _, a in
+            guard let a else { return }
+            pedida = nil
+            adjuntar(a)
+        }
+    }
+
+    @ViewBuilder private func bordeDelPapel(_ borde: VerticalEdge) -> some View {
+        if apariencia.nueva {
+            FundidoDelBorde(borde: borde, papel: borde == .top ? Paleta.proyectos.papelArriba : Paleta.proyectos.papelAbajo)
+        } else {
+            BrumaDelPapel(borde: borde)
+        }
     }
 
     private func alAparecer() {
@@ -444,7 +487,7 @@ public struct VistaChat: View {
         .animation(.easeOut(duration: 0.18), value: buscador.abierto)
         .animation(.easeOut(duration: 0.18), value: menu.eleccion.vacia)
         if ficha?.esAsistente == true, !buscador.abierto {
-            CabeceraDelAsistente(almacen: almacen, chat: chat)
+            CabeceraDelAsistente(almacen: almacen, chat: chat, compacta: apariencia.nueva)
         }
         if esDeAsignaturas, !chipsAsignaturas.isEmpty {
             FilaDeAsignaturas(chips: chipsAsignaturas, elegida: asignaturaElegida) { cual in
@@ -521,7 +564,12 @@ public struct VistaChat: View {
             }
             .overlay {
                 // Buscando, que no hay nada lo dice la barra de abajo.
-                if !buscador.enLista, cargados.isEmpty, almacen.totales[chat] == 0 {
+                if !buscador.enLista, apariencia.nueva, conIa || ficha?.esAsistente == true, filas.isEmpty {
+                    EmpezarConLaIa(delAsistente: !conIa) { texto in
+                        borrador = texto
+                        enviar()
+                    }
+                } else if !buscador.enLista, cargados.isEmpty, almacen.totales[chat] == 0 {
                     PildoraDelPapel(texto: "Aún no hay nada aquí")
                 }
             }
@@ -607,7 +655,10 @@ public struct VistaChat: View {
                                                            avisar: { menu.avisar($0) })
                                || EntradaDeFicheros.pegar(en: chat, almacen: almacen)
                        },
-                       adjuntar: adjuntar)
+                       adjuntar: adjuntar,
+                       pista: conIa ? "Pregunta sobre este chat" : apariencia.nueva && ficha?.esAsistente == true ? "Pregunta algo" : nil,
+                       hablar: apariencia.nueva && ficha?.esAsistente == true
+                           ? { AgenteGlobal.compartido.conversar() } : nil)
             .environment(\.escalaChat, f)
     }
 
@@ -616,7 +667,7 @@ public struct VistaChat: View {
     /// La burbuja y, si es de una asignatura, su chapa (Windows d81934f8).
     private func burbuja(_ m: MensajeChat) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            BurbujaChat(mensaje: m, chat: chat, almacen: almacen,
+            BurbujaChat(mensaje: comoSeVe(m), chat: chat, almacen: almacen,
                         citado: citado(por: m), irACita: { ir(a: m.respondeA ?? "") })
             if let a = m.asignatura { ChapaDeAsignatura(nombre: a).padding(.leading, 12) }
         }
@@ -1005,7 +1056,9 @@ public struct VistaChat: View {
 
     /// `aviso`: con su hora, de recordatorio o de llamada.
     private func enviar(con aviso: AvisoElegido? = nil) {
-        let texto = borrador
+        // A la IA de este chat se le habla mencionandola.
+        let escrito = borrador.trimmingCharacters(in: .whitespacesAndNewlines)
+        let texto = conIa && !escrito.isEmpty && !iaMencionaAlAsistente(texto: escrito) ? "\(Self.mencion) \(escrito)" : borrador
         let hayTexto = !texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let esperan = PendientesDelChat.compartido.porChat[chat] ?? []
         guard hayTexto || !esperan.isEmpty else { return }
@@ -1163,7 +1216,7 @@ public struct VistaChat: View {
                 Compra.apuntar(.cosa)
                 await almacen.cargarChats()
                 guard let ruta = m.ruta, let url = await almacen.url(deRuta: ruta, en: chat) else { return }
-                ReplanteoIPad.abrir(url, nombre: m.nombre, nucleo: nucleo)
+                nav.abrir(.puntos(url: url, titulo: m.nombre))
             }
         }
     }

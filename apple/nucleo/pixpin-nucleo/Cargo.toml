@@ -72,6 +72,8 @@ lector-nubes = { path = "../../librerias/lector-nubes" }
 # Medir una foto del chat (su lienzo propio, B9) y leer las de un croquis
 # 3D: el mismo crate que Windows (ya estaba en el arbol por `pindesk-ia`).
 pindesk-codec = { path = "../pindesk-codec" }
+# TinyASR (Apache-2.0), el segundo motor de voz: el mismo de Android.
+voz-tinyasr = { path = "../../librerias/voz-tinyasr" }
 # Las tarjetas de Anki de una nota, una foto o una clase grabada y
 # AnkiConnect (127.0.0.1:8765): el mismo crate que Windows (2561be0).
 pindesk-anki = { version = "0.1.0", path = "../pindesk-anki" }

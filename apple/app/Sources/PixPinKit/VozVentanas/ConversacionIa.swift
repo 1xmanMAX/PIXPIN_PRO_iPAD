@@ -87,7 +87,7 @@ final class ConversacionIa: NSObject, ObservableObject, AVSpeechSynthesizerDeleg
         let (adios, repite) = (Lengua.t("llamada-ia-adios"), Lengua.t("llamada-ia-repite"))
         let desfase = desfaseLocalMs()
         Task {
-            guard await TranscriptorVoz.autorizar() else { return sinIa = true }
+            guard await TranscriptorVoz.listo() else { return sinIa = true }
             let r = await Task.detached(priority: .userInitiated) {
                 Result {
                     try nucleo.llamadaIa(nombre: nombre, recado: recado, laPidio: laPidio, ajustes: ajustes,
@@ -211,7 +211,7 @@ final class ConversacionIa: NSObject, ObservableObject, AVSpeechSynthesizerDeleg
         }
     }
 
-    nonisolated private static func a16k(_ b: AVAudioPCMBuffer, con c: AVAudioConverter, destino: AVAudioFormat) -> [Int16]? {
+    nonisolated static func a16k(_ b: AVAudioPCMBuffer, con c: AVAudioConverter, destino: AVAudioFormat) -> [Int16]? {
         let capacidad = AVAudioFrameCount(Double(b.frameLength) * destino.sampleRate / b.format.sampleRate) + 32
         guard let salida = AVAudioPCMBuffer(pcmFormat: destino, frameCapacity: capacidad) else { return nil }
         var dado = false
@@ -244,15 +244,11 @@ final class ConversacionIa: NSObject, ObservableObject, AVSpeechSynthesizerDeleg
         }
     }
 
-    /// Una frase del usuario a texto (el reconocedor de Apple en el aparato),
+    /// Una frase del usuario a texto (con el motor de voz elegido, en el aparato),
     /// y la respuesta.
     private func pasarATexto(_ wav: Data) {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("pindesk-llamada-\(UUID().uuidString).wav")
-        guard (try? wav.write(to: url)) != nil else { return }
         Task {
-            defer { try? FileManager.default.removeItem(at: url) }
-            let trozos = (try? await TranscriptorVoz.transcribir(url, idioma: Lengua.locale)) ?? []
-            let texto = trozos.map(\.texto).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+            let texto = await TranscriptorVoz.frase(wav: wav)
             guard !texto.isEmpty, let llamada, !colgada else { return }
             if respondiendo || estado == .hablando { interrumpida() }
             llamada.oir(frase: texto)

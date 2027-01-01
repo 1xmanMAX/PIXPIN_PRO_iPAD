@@ -120,6 +120,7 @@ enum PantallaAjustes: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .aparato: [.init(nil, ["compra", "cuenta"])]
         case .apariencia: [
+                .init(nil, ["apariencia"]),
                 .init("Tema", ["tema", "negro-puro"]),
                 .init("Color", ["color-tema", "estilo-color"]),
                 .init("Texto", ["escala", "idioma"]),
@@ -136,7 +137,7 @@ enum PantallaAjustes: String, CaseIterable, Identifiable, Hashable {
                 .init("Leer en voz alta", ["voces-microsoft", "voces-apple"]),
                 .init("Voz de cada idioma", ["voz-es", "voz-en", "voz-pt", "voz-fr", "voz-de", "voz-it"],
                       aparte: "person.wave.2"),
-                .init("Dictado", ["voz-segundo", "voz-modo"]),
+                .init("Pasar la voz a texto", ["voz-motor"]),
                 .init("Llamada con IA", ["llamada-*"], aparte: "phone.bubble"),
             ]
         case .asistente: [

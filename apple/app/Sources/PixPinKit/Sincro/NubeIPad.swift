@@ -477,7 +477,7 @@ extension EnLineaDelVisor {
             return EnLineaDelVisor(documento: url, nucleo: nucleo)
         case let .lienzo(chat, mensaje, _):
             return EnLineaDelVisor(ficha: chat, referencia: mensaje?.referencia, nucleo: nucleo)
-        case .nota, .hoja, .medio, .vistaRapida:
+        case .nota, .hoja, .medio, .vistaRapida, .puntos:
             return EnLineaDelVisor(documento: nil, nucleo: nil)
         }
     }

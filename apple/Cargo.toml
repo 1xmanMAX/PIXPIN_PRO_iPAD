@@ -57,6 +57,8 @@ codegen-units = 16
 # `--release`: sin optimizar, cifrar un chat de un par de megas tarda decenas
 # de segundos y las pruebas de sincronizar de verdad se eternizan. Solo estos
 # paquetes: el resto se sigue compilando como siempre.
+[profile.dev.package.tinyasr]
+opt-level = 3
 [profile.dev.package.aes]
 opt-level = 3
 [profile.dev.package.aes-gcm]

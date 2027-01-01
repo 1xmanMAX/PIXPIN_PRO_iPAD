@@ -65,7 +65,8 @@ final class PantallaCompletaTests: XCTestCase {
     @MainActor func testVariosDocumentosAbiertos() {
         let nav = Navegacion()
         let a = Visor.plano(url: URL(fileURLWithPath: "/a.dwg"), titulo: "A")
-        let b = Visor.plano(url: URL(fileURLWithPath: "/b.dwg"), titulo: "B")
+        // El de coordenadas tambien se queda abierto.
+        let b = Visor.puntos(url: URL(fileURLWithPath: "/b.csv"), titulo: "B")
         nav.abrir(a)
         nav.esconderVisor()
         XCTAssertNil(nav.visor)

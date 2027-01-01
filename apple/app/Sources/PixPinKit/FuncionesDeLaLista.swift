@@ -134,6 +134,14 @@ struct EntradaDeFunciones {
         }
     }
 
+    /// Las que en la apariencia sencilla ya tienen su icono abajo.
+    static func estaAbajo(_ a: AccionDeMosaico) -> Bool {
+        switch a {
+        case .asistente, .nucleo(.tareas): true
+        default: false
+        }
+    }
+
     static func delCatalogo(_ a: AccionDeMosaico) -> String {
         switch a {
         case let .nucleo(f): delCatalogo(f)
@@ -197,7 +205,54 @@ struct FuncionesDeLaLista: View {
 
     private var entradas: [EntradaDeFunciones] { EntradaDeFunciones.visibles(textos) }
 
+    @ObservedObject private var apariencia = AparienciaDeLaApp.compartida
+
     var body: some View {
+        Group {
+            if apariencia.sencilla { enFilas } else { rejilla }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .pixpinFuncionesQueUso)) { _ in eleccionCambiada += 1 }
+        .fileImporter(isPresented: $abriendo, allowedContentTypes: [.item]) { r in
+            if case let .success(url) = r { abrirArchivo(url) }
+        }
+    }
+
+    /// En la apariencia sencilla: filas, sin colores. Las tareas y el
+    /// asistente ya estan en los iconos de abajo.
+    private var enFilas: some View {
+        let _ = eleccionCambiada
+        return ScrollView {
+            VStack(spacing: 0) {
+                ForEach(Array(entradas.enumerated()), id: \.offset) { _, e in
+                    if !EntradaDeFunciones.estaAbajo(e.accion) {
+                        Button { hacer(e.accion) } label: {
+                            HStack(spacing: 15) {
+                                IconoMaterial(nombre: e.icono, lado: 23).foregroundStyle(Paleta.proyectos.apagado).frame(width: 28)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(e.titulo).font(.system(size: 17)).foregroundStyle(Paleta.proyectos.texto)
+                                    if !e.detalle.isEmpty {
+                                        Text(e.detalle).font(.caption).foregroundStyle(Paleta.proyectos.apagado).lineLimit(1)
+                                    }
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .frame(minHeight: 58)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .hoverEffect(.highlight)
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 90)
+            .frame(maxWidth: 620)
+            .frame(maxWidth: .infinity)
+        }
+        .background(Paleta.proyectos.lista)
+    }
+
+    private var rejilla: some View {
         GeometryReader { geo in
             let _ = eleccionCambiada
             let entradas = self.entradas
@@ -264,10 +319,6 @@ struct FuncionesDeLaLista: View {
         }
         // Al elegir la pestana el teclado (si hay uno) es suyo.
         .onAppear { foco = true }
-        .onReceive(NotificationCenter.default.publisher(for: .pixpinFuncionesQueUso)) { _ in eleccionCambiada += 1 }
-        .fileImporter(isPresented: $abriendo, allowedContentTypes: [.item]) { r in
-            if case let .success(url) = r { abrirArchivo(url) }
-        }
     }
 
     /// El mosaico bajo el punto `p` de la columna, el que Rust dice que hay

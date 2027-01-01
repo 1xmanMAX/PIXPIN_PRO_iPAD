@@ -182,6 +182,8 @@ public enum Visor: Identifiable {
     case plano(url: URL, titulo: String)
     /// Un modelo BIM o 3D (IFC, Revit, LandXML, nubes de puntos...).
     case modelo3d(url: URL, titulo: String)
+    /// Los puntos de un levantamiento, con sus coordenadas.
+    case puntos(url: URL, titulo: String)
     /// Un video o un audio.
     case medio(url: URL, titulo: String)
     /// Lo que no tiene visor propio: Vista Rapida (`QLPreviewController`).
@@ -195,6 +197,7 @@ public enum Visor: Identifiable {
         case let .hoja(chat, m): "hoja:\(chat):\(m.id)"
         case let .plano(url, _): "plano:\(url.path)"
         case let .modelo3d(url, _): "3d:\(url.path)"
+        case let .puntos(url, _): "puntos:\(url.path)"
         case let .medio(url, _): "medio:\(url.path)"
         case let .vistaRapida(url): "ql:\(url.path)"
         }
@@ -341,8 +344,8 @@ public final class Navegacion: ObservableObject {
         // dentro), a su pantalla (Windows 0.24.4, Android 0.238). Una tabla
         // normal no pasa.
         if !sinReplanteo, url.isFileURL, esFicheroDePuntos(ruta: url.path, nombre: titulo),
-           let nucleo = HacerPedidos.compartidos.almacenDeLaApp?.nucleo {
-            return ReplanteoIPad.abrir(url, nombre: nombre, nucleo: nucleo)
+           HacerPedidos.compartidos.almacenDeLaApp != nil {
+            return abrir(.puntos(url: url, titulo: nombre))
         }
         // Un ZIP, como mini carpeta (Windows ac6e6d85, Android 0.236, Mac f5c2f63).
         if url.isFileURL, esZip(nombre: url.lastPathComponent), let nucleo = HacerPedidos.compartidos.almacenDeLaApp?.nucleo {

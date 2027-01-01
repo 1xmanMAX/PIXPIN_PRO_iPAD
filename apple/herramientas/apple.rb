@@ -70,7 +70,8 @@ when "estado"
   end
   pide("builds", "filter[app]" => app, "limit" => 10).each do |b|
     a = b["attributes"]
-    puts "Compilacion #{a["version"]}: #{a["processingState"]}, cifrado sin declarar: #{a["usesNonExemptEncryption"].nil?}"
+    cifrado = { nil => "SIN DECLARAR (no sale en TestFlight)", true => "no exento", false => "exento" }[a["usesNonExemptEncryption"]]
+    puts "Compilacion #{a["version"]}: #{a["processingState"]}, cifrado: #{cifrado}"
   end
 when "comprobar"
   ids = pide("bundleIds", "filter[identifier]" => ID, "limit" => 200)
@@ -83,12 +84,13 @@ when "comprobar"
   puts "==> Ficha en App Store Connect: #{ficha["attributes"]["name"]}"
 when "esperar"
   app = ficha["id"]
-  estado = nil
+  estado = sin_declarar = nil
   60.times do
     begin
       b = pide("builds", "filter[app]" => app, "filter[version]" => ARGV[2],
                "filter[preReleaseVersion.version]" => ARGV[1]).first
       estado = b && b["attributes"]["processingState"]
+      sin_declarar = b && b["attributes"]["usesNonExemptEncryption"].nil?
       unless estado
         s = subidas(app, "filter[cfBundleVersion]" => ARGV[2]).first
         if s && (s["state"] || {})["state"] == "FAILED"
@@ -104,7 +106,13 @@ when "esperar"
     sleep 30
   end
   case estado
-  when "VALID" then puts "==> Lista en TestFlight: #{ARGV[1]} (#{ARGV[2]})"
+  when "VALID"
+    # Procesada no es repartida: sin la respuesta del cifrado, a nadie le llega.
+    if sin_declarar
+      puts "::warning::#{ARGV[1]} (#{ARGV[2]}) procesada, pero FALTA contestar al cifrado en App Store Connect > TestFlight"
+    else
+      puts "==> Lista en TestFlight: #{ARGV[1]} (#{ARGV[2]})"
+    end
   when "FAILED", "INVALID" then mal "Apple no la da por buena (#{estado}): el motivo esta arriba o llega por correo"
   else puts "::warning::Subida, pero Apple aun la esta procesando"
   end

@@ -215,6 +215,27 @@ public final class CapturadorIPad: ObservableObject {
         }
     }
 
+    /// **Lo que se ve ahora**, sin la barra del agente, para que lo mire la IA.
+    func loQueSeVe() -> FotoDeLaApp? {
+        let ventanas = ArribaUIKit.escena()?.windows.filter { !($0 is VentanaQueDejaPasar) && !$0.isHidden } ?? []
+        guard let ventana = ventanas.first(where: \.isKeyWindow) ?? ventanas.first(where: { $0.windowLevel == .normal }) ?? ventanas.first else { return nil }
+        let escala = min(ventana.screen.scale, 2200 / max(ventana.bounds.width, ventana.bounds.height))
+        let (w, h) = (Int(ventana.bounds.width * escala), Int(ventana.bounds.height * escala))
+        var rgba = [UInt8](repeating: 255, count: w * h * 4)
+        let bien = rgba.withUnsafeMutableBytes { p -> Bool in
+            guard let c = CGContext(data: p.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+            c.translateBy(x: 0, y: CGFloat(h))
+            c.scaleBy(x: escala, y: -escala)
+            UIGraphicsPushContext(c)
+            defer { UIGraphicsPopContext() }
+            return ventana.drawHierarchy(in: ventana.bounds, afterScreenUpdates: false)
+        }
+        guard bien else { return nil }
+        let titulo = Navegacion.compartida.visor.map(VigiaDeVentanas.titulo) ?? "PinDesk"
+        return FotoDeLaApp(rgba: Data(rgba), ancho: UInt32(w), alto: UInt32(h), titulo: titulo)
+    }
+
     /// Abre el editor con una foto de UIKit.
     public func editar(_ foto: UIImage) {
         guard let cg = ImagenIPad.derecha(foto) else { return avisarFalloPin() }

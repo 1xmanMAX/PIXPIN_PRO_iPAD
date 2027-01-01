@@ -361,6 +361,7 @@ mod pruebas {
             motivo_jev: None,
             nivel: 0,
             progreso: None,
+            llama: false,
         }
     }
 

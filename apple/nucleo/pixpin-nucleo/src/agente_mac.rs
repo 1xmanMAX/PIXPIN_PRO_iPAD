@@ -16,7 +16,9 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use pindesk_agente::app::{App, Archivo, Chat, Pantalla, Peticion, Seccion, Ventana};
+use pindesk_agente::app::{App, Archivo, Chat, DeCerca, Imagen, Mirada, Pantalla, Peticion, Seccion, Ventana};
+use pindesk_agente::vista_precisa::Presupuesto;
+use pindesk_codec::ImagenRgba;
 use pindesk_agente::planificador::{
     self, Llamada, Mensaje, Modelo, Opciones, Paso, Respuesta, Rol,
 };
@@ -42,6 +44,19 @@ pub trait PildoraMac: Send + Sync {
     /// Lo que va escribiendo el modelo, o lo que hace.
     fn paso(&self, texto: String);
     fn parado(&self) -> bool;
+    /// **La app tal como se ve ahora** (sin la barra): lo que mira el agente
+    /// cuando le preguntan por «esta grafica» o «esta palabra». `None`: no se
+    /// puede (algo protegido).
+    fn mirar(&self) -> Option<FotoDeLaApp>;
+}
+
+/// La app como se ve: RGBA, de arriba abajo.
+#[derive(uniffi::Record, Clone)]
+pub struct FotoDeLaApp {
+    pub rgba: Vec<u8>,
+    pub ancho: u32,
+    pub alto: u32,
+    pub titulo: String,
 }
 
 /// Como acabo un pedido.
@@ -62,6 +77,8 @@ pub struct AgenteMac {
     app: Arc<dyn AppIa>,
     textos: Arc<CatalogoDeTextos>,
     memoria: Mutex<(Agente, Vec<Mensaje>)>,
+    /// La ultima foto entera, para acercar sobre ella.
+    foto: Arc<Mutex<Option<(u64, ImagenRgba)>>>,
 }
 
 #[uniffi::export]
@@ -77,6 +94,7 @@ impl Nucleo {
             app,
             textos,
             memoria: Mutex::new((Agente::default(), Vec::new())),
+            foto: Default::default(),
         })
     }
 }
@@ -103,7 +121,21 @@ impl AgenteMac {
         desfase_ms: i64,
         pildora: Arc<dyn PildoraMac>,
     ) -> FinalDelAgente {
-        self.pedir_con(pedido, ajustes, desfase_ms, pildora, None)
+        self.pedir_con(pedido, ajustes, desfase_ms, pildora, None, false)
+    }
+
+    /// **Un pedido dicho de viva voz** (la conversacion seguida): contesta
+    /// para el oido y, si pregunta por lo que tiene delante («que significa
+    /// esta palabra», «explicame esta grafica»), lo mira en el acto, tambien
+    /// si es un escaneado.
+    pub fn pedir_hablando(
+        &self,
+        pedido: String,
+        ajustes: AjustesIa,
+        desfase_ms: i64,
+        pildora: Arc<dyn PildoraMac>,
+    ) -> FinalDelAgente {
+        self.pedir_con(pedido, ajustes, desfase_ms, pildora, None, true)
     }
 
     /// **Un pedido sobre la zona marcada** («Marcar zona», Windows a6992fea,
@@ -118,7 +150,7 @@ impl AgenteMac {
         pildora: Arc<dyn PildoraMac>,
         zona: ZonaMarcada,
     ) -> FinalDelAgente {
-        self.pedir_con(pedido, ajustes, desfase_ms, pildora, Some(zona))
+        self.pedir_con(pedido, ajustes, desfase_ms, pildora, Some(zona), false)
     }
 
     /// Olvida lo hablado (la barra se cerro).
@@ -174,6 +206,7 @@ impl AgenteMac {
         desfase_ms: i64,
         pildora: Arc<dyn PildoraMac>,
         zona: Option<ZonaMarcada>,
+        de_voz: bool,
     ) -> FinalDelAgente {
         let parar = Arc::new(AtomicBool::new(false));
         let (motor, sin_modelo) = match crate::asistente::turno::motor_del_turno(&ajustes, &pedido)
@@ -182,7 +215,14 @@ impl AgenteMac {
             Err(e) => (None, Some(e.to_string())),
         };
         let ve = motor.as_ref().is_some_and(|m| m.ve_imagenes());
-        let opciones = opciones_con_zona(zona, ve);
+        let con_zona = zona.is_some();
+        let mut opciones = opciones_con_zona(zona, ve);
+        opciones.de_voz = de_voz;
+        opciones.ve_imagenes = ve;
+        opciones.presupuesto = Presupuesto::de(matches!(
+            crate::asistente::turno::eleccion_publica(&ajustes.motor),
+            pindesk_ia::nube::Proveedor::DeepSeek
+        ));
         let modelo = motor.map(|motor| ModeloDeAjustes {
             motor,
             parar: parar.clone(),
@@ -195,7 +235,12 @@ impl AgenteMac {
             desfase_ms,
             ejecutor: None,
             ya_confirmado: Arc::new(AtomicBool::new(false)),
+            pildora: pildora.clone(),
+            foto: self.foto.clone(),
         };
+        if !con_zona && pregunta_por_lo_que_ve(&pedido) {
+            con_lo_que_se_ve(&mut app, &mut opciones);
+        }
         let mut p = PildoraDelMac {
             de_swift: pildora,
             textos: self.textos.clone(),
@@ -373,6 +418,8 @@ impl Pildora for PildoraDelMac {
 // ---------------------------------------------------------------- la app
 
 struct AppDelMac {
+    pildora: Arc<dyn PildoraMac>,
+    foto: Arc<Mutex<Option<(u64, ImagenRgba)>>>,
     nucleo: Arc<Nucleo>,
     app: Arc<dyn AppIa>,
     textos: Arc<CatalogoDeTextos>,
@@ -426,7 +473,115 @@ impl AppDelMac {
     }
 }
 
+/// **Pregunta por lo que tiene delante**: «que significa esta palabra»,
+/// «explicame esta grafica», «que dice aqui», «what is this».
+pub(crate) fn pregunta_por_lo_que_ve(pedido: &str) -> bool {
+    let t: String = pindesk_agente::estudio::plano(pedido).chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
+    let t = format!(" {} ", t.split_whitespace().collect::<Vec<_>>().join(" "));
+    let senala = [
+        " esta ", " este ", " esto ", " estas ", " estos ", " esa ", " ese ", " eso ", " esas ", " esos ", " aqui ", " ahi ",
+        " this ", " these ", " that ", " here ",
+    ];
+    let mira = [
+        " ves ", " mira ", " pantalla ", " estoy viendo ", " tengo delante ", " tengo abierto ", " you see ", " look ", " screen ",
+        " looking at ",
+    ];
+    let cosa = [
+        " palabra", " grafic", " figura", " imagen", " dibujo", " diagrama", " formula", " tabla", " plano", " pagina", " parrafo", " texto",
+        " frase", " simbolo", " foto", " esquema", " word ", " chart", " graph", " figure", " picture", " image", " formula", " table",
+        " page ", " paragraph", " symbol",
+    ];
+    let pregunta = [
+        " significa", " quiere decir", " que es ", " que dice", " que pone", " explica", " interpreta", " traduce", " no entiendo", " no se que",
+        " traducem", " resuelve", " mean", " what is", " what does", " explain", " translate", " describe",
+    ];
+    let hay = |v: &[&str]| v.iter().any(|x| t.contains(x));
+    hay(&mira) || (hay(&senala) && (hay(&cosa) || hay(&pregunta))) || (hay(&pregunta) && hay(&cosa))
+}
+
+/// **Le pone delante lo que se ve**: la foto al modelo que ve; al que no, lo
+/// que se lee en ella.
+fn con_lo_que_se_ve(app: &mut AppDelMac, o: &mut Opciones) {
+    let Ok((bytes, mime, captura)) = pindesk_agente::vista_precisa::preparar(app, o.presupuesto, false) else { return };
+    if o.ve_imagenes {
+        o.nota = Some(
+            "\n\n(Te paso lo que el usuario tiene ahora en pantalla. Si pregunta por «esta palabra», «esta gráfica» o «esto», es algo de ahí: \
+             búscalo y explícalo; para lo pequeño, acercar. Puede ser una hoja escaneada o una foto.)"
+                .into(),
+        );
+        o.captura = Some(captura);
+        o.adjunto = Some((bytes, mime));
+    } else {
+        let mut leido = String::new();
+        let mut renglon = None;
+        for p in app.app.palabras_de_imagen(bytes) {
+            if renglon.is_some_and(|r| r != p.renglon) {
+                leido.push('\n');
+            } else if !leido.is_empty() {
+                leido.push(' ');
+            }
+            renglon = Some(p.renglon);
+            leido.push_str(&p.texto);
+        }
+        let leido: String = leido.chars().take(5_000).collect();
+        o.nota = Some(if leido.trim().is_empty() {
+            "\n\n(Pregunta por lo que ve en pantalla, pero este modelo no ve imágenes y no se lee texto en ella: díselo y sugiere Claude en Ajustes › Asistente.)".into()
+        } else {
+            format!("\n\n(Pregunta por lo que tiene en pantalla. Este modelo no ve imágenes; esto es lo que se lee en ella:\n{leido})")
+        });
+    }
+}
+
 impl App for AppDelMac {
+    /// La pantalla, reducida a lo que aprovecha el modelo; la entera se
+    /// guarda para acercar.
+    fn mirar(&mut self, p: Presupuesto) -> Result<Mirada, String> {
+        let f = self.pildora.mirar().ok_or("ahora no se puede mirar la pantalla")?;
+        let entera = ImagenRgba { ancho: f.ancho, alto: f.alto, pixeles: f.rgba };
+        if entera.pixeles.len() != entera.bytes_esperados() || entera.ancho == 0 || entera.alto == 0 {
+            return Err("la foto de la pantalla no salió bien".into());
+        }
+        let (w, h, _) = pindesk_agente::vista_precisa::medidas(entera.ancho, entera.alto, p);
+        let chica = pindesk_codec::redimensionar(entera.clone(), w, h).map_err(|e| e.to_string())?;
+        let clave = crate::ahora_ms() as u64;
+        let ventana = (entera.ancho, entera.alto);
+        *self.foto.lock().unwrap_or_else(|e| e.into_inner()) = Some((clave, entera));
+        Ok(Mirada { rgba: chica.pixeles, ancho: w, alto: h, ventana, titulo: f.titulo, encajes: Vec::new(), clave })
+    }
+
+    fn de_cerca(&mut self, z: &DeCerca) -> Result<Imagen, String> {
+        let g = self.foto.lock().unwrap_or_else(|e| e.into_inner());
+        let Some((_, e)) = g.as_ref().filter(|(c, _)| *c == z.clave) else {
+            return Err("esa captura ya no está: vuelve a mirar la pantalla".into());
+        };
+        let k = z.en_ventana;
+        let x0 = (k.x0.max(0.0).floor() as u32).min(e.ancho - 1);
+        let y0 = (k.y0.max(0.0).floor() as u32).min(e.alto - 1);
+        let x1 = (k.x1.ceil().max(0.0) as u32).clamp(x0 + 1, e.ancho);
+        let y1 = (k.y1.ceil().max(0.0) as u32).clamp(y0 + 1, e.alto);
+        let (w, h) = (x1 - x0, y1 - y0);
+        let mut pixeles = Vec::with_capacity((w * h * 4) as usize);
+        for y in y0..y1 {
+            let i = ((y * e.ancho + x0) * 4) as usize;
+            pixeles.extend_from_slice(&e.pixeles[i..i + w as usize * 4]);
+        }
+        let r = pindesk_codec::redimensionar(ImagenRgba { ancho: w, alto: h, pixeles }, z.ancho.max(1), z.alto.max(1)).map_err(|e| e.to_string())?;
+        Ok(Imagen {
+            bytes: pindesk_codec::imagen::codificar_jpg(&r, 85).map_err(|e| e.to_string())?,
+            mime: "image/jpeg".into(),
+            ancho: r.ancho,
+            alto: r.alto,
+            fuente: "de la pantalla".into(),
+            en_ventana: pindesk_agente::vista_precisa::Caja::nueva(x0 as f64, y0 as f64, x1 as f64, y1 as f64),
+        })
+    }
+
+    fn jpeg(&self, rgba: &[u8], ancho: u32, alto: u32) -> Result<(Vec<u8>, String), String> {
+        pindesk_codec::imagen::codificar_jpg(&ImagenRgba { ancho, alto, pixeles: rgba.to_vec() }, 82)
+            .map(|b| (b, "image/jpeg".to_string()))
+            .map_err(|e| e.to_string())
+    }
+
     // **Los conectores** (Windows 8e7bdec3): las herramientas encendidas
     // de los servidores MCP del usuario (`crate::conectores`).
     fn conectores(&self) -> Vec<pindesk_agente::conectores::AccionDeConector> {
@@ -762,6 +917,75 @@ mod pruebas {
         fn parado(&self) -> bool {
             false
         }
+        fn mirar(&self) -> Option<FotoDeLaApp> {
+            // Roja, con un cuadrito azul abajo a la derecha.
+            let mut rgba = [255u8, 0, 0, 255].repeat(3000 * 2000);
+            for y in 1900..2000 {
+                for x in 2900..3000 {
+                    rgba[(y * 3000 + x) * 4..][..4].copy_from_slice(&[0, 0, 255, 255]);
+                }
+            }
+            Some(FotoDeLaApp { rgba, ancho: 3000, alto: 2000, titulo: "contrato.pdf".into() })
+        }
+    }
+
+    #[test]
+    fn sabe_cuando_le_preguntan_por_lo_que_se_ve() {
+        for t in [
+            "¿Qué significa esta palabra?", "no sé qué significa esta gráfica", "explícame este plano", "qué dice aquí", "mira la pantalla",
+            "what does this word mean?", "¿qué quiere decir esa fórmula?", "tradúceme esto: no entiendo", "¿qué ves?",
+        ] {
+            assert!(pregunta_por_lo_que_ve(t), "{t}");
+        }
+        for t in ["abre el contrato", "qué tengo para hoy", "recuérdame comprar cemento esta tarde", "crea una tarea para el lunes", "gracias"] {
+            assert!(!pregunta_por_lo_que_ve(t), "{t}");
+        }
+    }
+
+    fn app_de_prueba(nombre: &str) -> AppDelMac {
+        let dir = std::env::temp_dir().join(format!("pindesk-{nombre}-{}", std::process::id()));
+        AppDelMac {
+            pildora: Arc::new(Barra),
+            foto: Default::default(),
+            nucleo: crate::Nucleo::abrir(dir.to_string_lossy().into(), "iPad".into()).unwrap(),
+            app: Arc::new(Manos::default()),
+            textos: CatalogoDeTextos::nuevo("es".into(), "es".into()),
+            desfase_ms: 0,
+            ejecutor: None,
+            ya_confirmado: Default::default(),
+        }
+    }
+
+    #[test]
+    fn mira_la_pantalla_y_la_acerca() {
+        let mut app = app_de_prueba("mirar");
+        let m = app.mirar(pindesk_agente::vista_precisa::CLAUDE).unwrap();
+        assert_eq!((m.ventana, m.titulo.as_str()), ((3000, 2000), "contrato.pdf"));
+        assert!(m.ancho < 3000 && m.rgba.len() == (m.ancho * m.alto * 4) as usize);
+        let z = DeCerca {
+            clave: m.clave,
+            en_ventana: pindesk_agente::vista_precisa::Caja::nueva(2900.0, 1900.0, 3000.0, 2000.0),
+            ancho: 300,
+            alto: 300,
+            en_capa: None,
+        };
+        let i = app.de_cerca(&z).unwrap();
+        let v = pindesk_codec::imagen::cargar_bytes(&i.bytes).unwrap();
+        let c = &v.pixeles[(150 * 300 + 150) * 4..][..3];
+        assert!((v.ancho, v.alto) == (300, 300) && c[2] > 200 && c[0] < 60, "la esquina azul: {c:?}");
+        assert!(app.de_cerca(&DeCerca { clave: 1, ..z }).is_err(), "una captura de antes");
+    }
+
+    #[test]
+    fn lo_que_se_ve_va_con_la_pregunta() {
+        let mut app = app_de_prueba("ve");
+        let mut o = Opciones { ve_imagenes: true, ..Opciones::default() };
+        con_lo_que_se_ve(&mut app, &mut o);
+        assert!(o.adjunto.is_some() && o.captura.is_some() && o.nota.unwrap().contains("escaneada"));
+        // Sin ojos y sin letras que leer, lo dice.
+        let mut o = Opciones::default();
+        con_lo_que_se_ve(&mut app, &mut o);
+        assert!(o.adjunto.is_none() && o.nota.unwrap().contains("no ve imágenes"));
     }
 
     #[test]

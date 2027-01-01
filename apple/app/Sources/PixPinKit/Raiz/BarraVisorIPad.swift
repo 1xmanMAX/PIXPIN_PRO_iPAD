@@ -272,9 +272,15 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
 
     /// «⋯»: lo del visor, el modo noche y otra ventana.
     @ViewBuilder private var contenidoMas: some View {
-        if seHabla {
-            Button { hablando = DocumentoParaHablar.de(nav.visor) } label: {
-                Label("Hablar con el documento", systemImage: "bubble.left.and.text.bubble.right")
+        if Disponible.puede(Disponible.asistente) {
+            // Hablando, sin dejar de ver el documento.
+            Button { AgenteGlobal.compartido.conversar() } label: {
+                Label("Conversar sobre lo que veo", systemImage: "waveform")
+            }
+            if seHabla {
+                Button { hablando = DocumentoParaHablar.de(nav.visor) } label: {
+                    Label("Preguntar al documento", systemImage: "bubble.left.and.text.bubble.right")
+                }
             }
             Divider()
         }

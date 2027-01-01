@@ -1,0 +1,100 @@
+import PixPinCore
+import SwiftUI
+import XCTest
+@testable import PixPinKit
+
+/// Las apariencias, el entorno de un chat y la conversacion en vivo.
+@MainActor
+final class AparienciasYCharlaTests: XCTestCase {
+    private func rgb(_ c: Color, noche: Bool) -> UInt32 {
+        var (r, g, b, a): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+        UIColor(c).resolvedColor(with: UITraitCollection(userInterfaceStyle: noche ? .dark : .light)).getRed(&r, green: &g, blue: &b, alpha: &a)
+        return UInt32((r * 255).rounded()) << 16 | UInt32((g * 255).rounded()) << 8 | UInt32((b * 255).rounded())
+    }
+
+    func testCadaAparienciaPoneSusColoresYLaClasicaLosDeSiempre() {
+        let antes = Apariencia.puesta
+        defer { Apariencia.puesta = antes }
+        Apariencia.puesta = .clasica
+        XCTAssertEqual(rgb(Paleta.v2.tarjeta, noche: false), 0xFFFFFF)
+        XCTAssertEqual(rgb(Paleta.v2.gris, noche: false), 0x6E6E73)
+        let acento = rgb(Paleta.v2.acento, noche: false)
+        Apariencia.puesta = .sencilla
+        XCTAssertEqual(rgb(Paleta.v2.fondo, noche: false), 0xFAF9F6)
+        XCTAssertEqual(rgb(Paleta.v2.texto, noche: true), 0xF1F0ED)
+        // Lo que usan los visores no cambia con la apariencia.
+        XCTAssertEqual(rgb(Paleta.v2.acento, noche: false), acento)
+        Apariencia.puesta = .limpia
+        XCTAssertEqual(rgb(Paleta.v2.fondo, noche: false), 0xF5F6F8)
+    }
+
+    func testSeLeeBienEnLasNuevas() throws {
+        func luz(_ h: UInt32) -> Double {
+            let v = [16, 8, 0].map { s -> Double in
+                let c = Double((h >> UInt32(s)) & 0xFF) / 255
+                return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
+        }
+        func contraste(_ a: UInt32, _ b: UInt32) -> Double {
+            let (x, y) = (max(luz(a), luz(b)), min(luz(a), luz(b)))
+            return (x + 0.05) / (y + 0.05)
+        }
+        for a in [Apariencia.limpia, .sencilla] {
+            for noche in [false, true] {
+                let p = try XCTUnwrap(a.paleta(noche: noche))
+                for fondo in [p.fondo, p.superficie, p.superficieAlta, p.burbujaMia, p.burbujaAjena] {
+                    XCTAssertGreaterThan(contraste(p.texto, fondo), 7, "\(a) \(noche)")
+                    XCTAssertGreaterThan(contraste(p.apagado, fondo), 3.9, "\(a) \(noche) apagado")
+                }
+            }
+        }
+    }
+
+    func testLaHoraDeCadaFila() throws {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = .current
+        let hoy = try XCTUnwrap(c.date(from: DateComponents(year: 2027, month: 1, day: 6, hour: 15)))
+        func ms(_ dias: Int) -> Int64 { Int64((hoy.timeIntervalSince1970 - Double(dias) * 86_400) * 1000) }
+        XCTAssertEqual(FilaProyecto.cuando(0, ahora: hoy, calendario: c), "")
+        XCTAssertEqual(FilaProyecto.cuando(ms(1), ahora: hoy, calendario: c), "ayer")
+        XCTAssertFalse(FilaProyecto.cuando(ms(0), ahora: hoy, calendario: c).isEmpty)
+        XCTAssertNotEqual(FilaProyecto.cuando(ms(3), ahora: hoy, calendario: c), FilaProyecto.cuando(ms(30), ahora: hoy, calendario: c))
+    }
+
+    func testLasTareasDeUnChatSoloSonLasSuyas() async throws {
+        let raiz = FileManager.default.temporaryDirectory.appendingPathComponent("pindesk-chat-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let nucleo = try Nucleo.abrir(raiz: raiz.path, nombreDelAparato: "iPad")
+        let chat = try nucleo.crearChat(nombre: "Obra").id
+        _ = try nucleo.apuntarTarea(texto: "Comprar pan", desfaseMs: 0)
+        let m = ModeloTareas(nucleo: nucleo, soloChat: chat)
+        await m.cargar()
+        XCTAssertTrue(m.listas.isEmpty)
+        await m.apuntar("Pedir cemento")
+        await m.cargar()
+        XCTAssertEqual(m.listas.map(\.chat), [chat])
+        XCTAssertEqual(m.listas.flatMap(\.tareas).map(\.texto), ["Pedir cemento"])
+        let todas = ModeloTareas(nucleo: nucleo)
+        await todas.cargar()
+        XCTAssertEqual(todas.listas.flatMap(\.tareas).count, 2)
+    }
+
+    func testLoQueSeDiceSaleFraseAFrase() {
+        var f = FrasesParaDecir()
+        XCTAssertEqual(f.dar("Es una grá"), [])
+        XCTAssertEqual(f.dar("fica de esfuerzo. El pico"), ["Es una gráfica de esfuerzo."])
+        XCTAssertEqual(f.dar(" está en 3.5 MPa, en plano.dwg. ¿Lo"), ["El pico está en 3.5 MPa, en plano.dwg."])
+        XCTAssertEqual(f.acabar(), "¿Lo")
+        XCTAssertTrue(f.hubo)
+        XCTAssertEqual(FrasesParaDecir.limpia("**Carga** `viva`"), "Carga viva")
+    }
+
+    func testLasOrdenesDeLaCharla() {
+        XCTAssertEqual(OrdenDeLaCharla.de("¡Para!"), .callar)
+        XCTAssertEqual(OrdenDeLaCharla.de("Adiós."), .terminar)
+        XCTAssertEqual(OrdenDeLaCharla.de("Gracias, eso es todo"), .terminar)
+        XCTAssertNil(OrdenDeLaCharla.de("Para mañana crea una tarea"))
+        XCTAssertNil(OrdenDeLaCharla.de("¿Qué significa esta palabra?"))
+    }
+}

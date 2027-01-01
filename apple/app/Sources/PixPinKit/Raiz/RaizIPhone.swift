@@ -17,6 +17,7 @@ struct RaizIPhone: View {
     let almacen: Almacen
     let sincro: Sincronizador?
     @ObservedObject private var nav = Navegacion.compartida
+    @ObservedObject private var apariencia = AparienciaDeLaApp.compartida
 
     /// La pila, sacada del estado de la navegacion (y al reves al volver).
     private var camino: Binding<[PasoPrincipal]> {
@@ -64,6 +65,9 @@ struct RaizIPhone: View {
                 // barra del sistema ni el titulo repetido.
                 ContenidoSeccion(seccion: s, almacen: almacen, sincro: sincro)
                     .conCabeceraEnLaPila(volver: volverUno)
+                    .cuando(s == .tareas && apariencia.sencilla) {
+                        $0.modifier(ConIconosAbajo(iconos: IconosDeLaApp.todos(.tareas, almacen: almacen)))
+                    }
             } else {
                 ContenidoSeccion(seccion: s, almacen: almacen, sincro: sincro)
                     .navigationTitle(s.titulo)
@@ -89,7 +93,7 @@ struct ChatEmpujado: View {
         ZStack {
             PapelChat().ignoresSafeArea()
             if almacen.chats.isEmpty || almacen.chats.contains(where: { $0.id == chat }) {
-                VistaChat(almacen: almacen, chat: chat, alVolver: volver)
+                EntornoDelChat(almacen: almacen, chat: chat, alVolver: volver)
                     .id(chat)
             } else {
                 PildoraDelPapel(texto: "Este chat ya no está")

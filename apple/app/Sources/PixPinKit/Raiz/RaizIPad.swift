@@ -117,7 +117,7 @@ struct ColumnaDerecha: View {
             ZStack {
                 PapelChat().ignoresSafeArea()
                 if let chat = nav.chatAbierto, almacen.chats.isEmpty || almacen.chats.contains(where: { $0.id == chat }) {
-                    VistaChat(almacen: almacen, chat: chat)
+                    EntornoDelChat(almacen: almacen, chat: chat)
                         .id(chat)
                 } else {
                     PildoraDelPapel(texto: "Elige un chat")
@@ -210,6 +210,8 @@ public struct VistaDelVisor: View {
             } else {
                 Visor3DIPad(url: url, titulo: titulo, nucleo: almacen.nucleo)
             }
+        case let .puntos(url, titulo):
+            VisorDePuntos(url: url, titulo: titulo, nucleo: almacen.nucleo)
         case let .medio(url, titulo):
             VisorMedio(url: url, titulo: titulo)
         case let .vistaRapida(url):

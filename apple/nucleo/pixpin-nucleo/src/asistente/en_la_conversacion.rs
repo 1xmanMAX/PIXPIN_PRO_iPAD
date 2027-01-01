@@ -1021,7 +1021,18 @@ pub(crate) fn turno_en_chat_con(
         .then(|| super::memoria::de(&nucleo, &entorno.nombre, desfase_ms))
         .flatten();
     let b = burbuja.clone();
+    // En un chat que no es el suyo, lo que hay en el.
+    let ficha = (!del_asistente)
+        .then(|| {
+            let nombre = Indice::leer_si_esta(&raiz)
+                .ok()
+                .and_then(|i| i.proyectos.into_iter().find(|f| f.id == chat))
+                .map_or(String::new(), |f| f.nombre);
+            super::ficha_del_chat::ficha(&nombre, anteriores, desfase_ms, motor.ventana_propia().is_some())
+        })
+        .flatten();
     let extra = Extra {
+        ficha,
         fuentes: Some(fuentes),
         cortado: corte.cortado(),
         largo_plazo,

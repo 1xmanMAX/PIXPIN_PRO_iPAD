@@ -100,6 +100,9 @@ pub struct Tarea {
     /// `AdjuntosDeTarea`): lo pegado que no es foto, con su ruta aqui.
     #[uniffi(default = [])]
     pub adjuntos: Vec<AdjuntoDeTarea>,
+    /// A su hora llama (verde) en vez de avisar (naranja).
+    #[uniffi(default = false)]
+    pub llama: bool,
 }
 
 /// Una grabacion o un archivo pegado a una tarea.
@@ -190,15 +193,20 @@ impl Nucleo {
                 mini::subtareas::texto_de_progreso(mini::subtareas::progreso(&doc, i))
             })
             .collect();
+        let niveles = crate::avisos_de_tareas::niveles(self.ruta());
+        let de_serie = std::cell::LazyCell::new(|| self.ajustes_de_avisos_del_toml().nivel());
         let tareas: Vec<Tarea> = doc
             .into_iter()
             .enumerate()
             .map(|(i, t)| {
                 let (visible, creada) = mini::partir(&t.texto);
                 let (texto, enlaces) = mini::imagenes_de(visible);
+                let recuerda = hora_de_tarea(&texto);
                 Tarea {
                     indice: i as u32,
-                    recuerda: hora_de_tarea(&texto),
+                    llama: recuerda.is_some()
+                        && crate::avisos_de_tareas::nivel_de(&niveles, m, &sin_hora(&t.texto), *de_serie).llama(),
+                    recuerda,
                     texto: sin_marca(&texto),
                     hecha: t.hecha,
                     creada: creada.map(|f| f.to_string()),
@@ -544,6 +552,32 @@ impl Nucleo {
         desfase_ms: i64,
     ) -> Result<ListaTareas, ErrorNucleo> {
         self.apuntar_tarea_con_imagenes(texto, Vec::new(), desfase_ms)
+    }
+
+    /// **Apunta una tarea en el chat `chat`**: en su lista mas nueva o, si no
+    /// tiene, en una que nace en el.
+    pub fn apuntar_tarea_en_el_chat(
+        &self,
+        chat: String,
+        texto: String,
+        imagenes: Vec<String>,
+        desfase_ms: i64,
+    ) -> Result<ListaTareas, ErrorNucleo> {
+        validar_chat(&chat)?;
+        if mini::saneado(&texto).is_empty() && imagenes.is_empty() {
+            return Err(ErrorNucleo::Argumento {
+                detalle: "tarea vacia".into(),
+            });
+        }
+        let suyas = listas_del_cuaderno(&almacen::carpeta(self.ruta(), &chat).join("guardados.jsonl"))?;
+        let lista = match suyas.iter().max_by_key(|m| m.cuando) {
+            Some(m) => m.id.clone(),
+            None => {
+                self.crear_miniapp(chat.clone(), mini::TAREAS.to_string(), "Tareas".into(), String::new())?
+                    .id
+            }
+        };
+        self.apuntar_tarea_con_imagenes_en(chat, lista, texto, imagenes, desfase_ms)
     }
 
     /// **Apunta una tarea con imagenes** (pegadas o soltadas en la caja,

@@ -49,9 +49,33 @@ enum AnalizadorDeVoz {
 
     #if compiler(>=6.2)
     @available(iOS 26.0, *)
-    private static func suIdioma(_ l: Locale) async -> Locale? {
+    static func suIdioma(_ l: Locale) async -> Locale? {
         guard SpeechTranscriber.isAvailable else { return nil }
         return await SpeechTranscriber.supportedLocale(equivalentTo: l)
+    }
+
+    /// Las palabras de un resultado, con cuando suenan y lo seguro que esta.
+    @available(iOS 26.0, *)
+    static func palabras(_ t: AttributedString) -> [PalabraOida] {
+        var trozos: [(desde: Double, hasta: Double, texto: String)?] = []
+        var sueltos: [String] = []
+        var seguras: [Double] = []
+        for run in t.runs {
+            let texto = String(t[run.range].characters)
+            sueltos.append(texto)
+            let hay = !texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if let rango = run[AttributeScopes.SpeechAttributes.TimeRangeAttribute.self] {
+                trozos.append((rango.start.seconds, rango.end.seconds, texto))
+                if hay { seguras.append(run[AttributeScopes.SpeechAttributes.ConfidenceAttribute.self].map { Double($0) } ?? 0.5) }
+            } else {
+                trozos.append(nil)
+            }
+        }
+        let v = juntar(trozos, sueltos: sueltos)
+        return v.enumerated().map { i, x in
+            PalabraOida(desdeMs: Int64((x.desde * 1000).rounded()), hastaMs: Int64(((x.desde + x.dura) * 1000).rounded()),
+                        texto: x.texto, pegada: false, confianza: i < seguras.count ? seguras[i] : 0.5)
+        }
     }
 
     @available(iOS 26.0, *)
@@ -65,27 +89,9 @@ enum AnalizadorDeVoz {
         let analizador = SpeechAnalyzer(modules: [t])
         // Lo que sale se recoge a la vez que se analiza.
         let recogida = Task { () throws -> TranscriptorVoz.Reconocido in
-            var segmentos: [SegmentoVoz] = []
-            var suma = 0.0, cuantas = 0
-            for try await r in t.results {
-                var trozos: [(desde: Double, hasta: Double, texto: String)?] = []
-                var sueltos: [String] = []
-                for run in r.text.runs {
-                    let texto = String(r.text[run.range].characters)
-                    sueltos.append(texto)
-                    if let rango = run[AttributeScopes.SpeechAttributes.TimeRangeAttribute.self] {
-                        trozos.append((rango.start.seconds, rango.end.seconds, texto))
-                    } else {
-                        trozos.append(nil)
-                    }
-                    if let c = run[AttributeScopes.SpeechAttributes.ConfidenceAttribute.self] {
-                        suma += Double(c)
-                        cuantas += 1
-                    }
-                }
-                segmentos += TranscriptorVoz.segmentos(juntar(trozos, sueltos: sueltos))
-            }
-            return .init(segmentos: segmentos, confianza: cuantas > 0 ? suma / Double(cuantas) : 0)
+            var todas: [PalabraOida] = []
+            for try await r in t.results { todas += palabras(r.text) }
+            return .init(palabras: todas)
         }
         do {
             if let fin = try await analizador.analyzeSequence(from: fichero) {

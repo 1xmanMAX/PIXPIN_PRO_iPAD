@@ -71,7 +71,7 @@ extension Almacen {
     /// Pasa a texto una nota de voz que ya esta en el chat (la grabada aqui
     /// al acabar, o una que llego sin texto) y lo guarda. `idioma`: el que
     /// se practicaba en Pronunciar (`en-US`), que manda; sin el, tambien se
-    /// prueba el segundo idioma de los ajustes (`DosIdiomasVoz`). Devuelve
+    /// prueba el segundo idioma de los ajustes (`IdiomasDeVoz`). Devuelve
     /// si salio.
     @discardableResult
     public func transcribir(_ m: MensajeChat, en chat: String, idioma: String? = nil) async -> Bool {
@@ -82,7 +82,7 @@ extension Almacen {
             if let idioma {
                 segmentos = try await TranscriptorVoz.transcribir(url, idioma: Locale(identifier: idioma))
             } else {
-                segmentos = try await DosIdiomasVoz.transcribir(url, nucleo: nucleo)
+                segmentos = try await TranscriptorVoz.transcribir(url)
             }
             return await ponerTranscripcion(segmentos, en: m.id, chat: chat) != nil
         } catch {
@@ -99,6 +99,7 @@ extension Almacen {
 extension TranscriptorVoz {
     /// Lo que se le dice al usuario cuando no sale el texto.
     public static func explicar(_ error: Error) -> String {
+        if let e = error as? TinyAsr.Fallo { return e.localizedDescription }
         switch error as? ErrorVoz {
         case .sinPermisoTranscribir?:
             return "PinDesk no tiene permiso para reconocer voz (Ajustes > Privacidad y seguridad > Reconocimiento de voz)."

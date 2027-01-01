@@ -582,6 +582,8 @@ pub(crate) struct Extra {
     /// **Lo que el usuario escribe mientras trabaja** (Windows, 25-oct):
     /// se mira antes de cada vuelta (`Opciones::entrantes`).
     pub entrantes: Option<Arc<dyn Fn() -> Vec<String> + Send + Sync>>,
+    /// **De que va el chat** donde se le habla (`ficha_del_chat`).
+    pub ficha: Option<String>,
 }
 
 /// Lo que sale del turno ademas de la respuesta.
@@ -683,6 +685,10 @@ pub(crate) fn turno_nucleo(
     let largo_plazo = extra.largo_plazo.filter(|_| entorno.nube);
     let bloque = super::memoria::bloque(largo_plazo.as_ref());
     let base = pindesk_ia::memoria::con_memoria(&agente::instrucciones(), &bloque);
+    let base = match &extra.ficha {
+        Some(f) => format!("{base}\n\n{f}"),
+        None => base,
+    };
     let sistema = contexto::sistema_con_hoja(&base, &hoja, None);
     let mut con_buscar = herramientas.clone();
     con_buscar.push(contexto::herramienta_buscar());

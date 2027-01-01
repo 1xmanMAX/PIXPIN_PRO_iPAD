@@ -170,6 +170,7 @@ pub fn mini_tareas_leer(documento: String, desfase_ms: i64) -> Vec<Tarea> {
                 adjuntos: Vec::new(),
                 nivel: t.nivel,
                 progreso: None,
+                llama: false,
                 crudo: t.texto,
                 prioridad: None,
                 motivo_jev: None,

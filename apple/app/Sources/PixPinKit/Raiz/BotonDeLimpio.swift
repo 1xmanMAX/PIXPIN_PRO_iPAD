@@ -32,8 +32,6 @@ struct BotonDeLimpio: View {
     /// Si se esta viendo: editando o anotando hacen falta los mandos.
     var puede = true
     var opciones: [OpcionRapida] = []
-    /// Como se cierra ese visor; sin el, el de la app.
-    var cerrarVisor: (() -> Void)?
     /// Si se ensena la ✕ (el paseo del 3D tiene la suya, para salir de el).
     var cerrable = true
     /// Lo que ocupa abajo una tarjeta o un panel: la columna queda encima.
@@ -110,7 +108,7 @@ struct BotonDeLimpio: View {
             if quietud.limpio, BotonDejarAbierto<EmptyView>.hace(falta: nav), nav.abiertos.count > 1 {
                 BotonDejarAbierto(nav: nav) { _ in RedondoDeAbajo.icono("square.on.square") }
             }
-            RedondoDeAbajo(simbolo: "xmark") { if let cerrarVisor { cerrarVisor() } else { nav.cerrarVisor() } }
+            RedondoDeAbajo(simbolo: "xmark") { nav.cerrarVisor() }
                 .keyboardShortcut(.cancelAction)
                 .accessibilityLabel("Cerrar")
         }

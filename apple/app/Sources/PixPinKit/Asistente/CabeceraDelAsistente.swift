@@ -14,6 +14,9 @@ import UIKit
 struct CabeceraDelAsistente: View {
     let almacen: Almacen
     let chat: String
+    /// Una sola pastilla con quien contesta y, dentro, el resto (las
+    /// apariencias nuevas; hablar va en la caja).
+    var compacta = false
     @State private var motor = ""
     @State private var preguntarBorrar = false
     /// Lo que eligio Jev para el ultimo pedido («Claude Sonnet · Jev»,
@@ -36,12 +39,10 @@ struct CabeceraDelAsistente: View {
         // izquierda la pastilla del modelo. Sin sitio, solo el «+».
         HStack(spacing: 8) {
             Menu {
-                ForEach(Self.ofrecidos, id: \.id) { m in
-                    Button {
-                        elegir(m.id)
-                    } label: {
-                        if m.id == motor { Label(m.nombre, systemImage: "checkmark") } else { Text(m.nombre) }
-                    }
+                if compacta { Section("Quién contesta") { listaDeMotores } } else { listaDeMotores }
+                if compacta {
+                    Button(action: nueva) { Label("Nuevo chat", systemImage: "plus") }
+                    Button(role: .destructive) { preguntarBorrar = true } label: { Label("Borrar chat", systemImage: "trash") }
                 }
             } label: {
                 Label(rotuloJev ?? Self.nombre(de: motor), systemImage: "sparkles")
@@ -53,8 +54,9 @@ struct CabeceraDelAsistente: View {
             .buttonStyle(.borderless)
             .fixedSize()
             .help("Quién contesta (el mismo ajuste que Ajustes → Asistente)")
+            if !compacta {
             // Hablar de viva voz: contesta hablando.
-            Button { LlamadaConIa.llamar(nucleo: almacen.nucleo) } label: {
+            Button { AgenteGlobal.compartido.conversar() } label: {
                 Image(systemName: "waveform").font(.caption).padding(.horizontal, 8).padding(.vertical, 3)
                     .background(Color.accentColor.opacity(0.15), in: Capsule())
             }
@@ -72,6 +74,7 @@ struct CabeceraDelAsistente: View {
             }
             .buttonStyle(.borderless)
             .help("Borra todos los mensajes del chat «Asistente»")
+            }
         }
         .confirmationDialog("Borrar chat", isPresented: $preguntarBorrar, titleVisibility: .visible) {
             Button("Borrar chat", role: .destructive) { borrarChat() }
@@ -81,8 +84,8 @@ struct CabeceraDelAsistente: View {
         // Una isla a la derecha, como los botones de arriba: una franja entera
         // cruzaba la pantalla y en el iPad asomaba por detras de la lista.
         .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(Paleta.chat.cabecera, in: Capsule())
-        .frame(maxWidth: .infinity, alignment: .trailing)
+        .background(compacta ? .clear : Paleta.chat.cabecera, in: Capsule())
+        .frame(maxWidth: .infinity, alignment: compacta ? .center : .trailing)
         .padding(.horizontal, 12).padding(.vertical, 4)
         .task {
             // Vacio (o el `local` de antes): la nube que tenga clave, como al
@@ -117,6 +120,16 @@ struct CabeceraDelAsistente: View {
         .buttonStyle(.plain)
         .fixedSize()
         .help("Conversación nueva: lo de arriba ya no se le manda al asistente")
+    }
+
+    private var listaDeMotores: some View {
+        ForEach(Self.ofrecidos, id: \.id) { m in
+            Button {
+                elegir(m.id)
+            } label: {
+                if m.id == motor { Label(m.nombre, systemImage: "checkmark") } else { Text(m.nombre) }
+            }
+        }
     }
 
     private func elegir(_ nuevo: String) {

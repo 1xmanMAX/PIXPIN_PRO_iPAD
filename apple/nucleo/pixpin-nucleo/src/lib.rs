@@ -250,6 +250,7 @@ pub mod version;
 /// semana (Windows 5dab99a, 25-oct).
 pub mod vista_tareas;
 pub mod voz;
+pub mod oido;
 pub mod widgets;
 
 use std::path::{Path, PathBuf};

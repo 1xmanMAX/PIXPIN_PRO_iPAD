@@ -135,8 +135,7 @@ struct VistaPinTarea: View {
             if let m = modelo.marcas, m.horaMs != nil || !m.etiquetas.isEmpty {
                 HStack(spacing: 6) {
                     if let h = m.horaMs {
-                        ChapitaTarea(texto: "⏰ " + AtajosDeHora.legible(fechaDeLocales(h), ahora: Date()),
-                                     color: Paleta.v2.amarillo)
+                        ChapaDeAviso(cuando: fechaDeLocales(h), llama: false)
                     }
                     ForEach(m.etiquetas, id: \.self) { ChapitaTarea(texto: "#\($0)", color: Paleta.v2.acento) }
                 }
