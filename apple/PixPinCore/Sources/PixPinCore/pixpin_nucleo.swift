@@ -15346,6 +15346,12 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func iaEscribirMientrasTrabaja(chat: String, mensaje: String)  -> Bool
     
     /**
+     * **Lo hablado de viva voz, escrito en el chat**: lo que dijo y lo que se le
+     * contesto, como dos notas de la IA (no salen en la conversacion del chat).
+     */
+    func iaGuardarHablado(chat: String, dicho: String, contestado: String) throws 
+    
+    /**
      * **Lo puesto aqui desde `desde_ms`, de la IA del chat**: lo que se manda
      * desde su lado sin mencionarla (una foto, un archivo) se queda con ella.
      * Devuelve cuantos se marcaron.
@@ -19036,6 +19042,21 @@ open func iaEscribirMientrasTrabaja(chat: String, mensaje: String) -> Bool  {
         FfiConverterString.lower(mensaje),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * **Lo hablado de viva voz, escrito en el chat**: lo que dijo y lo que se le
+     * contesto, como dos notas de la IA (no salen en la conversacion del chat).
+     */
+open func iaGuardarHablado(chat: String, dicho: String, contestado: String)throws   {try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_ia_guardar_hablado(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chat),
+        FfiConverterString.lower(dicho),
+        FfiConverterString.lower(contestado),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -107508,6 +107529,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_ia_escribir_mientras_trabaja() != 31428) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_ia_guardar_hablado() != 18458) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_ia_lo_nuevo_es_suyo() != 21399) {

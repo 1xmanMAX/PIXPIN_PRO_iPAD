@@ -313,6 +313,11 @@ página va si pregunta por ello o si en Ajustes se permiten los documentos en la
 **Manejar la app**: «siguiente página», «baja», «acerca», «vuelve», «modo oscuro»… se hacen sin modelo
 (`manejo_dicho`, frase entera o nada); dicho de otra manera, el modelo usa `manejar_app`.
 
+**El modo conversación**: a pantalla completa (`PantallaDeCharla.swift`), con una figura que se mueve con la voz, lo que
+se dice en letra, micrófono y ✕. Se achica a una píldora con su botón, o sola si la IA abre algo. Con un documento
+delante empieza en la píldora. Lo hablado se guarda en el chat desde el que se empezó (o en el del Asistente) con
+`ia_guardar_hablado`: dos notas del lado de la IA. Las órdenes hechas al instante no se guardan.
+
 ## 12. Créditos obligatorios
 
 En «Licencias» de cada app:

@@ -83,9 +83,11 @@ struct EntornoDelChat: View {
         IconoDeAbajo(id: l.rawValue, icono: simbolo, nombre: nombre, puesto: lado == l) { lado = l }
     }
 
-    /// Las capturas (`-PixPinLado ia`, `-PixPinCharla YES`).
+    /// Las capturas (`-PixPinLado ia`, `-PixPinCharla pildora` o `pantalla`).
     private func paraLasCapturas() {
-        if UserDefaults.standard.bool(forKey: "PixPinCharla") { AgenteGlobal.compartido.conversar(deMuestra: true) }
+        if let c = UserDefaults.standard.string(forKey: "PixPinCharla") {
+            AgenteGlobal.compartido.conversar(grande: c == "pantalla", deMuestra: true)
+        }
         guard let l = UserDefaults.standard.string(forKey: "PixPinLado").flatMap(LadoDelChat.init) else { return }
         lado = l
         // Un cuaderno, para ver la lista.

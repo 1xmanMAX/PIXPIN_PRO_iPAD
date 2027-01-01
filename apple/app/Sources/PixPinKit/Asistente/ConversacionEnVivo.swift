@@ -87,6 +87,10 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
     @Published private(set) var contestado = ""
     @Published private(set) var microfono = true
     @Published private(set) var aviso: String?
+    /// A pantalla completa (`PantallaDeCharla`) o en la pildora.
+    @Published var grande = false
+    /// El chat donde se escribe lo hablado; `nil`, el del Asistente.
+    private var chat: String?
 
     private let voz = VozQueHabla()
     private var oreja: MicrofonoDeCharla?
@@ -123,9 +127,12 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
 
     // MARK: Empezar y acabar
 
-    func empezar() {
+    func empezar(grande: Bool, chat: String?) {
         guard !enMarcha, let almacen = HacerPedidos.compartidos.almacenDeLaApp else { return }
+        (self.grande, self.chat) = (grande, chat)
         enMarcha = true
+        // Hablando no se toca la pantalla: que no se apague.
+        UIApplication.shared.isIdleTimerDisabled = true
         (estado, dicho, contestado, aviso, microfono) = (.abriendo, "", "", nil, true)
         ajustes = try? almacen.nucleo.ajustes()
         Task {
@@ -139,8 +146,9 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
         }
     }
 
-    /// La pildora, sin microfono (las capturas).
-    func ensenar() {
+    /// Sin microfono (las capturas).
+    func ensenar(grande: Bool) {
+        self.grande = grande
         enMarcha = true
         estado = .hablando
         dicho = "¿Qué significa esta gráfica?"
@@ -168,6 +176,7 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
             o.apagar()
             oreja = nil
             microfono = false
+            NivelDeVoz.compartido.callar()
         } else {
             encenderMicrofono()
         }
@@ -179,6 +188,8 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
         oreja?.apagar()
         oreja = nil
         enMarcha = false
+        UIApplication.shared.isIdleTimerDisabled = false
+        NivelDeVoz.compartido.callar()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
@@ -220,6 +231,11 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
             Task {
                 let texto = await t.value
                 guard adelantado?.id == id else { return }
+                // Lo que se va entendiendo, a la vista.
+                if !texto.isEmpty, !pensando, estado == .escuchando {
+                    dicho = aMedias.map { $0 + " " + texto } ?? texto
+                    contestado = ""
+                }
                 oreja?.entendido(id, texto)
             }
         case .sigue:
@@ -297,10 +313,25 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
                 // nada (lo hizo al instante), la respuesta.
                 if frases.hubo { decir(ultima) } else { decir(f.texto) }
                 if !f.texto.isEmpty { contestado = f.texto }
+                if f.ok, !f.alInstante { guardar(t, f.texto) }
             } else {
                 decir("No pude contestar.")
             }
             if porDecir == 0 { callada() }
+        }
+    }
+
+    /// **Lo hablado, escrito en su chat**, como si se hubiera tecleado: se lee
+    /// despues y la IA del chat lo recuerda.
+    private func guardar(_ dicho: String, _ contestado: String) {
+        guard let almacen = HacerPedidos.compartidos.almacenDeLaApp, !contestado.isEmpty else { return }
+        let (nucleo, destino) = (almacen.nucleo, chat)
+        Task {
+            let en = await Task.detached(priority: .utility) { () -> String? in
+                guard let c = try? destino ?? nucleo.chatAsistente().id else { return nil }
+                return (try? nucleo.iaGuardarHablado(chat: c, dicho: dicho, contestado: contestado)) == nil ? nil : c
+            }.value
+            if let en, almacen.mensajes[en] != nil { await almacen.abrir(chat: en) }
         }
     }
 
@@ -401,6 +432,7 @@ final class MicrofonoDeCharla {
         let (oreja, suena, cortable, alOir, empezo) = (self.oreja, sonando, interrumpible, self.alOir, Date())
         entrada.installTap(onBus: 0, bufferSize: 1600, format: formato) { @Sendable buffer, _ in
             guard let pcm = ConversacionIa.a16k(buffer, con: c, destino: destino) else { return }
+            NivelDeVoz.compartido.oir(pcm)
             let ms = Int64(Date().timeIntervalSince(empezo) * 1000)
             let eventos = oreja.trozo(pcm: pcm, ahoraMs: ms, iaHablando: suena.parado, interrumpible: cortable.parado)
             guard !eventos.isEmpty else { return }
@@ -449,6 +481,10 @@ struct PildoraDeCharla: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { c.grande = true }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("A pantalla completa")
             if c.estado == .hablando || c.estado == .pensando {
                 boton("stop.fill", "Parar", accion: c.parar)
             } else {

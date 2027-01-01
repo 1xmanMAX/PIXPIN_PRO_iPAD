@@ -183,13 +183,18 @@ final class AgenteGlobal: ObservableObject {
     // MARK: Conversar
 
     /// **Conversar de viva voz** por encima de cualquier pantalla
-    /// (`ConversacionEnVivo`).
-    func conversar(deMuestra: Bool = false) {
+    /// (`ConversacionEnVivo`): a pantalla completa o, con un documento delante,
+    /// en la pildora para seguir viendolo. Lo hablado queda en `chat` (sin el,
+    /// en el del Asistente).
+    func conversar(grande: Bool? = nil, chat: String? = nil, deMuestra: Bool = false) {
+        // El teclado, fuera.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        let grande = grande ?? (Navegacion.compartida.visor == nil)
         abrir()
         guard abierta else { return }
         voz.stopSpeaking(at: .immediate)
         dictado.parar()
-        if deMuestra { ConversacionEnVivo.compartida.ensenar() } else { ConversacionEnVivo.compartida.empezar() }
+        if deMuestra { ConversacionEnVivo.compartida.ensenar(grande: grande) } else { ConversacionEnVivo.compartida.empezar(grande: grande, chat: chat) }
     }
 
     func acabarDeConversar() {
@@ -374,6 +379,20 @@ struct VistaAgenteGlobal: View {
     @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
+        Group {
+            if charla.enMarcha, charla.grande {
+                PantallaDeCharla(c: charla, cerrar: a.acabarDeConversar)
+                    .seQuedaLosToques()
+                    .transition(.opacity)
+            } else {
+                flotante
+            }
+        }
+        .animation(.easeOut(duration: 0.22), value: charla.grande)
+        .onChange(of: charla.enMarcha) { _, si in if !si, a.abierta { a.cerrar() } }
+    }
+
+    private var flotante: some View {
         VStack {
             Spacer()
             HStack {
@@ -389,7 +408,6 @@ struct VistaAgenteGlobal: View {
         // Hablando, por encima de la caja de escribir, de la barra de abajo y de
         // la ✕ de los visores.
         .padding(.bottom, charla.enMarcha ? 132 : 24)
-        .onChange(of: charla.enMarcha) { _, si in if !si, a.abierta { a.cerrar() } }
     }
 
     private var barra: some View {

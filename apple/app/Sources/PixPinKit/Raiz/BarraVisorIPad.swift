@@ -274,7 +274,7 @@ public struct BarraVisorIPad<Botones: View, Mas: View>: View {
     @ViewBuilder private var contenidoMas: some View {
         if Disponible.puede(Disponible.asistente) {
             // Hablando, sin dejar de ver el documento.
-            Button { AgenteGlobal.compartido.conversar() } label: {
+            Button { AgenteGlobal.compartido.conversar(grande: false) } label: {
                 Label("Conversar sobre lo que veo", systemImage: "waveform")
             }
             if seHabla {

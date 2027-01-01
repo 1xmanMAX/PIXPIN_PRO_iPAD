@@ -102,7 +102,7 @@ enum BajarModelos {
     @MainActor
     static func ofrecer() {
         let d = UserDefaults.standard
-        let deCaptura = d.string(forKey: "PixPinSeccion") != nil || d.string(forKey: "PixPinAbrir") != nil || d.bool(forKey: "PixPinCharla")
+        let deCaptura = d.string(forKey: "PixPinSeccion") != nil || d.string(forKey: "PixPinAbrir") != nil || d.string(forKey: "PixPinCharla") != nil
         guard !preguntando, !Lengua.enPruebas, !deCaptura else { return }
         let oir = MotorDeVoz.puesto == .tinyasr ? TinyAsr.faltan(IdiomasDeVoz.ahora) ?? [] : []
         let hablar = VozDeLaApp.puesta == .pokka ? HablaDePokka.faltan : []

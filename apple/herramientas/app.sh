@@ -423,14 +423,15 @@ FIN
         # Las apariencias nuevas: la lista, Funciones y los cuatro lados de un
         # chat; de noche, la lista y el chat.
         for piel in limpia sencilla; do
-            for toma in lista funciones chat ia tareas-chat funciones-chat charla lista-noche chat-noche; do
+            for toma in lista funciones chat ia tareas-chat funciones-chat charla conversar conversar-noche lista-noche chat-noche; do
                 case "$toma" in
                     lista*) que=(-PixPinSeccion proyectos) ;;
                     funciones) que=(-PixPinSeccion funciones) ;;
                     chat*) que=(-PixPinSeccion chat -PixPinModo fotos) ;;
                     *) que=(-PixPinSeccion chat -PixPinModo fotos -PixPinLado "${toma%-chat}") ;;
                 esac
-                [[ "$toma" == charla ]] && que=(-PixPinSeccion chat -PixPinModo fotos -PixPinCharla YES)
+                [[ "$toma" == charla ]] && que=(-PixPinSeccion chat -PixPinModo fotos -PixPinCharla pildora)
+                [[ "$toma" == conversar* ]] && que=(-PixPinSeccion chat -PixPinModo fotos -PixPinCharla pantalla)
                 aspecto=light; [[ "$toma" == *-noche ]] && aspecto=dark
                 xcrun simctl ui "$udid" appearance $aspecto || true
                 xcrun simctl terminate "$udid" $ID 2>/dev/null || true
