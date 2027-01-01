@@ -1,12 +1,11 @@
 // **El microfono del asistente**: lo que se dice va a la caja de escribir
-// mientras se habla (`SFSpeechRecognizer` en el aparato, sin red: lo mismo
-// que las notas de voz, `TranscriptorVoz`). Al soltarlo, con «Ver lo dicho
+// mientras se habla (con el motor elegido en Ajustes, en el aparato y sin red:
+// `Voz/OidoEnVivo.swift`). Al soltarlo, con «Ver lo dicho
 // antes de enviarlo» (`[asistente] revisar_lo_dicho`) se queda en la caja
 // para corregirlo; sin el, se envia solo (Windows).
 
 import AVFoundation
 import Foundation
-import Speech
 
 @MainActor
 final class DictadoAsistente: ObservableObject {
@@ -14,10 +13,8 @@ final class DictadoAsistente: ObservableObject {
     @Published private(set) var aviso: String?
 
     private var motor: AVAudioEngine?
-    private var pedido: SFSpeechAudioBufferRecognitionRequest?
-    private var tarea: SFSpeechRecognitionTask?
-    /// Lo que habia en la caja al empezar (lo dicho va detras).
-    private var antes = ""
+    private var oido: (any OidoEnVivo)?
+    private var abriendo = false
     /// Lo ultimo entendido, y si ya se pidio parar.
     private var ultimo = ""
     private var parando = false
@@ -36,27 +33,30 @@ final class DictadoAsistente: ObservableObject {
     /// Con `grabarEn`, lo dicho tambien se guarda en ese `.m4a`.
     func empezar(caja: String, grabarEn: URL? = nil, alTexto: @escaping @MainActor (String) -> Void,
                  alAcabar: @escaping @MainActor (String) -> Void) async {
-        guard !escuchando else { return }
+        guard !escuchando, !abriendo else { return }
         aviso = nil
         guard await GrabadoraVoz.permisoMicrofono() else {
             aviso = "Falta el permiso del micrófono (Ajustes → Privacidad y seguridad → Micrófono)."
             return
         }
-        let reconocedor = await TranscriptorVoz.autorizar() ? TranscriptorVoz.reconocedorLocal() : nil
+        abriendo = true
+        defer { abriendo = false }
+        let previo = caja.isEmpty ? "" : caja + " "
+        let oido = await OidosEnVivo.abrir(AQuienOye(texto: { [weak self] t in
+            guard let self, self.escuchando else { return }
+            self.ultimo = previo + t
+            alTexto(self.ultimo)
+        }, final: { [weak self] t in
+            self?.acabar(previo + t)
+        }))
         // Con grabacion, sin pasar a texto tambien vale: queda la voz.
-        guard reconocedor != nil || grabarEn != nil else {
-            aviso = "Este aparato no puede pasar la voz a texto sin internet (o falta el permiso)."
+        guard oido != nil || grabarEn != nil else {
+            aviso = OidosEnVivo.porQueNo
             return
         }
-        antes = caja.isEmpty ? "" : caja + " "
-        ultimo = antes
+        ultimo = previo
         parando = false
         self.alAcabar = alAcabar
-        let pedido = SFSpeechAudioBufferRecognitionRequest()
-        pedido.requiresOnDeviceRecognition = true
-        pedido.shouldReportPartialResults = true
-        pedido.addsPunctuation = true
-        pedido.taskHint = .dictation
         #if os(iOS)
         // En el iPad el microfono pide su sesion de audio antes del motor.
         do {
@@ -64,6 +64,7 @@ final class DictadoAsistente: ObservableObject {
             try sesion.setCategory(.playAndRecord, mode: grabarEn == nil ? .measurement : .default, options: [.duckOthers, .defaultToSpeaker, .allowBluetooth])
             try sesion.setActive(true, options: .notifyOthersOnDeactivation)
         } catch {
+            oido?.cancelar()
             aviso = "No se pudo abrir el micrófono."
             return
         }
@@ -81,37 +82,20 @@ final class DictadoAsistente: ObservableObject {
                                                   AVNumberOfChannelsKey: f.channelCount],
                                        commonFormat: f.commonFormat, interleaved: f.isInterleaved)
         }
-        DictadoAsistente.instalarGrifo(en: nodo, pedido: pedido, archivo: archivo)
+        DictadoAsistente.instalarGrifo(en: nodo, oido: oido, archivo: archivo)
         do {
             motor.prepare()
             try motor.start()
         } catch {
             nodo.removeTap(onBus: 0)
+            oido?.cancelar()
             aviso = "No se pudo abrir el micrófono."
             return
         }
         self.motor = motor
-        self.pedido = pedido
+        self.oido = oido
         desde = Date()
         escuchando = true
-        let antes = self.antes
-        tarea = reconocedor?.recognitionTask(with: pedido) { [weak self] r, error in
-            let texto = r?.bestTranscription.formattedString
-            let final = (r?.isFinal ?? false) || error != nil
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    if let texto {
-                        self.ultimo = antes + texto
-                        alTexto(self.ultimo)
-                    }
-                    guard final else { return }
-                    // El reconocedor se cansa (un silencio): si se graba, se
-                    // sigue grabando hasta que lo pare quien habla.
-                    if self.archivo != nil, !self.parando { self.tarea = nil } else { self.acabar(self.ultimo) }
-                }
-            }
-        }
     }
 
     /// Suelta el microfono: lo entendido hasta aqui es lo final.
@@ -120,10 +104,10 @@ final class DictadoAsistente: ObservableObject {
         parando = true
         motor?.inputNode.removeTap(onBus: 0)
         motor?.stop()
-        guard tarea != nil else { return acabar(ultimo) }
-        pedido?.endAudio()
+        guard let oido else { return acabar(ultimo) }
+        oido.acabar()
         // Si el reconocedor no contesta, lo entendido hasta aqui.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.parando else { return }
                 self.acabar(self.ultimo)
@@ -139,8 +123,8 @@ final class DictadoAsistente: ObservableObject {
         motor?.inputNode.removeTap(onBus: 0)
         motor?.stop()
         motor = nil
-        pedido = nil
-        tarea = nil
+        oido?.cancelar()
+        oido = nil
         // Cerrar el fichero lo termina de escribir.
         if archivo != nil, let d = destino {
             archivo?.close()
@@ -158,10 +142,10 @@ final class DictadoAsistente: ObservableObject {
     }
 
     private nonisolated static func instalarGrifo(en nodo: AVAudioInputNode,
-                                                   pedido: SFSpeechAudioBufferRecognitionRequest,
+                                                   oido: (any OidoEnVivo)?,
                                                    archivo: AVAudioFile? = nil) {
         nodo.installTap(onBus: 0, bufferSize: 2048, format: nodo.outputFormat(forBus: 0)) { bloque, _ in
-            pedido.append(bloque)
+            oido?.dar(bloque)
             try? archivo?.write(from: bloque)
         }
     }

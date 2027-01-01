@@ -744,6 +744,14 @@ public protocol AgenteMacProtocol: AnyObject, Sendable {
      */
     func pedirConZona(pedido: String, ajustes: AjustesIa, desfaseMs: Int64, pildora: PildoraMac, zona: ZonaMarcada)  -> FinalDelAgente
     
+    /**
+     * **Un pedido dicho de viva voz** (la conversacion seguida): contesta
+     * para el oido y, si pregunta por lo que tiene delante («que significa
+     * esta palabra», «explicame esta grafica»), lo mira en el acto, tambien
+     * si es un escaneado.
+     */
+    func pedirHablando(pedido: String, ajustes: AjustesIa, desfaseMs: Int64, pildora: PildoraMac)  -> FinalDelAgente
+    
 }
 /**
  * **El agente** (uno por app: recuerda lo encontrado, «el segundo», y lo
@@ -846,6 +854,25 @@ open func pedirConZona(pedido: String, ajustes: AjustesIa, desfaseMs: Int64, pil
         FfiConverterInt64.lower(desfaseMs),
         FfiConverterTypePildoraMac_lower(pildora),
         FfiConverterTypeZonaMarcada_lower(zona),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Un pedido dicho de viva voz** (la conversacion seguida): contesta
+     * para el oido y, si pregunta por lo que tiene delante («que significa
+     * esta palabra», «explicame esta grafica»), lo mira en el acto, tambien
+     * si es un escaneado.
+     */
+open func pedirHablando(pedido: String, ajustes: AjustesIa, desfaseMs: Int64, pildora: PildoraMac) -> FinalDelAgente  {
+    return try!  FfiConverterTypeFinalDelAgente_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_agentemac_pedir_hablando(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(pedido),
+        FfiConverterTypeAjustesIa_lower(ajustes),
+        FfiConverterInt64.lower(desfaseMs),
+        FfiConverterTypePildoraMac_lower(pildora),uniffiCallStatus
     )
 })
 }
@@ -3363,6 +3390,182 @@ public func FfiConverterTypeComentariosNota_lift(_ handle: UInt64) throws -> Com
 #endif
 public func FfiConverterTypeComentariosNota_lower(_ value: ComentariosNota) -> UInt64 {
     return FfiConverterTypeComentariosNota.lower(value)
+}
+
+
+
+
+
+
+/**
+ * **Del microfono a frases enteras**: Silero dice cuando se habla y la pausa
+ * cierra la frase.
+ */
+public protocol CortadorDeVozProtocol: AnyObject, Sendable {
+    
+    /**
+     * La frase que se esta diciendo, para echarle un vistazo.
+     */
+    func aMedias()  -> FraseCortada?
+    
+    /**
+     * Se acabo: lo que quede a medias.
+     */
+    func acabar()  -> [FraseCortada]
+    
+    /**
+     * Mas audio; las frases que acaben con el.
+     */
+    func dar(pcm: Data)  -> [FraseCortada]
+    
+}
+/**
+ * **Del microfono a frases enteras**: Silero dice cuando se habla y la pausa
+ * cierra la frase.
+ */
+open class CortadorDeVoz: CortadorDeVozProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_pixpin_nucleo_fn_clone_cortadordevoz(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_pixpin_nucleo_fn_free_cortadordevoz(handle, $0) }
+    }
+
+    
+public static func nuevo(carpeta: String, pausaMs: UInt32)throws  -> CortadorDeVoz  {
+    return try  FfiConverterTypeCortadorDeVoz_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_constructor_cortadordevoz_nuevo(
+        FfiConverterString.lower(carpeta),
+        FfiConverterUInt32.lower(pausaMs),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+    /**
+     * La frase que se esta diciendo, para echarle un vistazo.
+     */
+open func aMedias() -> FraseCortada?  {
+    return try!  FfiConverterOptionTypeFraseCortada.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_cortadordevoz_a_medias(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Se acabo: lo que quede a medias.
+     */
+open func acabar() -> [FraseCortada]  {
+    return try!  FfiConverterSequenceTypeFraseCortada.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_cortadordevoz_acabar(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Mas audio; las frases que acaben con el.
+     */
+open func dar(pcm: Data) -> [FraseCortada]  {
+    return try!  FfiConverterSequenceTypeFraseCortada.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_cortadordevoz_dar(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(pcm),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCortadorDeVoz: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = CortadorDeVoz
+
+    public static func lift(_ handle: UInt64) throws -> CortadorDeVoz {
+        return CortadorDeVoz(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: CortadorDeVoz) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CortadorDeVoz {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CortadorDeVoz, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCortadorDeVoz_lift(_ handle: UInt64) throws -> CortadorDeVoz {
+    return try FfiConverterTypeCortadorDeVoz.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCortadorDeVoz_lower(_ value: CortadorDeVoz) -> UInt64 {
+    return FfiConverterTypeCortadorDeVoz.lower(value)
 }
 
 
@@ -17584,6 +17787,12 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func apuntarTareaConImagenesEn(chat: String, mensaje: String, texto: String, imagenes: [String], desfaseMs: Int64) throws  -> ListaTareas
     
     /**
+     * **Apunta una tarea en el chat `chat`**: en su lista mas nueva o, si no
+     * tiene, en una que nace en el.
+     */
+    func apuntarTareaEnElChat(chat: String, texto: String, imagenes: [String], desfaseMs: Int64) throws  -> ListaTareas
+    
+    /**
      * **Pone una tarea como hecha o pendiente** en su mensaje (pone, no
      * alterna: repetirlo no deshace). `crudo` es el texto que se ve en
      * pantalla ([`Tarea::crudo`]): si la tarea numero `indice` ya no es esa
@@ -24621,6 +24830,23 @@ open func apuntarTareaConImagenesEn(chat: String, mensaje: String, texto: String
 }
     
     /**
+     * **Apunta una tarea en el chat `chat`**: en su lista mas nueva o, si no
+     * tiene, en una que nace en el.
+     */
+open func apuntarTareaEnElChat(chat: String, texto: String, imagenes: [String], desfaseMs: Int64)throws  -> ListaTareas  {
+    return try  FfiConverterTypeListaTareas_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_apuntar_tarea_en_el_chat(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chat),
+        FfiConverterString.lower(texto),
+        FfiConverterSequenceString.lower(imagenes),
+        FfiConverterInt64.lower(desfaseMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * **Pone una tarea como hecha o pendiente** en su mensaje (pone, no
      * alterna: repetirlo no deshace). `crudo` es el texto que se ve en
      * pantalla ([`Tarea::crudo`]): si la tarea numero `indice` ya no es esa
@@ -25376,6 +25602,159 @@ public func FfiConverterTypeNucleo_lift(_ handle: UInt64) throws -> Nucleo {
 #endif
 public func FfiConverterTypeNucleo_lower(_ value: Nucleo) -> UInt64 {
     return FfiConverterTypeNucleo.lower(value)
+}
+
+
+
+
+
+
+/**
+ * **Los modelos abiertos.** Unos 110 MB mientras vive: la app lo suelta al
+ * rato de no usarlo.
+ */
+public protocol OidoTinyProtocol: AnyObject, Sendable {
+    
+    /**
+     * **Una frase entera a texto**, que empieza en `desde_ms`. Con dos
+     * idiomas, en el que se hable, y mezclados. `vistazo`: aun se esta
+     * diciendo (no cuenta para la siguiente).
+     */
+    func frase(pcm: Data, desdeMs: Int64, vistazo: Bool) throws  -> DichoOido
+    
+}
+/**
+ * **Los modelos abiertos.** Unos 110 MB mientras vive: la app lo suelta al
+ * rato de no usarlo.
+ */
+open class OidoTiny: OidoTinyProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_pixpin_nucleo_fn_clone_oidotiny(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_pixpin_nucleo_fn_free_oidotiny(handle, $0) }
+    }
+
+    
+    /**
+     * Abre lo bajado en `carpeta` para uno o dos idiomas.
+     */
+public static func abrir(carpeta: String, primero: String, segundo: String?, hilos: UInt32)throws  -> OidoTiny  {
+    return try  FfiConverterTypeOidoTiny_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_constructor_oidotiny_abrir(
+        FfiConverterString.lower(carpeta),
+        FfiConverterString.lower(primero),
+        FfiConverterOptionString.lower(segundo),
+        FfiConverterUInt32.lower(hilos),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+    /**
+     * **Una frase entera a texto**, que empieza en `desde_ms`. Con dos
+     * idiomas, en el que se hable, y mezclados. `vistazo`: aun se esta
+     * diciendo (no cuenta para la siguiente).
+     */
+open func frase(pcm: Data, desdeMs: Int64, vistazo: Bool)throws  -> DichoOido  {
+    return try  FfiConverterTypeDichoOido_lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_oidotiny_frase(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(pcm),
+        FfiConverterInt64.lower(desdeMs),
+        FfiConverterBool.lower(vistazo),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOidoTiny: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = OidoTiny
+
+    public static func lift(_ handle: UInt64) throws -> OidoTiny {
+        return OidoTiny(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: OidoTiny) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OidoTiny {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: OidoTiny, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOidoTiny_lift(_ handle: UInt64) throws -> OidoTiny {
+    return try FfiConverterTypeOidoTiny.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOidoTiny_lower(_ value: OidoTiny) -> UInt64 {
+    return FfiConverterTypeOidoTiny.lower(value)
 }
 
 
@@ -26319,6 +26698,13 @@ public protocol PildoraMac: AnyObject, Sendable {
     
     func parado()  -> Bool
     
+    /**
+     * **La app tal como se ve ahora** (sin la barra): lo que mira el agente
+     * cuando le preguntan por «esta grafica» o «esta palabra». `None`: no se
+     * puede (algo protegido).
+     */
+    func mirar()  -> FotoDeLaApp?
+    
 }
 /**
  * **La barra del agente**, vista por el agente: sus preguntas, lo que va
@@ -26406,6 +26792,20 @@ open func parado() -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_pixpin_nucleo_fn_method_pildoramac_parado(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **La app tal como se ve ahora** (sin la barra): lo que mira el agente
+     * cuando le preguntan por «esta grafica» o «esta palabra». `None`: no se
+     * puede (algo protegido).
+     */
+open func mirar() -> FotoDeLaApp?  {
+    return try!  FfiConverterOptionTypeFotoDeLaApp.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_pildoramac_mirar(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -26503,6 +26903,28 @@ fileprivate struct UniffiCallbackInterfacePildoraMac {
 
             
             let writeReturn = { uniffiOutReturn.pointee = FfiConverterBool.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        mirar: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> FotoDeLaApp? in
+                guard let uniffiObj = try? FfiConverterTypePildoraMac.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.mirar(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterOptionTypeFotoDeLaApp.lower($0) }
             uniffiTraitInterfaceCall(
                 callStatus: uniffiCallStatus,
                 makeCall: makeCall,
@@ -44026,6 +44448,67 @@ public func FfiConverterTypeDiaTimeline_lower(_ value: DiaTimeline) -> RustBuffe
 
 
 /**
+ * Lo que se dijo: en que idioma (el que mas) y sus palabras.
+ */
+public struct DichoOido: Equatable, Hashable {
+    public var idioma: String
+    public var texto: String
+    public var palabras: [PalabraOida]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(idioma: String, texto: String, palabras: [PalabraOida]) {
+        self.idioma = idioma
+        self.texto = texto
+        self.palabras = palabras
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DichoOido: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDichoOido: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DichoOido {
+        return
+            try DichoOido(
+                idioma: FfiConverterString.read(from: &buf), 
+                texto: FfiConverterString.read(from: &buf), 
+                palabras: FfiConverterSequenceTypePalabraOida.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DichoOido, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.idioma, into: &buf)
+        FfiConverterString.write(value.texto, into: &buf)
+        FfiConverterSequenceTypePalabraOida.write(value.palabras, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDichoOido_lift(_ buf: RustBuffer) throws -> DichoOido {
+    return try FfiConverterTypeDichoOido.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDichoOido_lower(_ value: DichoOido) -> RustBuffer {
+    return FfiConverterTypeDichoOido.lower(value)
+}
+
+
+/**
  * Una direccion recordada de un aparato.
  */
 public struct DireccionRecordada: Equatable, Hashable {
@@ -49109,6 +49592,73 @@ public func FfiConverterTypeFichaReplanteo_lower(_ value: FichaReplanteo) -> Rus
 
 
 /**
+ * Un fichero que bajar (`.gz`) y lo que ocupa abierto.
+ */
+public struct FicheroDeVoz: Equatable, Hashable {
+    public var nombre: String
+    public var bytes: UInt64
+    /**
+     * De donde, en orden.
+     */
+    public var sitios: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(nombre: String, bytes: UInt64, 
+        /**
+         * De donde, en orden.
+         */sitios: [String]) {
+        self.nombre = nombre
+        self.bytes = bytes
+        self.sitios = sitios
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FicheroDeVoz: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFicheroDeVoz: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FicheroDeVoz {
+        return
+            try FicheroDeVoz(
+                nombre: FfiConverterString.read(from: &buf), 
+                bytes: FfiConverterUInt64.read(from: &buf), 
+                sitios: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FicheroDeVoz, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.nombre, into: &buf)
+        FfiConverterUInt64.write(value.bytes, into: &buf)
+        FfiConverterSequenceString.write(value.sitios, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFicheroDeVoz_lift(_ buf: RustBuffer) throws -> FicheroDeVoz {
+    return try FfiConverterTypeFicheroDeVoz.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFicheroDeVoz_lower(_ value: FicheroDeVoz) -> RustBuffer {
+    return FfiConverterTypeFicheroDeVoz.lower(value)
+}
+
+
+/**
  * Una figura de la biblioteca, para el menu.
  */
 public struct FiguraDeBiblioteca: Equatable, Hashable {
@@ -50795,6 +51345,71 @@ public func FfiConverterTypeFotoDeGrabacion_lower(_ value: FotoDeGrabacion) -> R
 
 
 /**
+ * La app como se ve: RGBA, de arriba abajo.
+ */
+public struct FotoDeLaApp: Equatable, Hashable {
+    public var rgba: Data
+    public var ancho: UInt32
+    public var alto: UInt32
+    public var titulo: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(rgba: Data, ancho: UInt32, alto: UInt32, titulo: String) {
+        self.rgba = rgba
+        self.ancho = ancho
+        self.alto = alto
+        self.titulo = titulo
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FotoDeLaApp: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFotoDeLaApp: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FotoDeLaApp {
+        return
+            try FotoDeLaApp(
+                rgba: FfiConverterData.read(from: &buf), 
+                ancho: FfiConverterUInt32.read(from: &buf), 
+                alto: FfiConverterUInt32.read(from: &buf), 
+                titulo: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FotoDeLaApp, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.rgba, into: &buf)
+        FfiConverterUInt32.write(value.ancho, into: &buf)
+        FfiConverterUInt32.write(value.alto, into: &buf)
+        FfiConverterString.write(value.titulo, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFotoDeLaApp_lift(_ buf: RustBuffer) throws -> FotoDeLaApp {
+    return try FfiConverterTypeFotoDeLaApp.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFotoDeLaApp_lower(_ value: FotoDeLaApp) -> RustBuffer {
+    return FfiConverterTypeFotoDeLaApp.lower(value)
+}
+
+
+/**
  * Una foto de la nota, ya con lo de este aparato.
  */
 public struct FotoDeNota: Equatable, Hashable {
@@ -51620,6 +52235,63 @@ public func FfiConverterTypeFotogramaDeClase_lift(_ buf: RustBuffer) throws -> F
 #endif
 public func FfiConverterTypeFotogramaDeClase_lower(_ value: FotogramaDeClase) -> RustBuffer {
     return FfiConverterTypeFotogramaDeClase.lower(value)
+}
+
+
+/**
+ * Una frase cerrada y donde empieza.
+ */
+public struct FraseCortada: Equatable, Hashable {
+    public var desdeMs: Int64
+    public var pcm: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(desdeMs: Int64, pcm: Data) {
+        self.desdeMs = desdeMs
+        self.pcm = pcm
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FraseCortada: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFraseCortada: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FraseCortada {
+        return
+            try FraseCortada(
+                desdeMs: FfiConverterInt64.read(from: &buf), 
+                pcm: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FraseCortada, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.desdeMs, into: &buf)
+        FfiConverterData.write(value.pcm, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFraseCortada_lift(_ buf: RustBuffer) throws -> FraseCortada {
+    return try FfiConverterTypeFraseCortada.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFraseCortada_lower(_ value: FraseCortada) -> RustBuffer {
+    return FfiConverterTypeFraseCortada.lower(value)
 }
 
 
@@ -62696,6 +63368,87 @@ public func FfiConverterTypePalabraLeida_lower(_ value: PalabraLeida) -> RustBuf
 
 
 /**
+ * Una palabra oida, en ms desde el principio del audio.
+ */
+public struct PalabraOida: Equatable, Hashable {
+    public var desdeMs: Int64
+    public var hastaMs: Int64
+    public var texto: String
+    /**
+     * Va pegada a la anterior, sin espacio.
+     */
+    public var pegada: Bool
+    /**
+     * Lo seguro que estaba quien la oyo, de 0 a 1.
+     */
+    public var confianza: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(desdeMs: Int64, hastaMs: Int64, texto: String, 
+        /**
+         * Va pegada a la anterior, sin espacio.
+         */pegada: Bool, 
+        /**
+         * Lo seguro que estaba quien la oyo, de 0 a 1.
+         */confianza: Double) {
+        self.desdeMs = desdeMs
+        self.hastaMs = hastaMs
+        self.texto = texto
+        self.pegada = pegada
+        self.confianza = confianza
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PalabraOida: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePalabraOida: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PalabraOida {
+        return
+            try PalabraOida(
+                desdeMs: FfiConverterInt64.read(from: &buf), 
+                hastaMs: FfiConverterInt64.read(from: &buf), 
+                texto: FfiConverterString.read(from: &buf), 
+                pegada: FfiConverterBool.read(from: &buf), 
+                confianza: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PalabraOida, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.desdeMs, into: &buf)
+        FfiConverterInt64.write(value.hastaMs, into: &buf)
+        FfiConverterString.write(value.texto, into: &buf)
+        FfiConverterBool.write(value.pegada, into: &buf)
+        FfiConverterDouble.write(value.confianza, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePalabraOida_lift(_ buf: RustBuffer) throws -> PalabraOida {
+    return try FfiConverterTypePalabraOida.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePalabraOida_lower(_ value: PalabraOida) -> RustBuffer {
+    return FfiConverterTypePalabraOida.lower(value)
+}
+
+
+/**
  * Una palabra con su sitio en el texto de la linea (en unidades UTF-16,
  * las de `NSString`) y cuando suena.
  */
@@ -71919,6 +72672,10 @@ public struct Tarea: Equatable, Hashable {
      * `AdjuntosDeTarea`): lo pegado que no es foto, con su ruta aqui.
      */
     public var adjuntos: [AdjuntoDeTarea]
+    /**
+     * A su hora llama (verde) en vez de avisar (naranja).
+     */
+    public var llama: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -71967,7 +72724,10 @@ public struct Tarea: Equatable, Hashable {
         /**
          * **Sus grabaciones y archivos** (Windows e766ffbd, Android
          * `AdjuntosDeTarea`): lo pegado que no es foto, con su ruta aqui.
-         */adjuntos: [AdjuntoDeTarea] = []) {
+         */adjuntos: [AdjuntoDeTarea] = [], 
+        /**
+         * A su hora llama (verde) en vez de avisar (naranja).
+         */llama: Bool = false) {
         self.indice = indice
         self.crudo = crudo
         self.texto = texto
@@ -71981,6 +72741,7 @@ public struct Tarea: Equatable, Hashable {
         self.nivel = nivel
         self.progreso = progreso
         self.adjuntos = adjuntos
+        self.llama = llama
     }
 
     
@@ -72011,7 +72772,8 @@ public struct FfiConverterTypeTarea: FfiConverterRustBuffer {
                 motivoJev: FfiConverterOptionTypeMotivoJev.read(from: &buf), 
                 nivel: FfiConverterUInt8.read(from: &buf), 
                 progreso: FfiConverterOptionString.read(from: &buf), 
-                adjuntos: FfiConverterSequenceTypeAdjuntoDeTarea.read(from: &buf)
+                adjuntos: FfiConverterSequenceTypeAdjuntoDeTarea.read(from: &buf), 
+                llama: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -72029,6 +72791,7 @@ public struct FfiConverterTypeTarea: FfiConverterRustBuffer {
         FfiConverterUInt8.write(value.nivel, into: &buf)
         FfiConverterOptionString.write(value.progreso, into: &buf)
         FfiConverterSequenceTypeAdjuntoDeTarea.write(value.adjuntos, into: &buf)
+        FfiConverterBool.write(value.llama, into: &buf)
     }
 }
 
@@ -88602,6 +89365,30 @@ fileprivate struct FfiConverterOptionTypeFotoAnotada: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeFotoDeLaApp: FfiConverterRustBuffer {
+    typealias SwiftType = FotoDeLaApp?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFotoDeLaApp.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFotoDeLaApp.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeFotoDelChat: FfiConverterRustBuffer {
     typealias SwiftType = FotoDelChat?
 
@@ -88642,6 +89429,30 @@ fileprivate struct FfiConverterOptionTypeFotoIa: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeFotoIa.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeFraseCortada: FfiConverterRustBuffer {
+    typealias SwiftType = FraseCortada?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFraseCortada.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFraseCortada.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -90634,6 +91445,30 @@ fileprivate struct FfiConverterOptionSequenceString: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterSequenceString.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionSequenceTypeFicheroDeVoz: FfiConverterRustBuffer {
+    typealias SwiftType = [FicheroDeVoz]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceTypeFicheroDeVoz.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceTypeFicheroDeVoz.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -93764,6 +94599,31 @@ fileprivate struct FfiConverterSequenceTypeFichaLeccion: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeFicheroDeVoz: FfiConverterRustBuffer {
+    typealias SwiftType = [FicheroDeVoz]
+
+    public static func write(_ value: [FicheroDeVoz], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFicheroDeVoz.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FicheroDeVoz] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FicheroDeVoz]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFicheroDeVoz.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeFiguraDeBiblioteca: FfiConverterRustBuffer {
     typealias SwiftType = [FiguraDeBiblioteca]
 
@@ -94206,6 +95066,31 @@ fileprivate struct FfiConverterSequenceTypeFotoSubida: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeFotoSubida.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFraseCortada: FfiConverterRustBuffer {
+    typealias SwiftType = [FraseCortada]
+
+    public static func write(_ value: [FraseCortada], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFraseCortada.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FraseCortada] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FraseCortada]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFraseCortada.read(from: &buf))
         }
         return seq
     }
@@ -95756,6 +96641,31 @@ fileprivate struct FfiConverterSequenceTypePalabraLeida: FfiConverterRustBuffer 
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypePalabraLeida.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePalabraOida: FfiConverterRustBuffer {
+    typealias SwiftType = [PalabraOida]
+
+    public static func write(_ value: [PalabraOida], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePalabraOida.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PalabraOida] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PalabraOida]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePalabraOida.read(from: &buf))
         }
         return seq
     }
@@ -103182,6 +104092,80 @@ public func esDocumentoOffice(nombre: String) -> Bool  {
 })
 }
 /**
+ * Las palabras en una linea.
+ */
+public func textoDePalabras(palabras: [PalabraOida]) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_texto_de_palabras(
+        FfiConverterSequenceTypePalabraOida.lower(palabras),uniffiCallStatus
+    )
+})
+}
+/**
+ * **Lo que falta por bajar** en `carpeta` para oir esos idiomas. `None`: no
+ * sabe ninguno.
+ */
+public func tinyasrFaltan(carpeta: String, primero: String, segundo: String?) -> [FicheroDeVoz]?  {
+    return try!  FfiConverterOptionSequenceTypeFicheroDeVoz.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_tinyasr_faltan(
+        FfiConverterString.lower(carpeta),
+        FfiConverterString.lower(primero),
+        FfiConverterOptionString.lower(segundo),uniffiCallStatus
+    )
+})
+}
+/**
+ * **Comprueba lo bajado** (`gz`) y lo deja abierto en `carpeta`. Lo que no
+ * cuadra con su sha256 no entra.
+ */
+public func tinyasrGuardar(gz: String, carpeta: String, nombre: String)throws   {try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_tinyasr_guardar(
+        FfiConverterString.lower(gz),
+        FfiConverterString.lower(carpeta),
+        FfiConverterString.lower(nombre),uniffiCallStatus
+    )
+}
+}
+/**
+ * Los idiomas que sabe («es», «en»…).
+ */
+public func tinyasrIdiomas() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_tinyasr_idiomas(uniffiCallStatus
+    )
+})
+}
+/**
+ * El nombre de la carpeta de esta version de los modelos.
+ */
+public func tinyasrRevision() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_tinyasr_revision(uniffiCallStatus
+    )
+})
+}
+/**
+ * **Dos idiomas con un reconocedor de uno solo**: `a` y `b` son lo que
+ * entendio del mismo audio en cada idioma, con lo seguro que estaba de cada
+ * palabra. Se queda, trozo a trozo, la version de la que estaba mas seguro: en
+ * el idioma que no es, las palabras salen con poca confianza o no salen.
+ * (Camino mas probable entre los dos, con un coste por cambiar.)
+ */
+public func vozDosIdiomas(a: [PalabraOida], b: [PalabraOida]) -> [PalabraOida]  {
+    return try!  FfiConverterSequenceTypePalabraOida.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_func_voz_dos_idiomas(
+        FfiConverterSequenceTypePalabraOida.lower(a),
+        FfiConverterSequenceTypePalabraOida.lower(b),uniffiCallStatus
+    )
+})
+}
+/**
  * **Las acciones del chat que casan con `consulta`** (por sus rotulos, sin
  * tildes ni mayusculas; sin nada escrito, todas): sus posiciones.
  */
@@ -105284,6 +106268,24 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_func_es_documento_office() != 43696) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_func_texto_de_palabras() != 57440) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_tinyasr_faltan() != 42953) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_tinyasr_guardar() != 54799) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_tinyasr_idiomas() != 42590) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_tinyasr_revision() != 49295) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_func_voz_dos_idiomas() != 8298) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_func_acciones_del_panel_que_casan() != 52271) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -106796,6 +107798,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_apuntar_tarea_con_imagenes_en() != 26007) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_apuntar_tarea_en_el_chat() != 16579) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_marcar_tarea() != 3885) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -106931,6 +107936,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_agentemac_pedir_con_zona() != 59620) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_agentemac_pedir_hablando() != 7972) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_pildoramac_confirmar() != 21009) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -106938,6 +107946,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_pildoramac_parado() != 13185) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_pildoramac_mirar() != 52858) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_corteia_cancelar() != 6449) {
@@ -108410,6 +109421,18 @@ private let initializationResult: InitializationResult = {
     if (uniffi_pixpin_nucleo_checksum_method_documentooffice_total() != 58140) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_pixpin_nucleo_checksum_method_cortadordevoz_a_medias() != 5230) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_cortadordevoz_acabar() != 9622) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_cortadordevoz_dar() != 56926) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_oidotiny_frase() != 30630) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_pixpin_nucleo_checksum_method_paseo3d_espacio() != 13321) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -108918,6 +109941,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_constructor_documentooffice_abrir() != 54506) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_constructor_cortadordevoz_nuevo() != 18475) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_constructor_oidotiny_abrir() != 39905) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_constructor_capasatelite_nueva() != 60199) {

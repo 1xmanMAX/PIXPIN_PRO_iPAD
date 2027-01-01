@@ -132,6 +132,7 @@ struct AvatarProyecto: View {
             }
         }
         .frame(width: lado, height: lado)
-        .clipShape(Circle())
+        // En la limpia, un cuadrado de esquinas redondas.
+        .clipShape(RoundedRectangle(cornerRadius: Apariencia.puesta == .limpia ? lado * 0.3 : lado / 2, style: .continuous))
     }
 }

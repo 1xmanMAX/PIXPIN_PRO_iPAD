@@ -58,6 +58,7 @@ propios = [
     ("Letras de las paginas exportadas", "nucleo/pixpin-nucleo/letras/LICENCIAS.txt"),
     ("Letras del lector de PDF", "librerias/lector-pdf/src/dibujo/fuentes/LICENCIAS.txt"),
     ("Lector de Revit: partes de rvt-rs", "librerias/lector-rvt/NOTICE"),
+    ("TinyASR, el segundo motor de voz (Apache-2.0) — https://github.com/dkaraush/tinyasr", "librerias/voz-tinyasr/tinyasr/LICENSE"),
 ]
 
 raya = "=" * 60

@@ -420,6 +420,27 @@ FIN
             sleep 6
             xcrun simctl io "$udid" screenshot "$DIST/capturas/ajustes-$de$modo.png" >/dev/null 2>&1 || true
         done
+        # Las apariencias nuevas: la lista, Funciones y los cuatro lados de un
+        # chat; de noche, la lista y el chat.
+        for piel in limpia sencilla; do
+            for toma in lista funciones chat ia tareas-chat funciones-chat charla lista-noche chat-noche; do
+                case "$toma" in
+                    lista*) que=(-PixPinSeccion proyectos) ;;
+                    funciones) que=(-PixPinSeccion funciones) ;;
+                    chat*) que=(-PixPinSeccion chat -PixPinModo fotos) ;;
+                    *) que=(-PixPinSeccion chat -PixPinModo fotos -PixPinLado "${toma%-chat}") ;;
+                esac
+                [[ "$toma" == charla ]] && que=(-PixPinSeccion chat -PixPinModo fotos -PixPinCharla YES)
+                aspecto=light; [[ "$toma" == *-noche ]] && aspecto=dark
+                xcrun simctl ui "$udid" appearance $aspecto || true
+                xcrun simctl terminate "$udid" $ID 2>/dev/null || true
+                xcrun simctl launch "$udid" $ID "${que[@]}" -pindesk.apariencia "$piel" \
+                    -AppleLanguages "(es)" -AppleLocale es_ES >/dev/null || true
+                sleep 7
+                xcrun simctl io "$udid" screenshot "$DIST/capturas/piel-$de$piel-$toma.png" >/dev/null 2>&1 || true
+            done
+        done
+        xcrun simctl ui "$udid" appearance light || true
         # Buscar dentro del chat: la barra del nombre es la de buscar.
         xcrun simctl terminate "$udid" $ID 2>/dev/null || true
         xcrun simctl launch "$udid" $ID -PixPinSeccion chat -PixPinModo buscar \

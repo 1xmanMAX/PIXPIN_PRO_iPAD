@@ -480,6 +480,7 @@ mod pruebas {
                     motivo_jev: None,
                     nivel: 0,
                     progreso: None,
+                    llama: false,
                 })
                 .collect(),
             pendientes: textos.len() as u32,

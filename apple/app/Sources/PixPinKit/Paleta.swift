@@ -97,6 +97,24 @@ public enum EstiloAurora {
         NotificationCenter.default.post(name: .pindeskColorDelTema, object: nil)
     }
 
+    /// **Los colores de ahora**: los de la apariencia puesta (con el color del
+    /// tema, si se eligio uno, en lo que lleva color) o los de Aurora. Nada:
+    /// los de siempre.
+    static func deAhora(noche: Bool) -> PaletaAurora? {
+        let suya = noche ? Self.noche : dia
+        guard var p = Apariencia.puesta.paleta(noche: noche) else { return activo ? suya : nil }
+        guard semilla != nil else { return p }
+        p.acento = suya.acento
+        p.sobreAcento = suya.sobreAcento
+        p.acentoSuave = suya.acentoSuave
+        p.enlace = suya.enlace
+        if Apariencia.puesta == .limpia {
+            p.burbujaMia = suya.burbujaMia
+            p.tintaMia = suya.tintaMia
+        }
+        return p
+    }
+
     /// El color de enfasis del sistema («El de Windows» de alla). iOS no
     /// deja elegirlo: el de la app (`tintColor`) si lo hay.
     static func enfasisDelMac() -> UInt32? {
@@ -115,10 +133,23 @@ extension Color {
     init(claro: UInt32, oscuro: UInt32, aurora: KeyPath<PaletaAurora, UInt32>) {
         self.init(uiColor: UIColor { rasgos in
             let noche = rasgos.userInterfaceStyle == .dark
-            let h = EstiloAurora.activo
-                ? (noche ? EstiloAurora.noche : EstiloAurora.dia)[keyPath: aurora]
-                : (noche ? NegroPuro.deNoche(oscuro) : claro)
-            if noche, NegroPuro.activo, EstiloAurora.activo, Color.fondosDeAurora.contains(aurora) { return .black }
+            let puesta = EstiloAurora.deAhora(noche: noche)
+            let h = puesta.map { $0[keyPath: aurora] } ?? (noche ? NegroPuro.deNoche(oscuro) : claro)
+            if noche, NegroPuro.activo, puesta != nil, Color.fondosDeAurora.contains(aurora) { return .black }
+            return UIColor(red: CGFloat((h >> 16) & 0xFF) / 255,
+                           green: CGFloat((h >> 8) & 0xFF) / 255,
+                           blue: CGFloat(h & 0xFF) / 255, alpha: 1)
+        })
+    }
+
+    /// Uno de dia y otro de noche que Aurora no cambia, y una apariencia nueva
+    /// (`Raiz/Apariencia.swift`) si.
+    init(claro: UInt32, oscuro: UInt32, apariencia: KeyPath<PaletaAurora, UInt32>) {
+        self.init(uiColor: UIColor { rasgos in
+            let noche = rasgos.userInterfaceStyle == .dark
+            let puesta = Apariencia.puesta.paleta(noche: noche)
+            let h = puesta.map { $0[keyPath: apariencia] } ?? (noche ? NegroPuro.deNoche(oscuro) : claro)
+            if noche, NegroPuro.activo, puesta != nil, apariencia == \.fondo { return .black }
             return UIColor(red: CGFloat((h >> 16) & 0xFF) / 255,
                            green: CGFloat((h >> 8) & 0xFF) / 255,
                            blue: CGFloat(h & 0xFF) / 255, alpha: 1)
@@ -129,18 +160,18 @@ extension Color {
 public enum Paleta {
     /// `v2/mod.rs` de Windows: las ventanas oscuras de la barra comun.
     public enum v2 {
-        public static let fondo = Color(claro: 0xF2F2F7, oscuro: 0x1C1C1E)
-        public static let tarjeta = Color(claro: 0xFFFFFF, oscuro: 0x2A2A2D)
-        public static let tarjetaEncima = Color(claro: 0xE9E9EE, oscuro: 0x313134)
+        public static let fondo = Color(claro: 0xF2F2F7, oscuro: 0x1C1C1E, apariencia: \.fondo)
+        public static let tarjeta = Color(claro: 0xFFFFFF, oscuro: 0x2A2A2D, apariencia: \.superficieBaja)
+        public static let tarjetaEncima = Color(claro: 0xE9E9EE, oscuro: 0x313134, apariencia: \.superficieAlta)
         /// Los botones y las cajas de la barra.
-        public static let caja = Color(claro: 0xE5E5EA, oscuro: 0x2C2C2E)
+        public static let caja = Color(claro: 0xE5E5EA, oscuro: 0x2C2C2E, apariencia: \.superficieAlta)
         /// El elegido de un conmutador de iconos.
-        public static let cajaElegida = Color(claro: 0xD1D1D6, oscuro: 0x3A3A3C)
+        public static let cajaElegida = Color(claro: 0xD1D1D6, oscuro: 0x3A3A3C, apariencia: \.cromoElegido)
         /// La linea de debajo de la barra: negro al 8 % de dia, blanco al 7 % de noche.
         public static let linea = Color(claro: 0x000000, oscuro: 0xFFFFFF, alfaClaro: 0.08, alfaOscuro: 0.07)
-        public static let texto = Color(claro: 0x1C1C1E, oscuro: 0xF5F5F7)
-        public static let cuerpo = Color(claro: 0x3A3A3C, oscuro: 0xD1D1D6)
-        public static let gris = Color(claro: 0x6E6E73, oscuro: 0x98989D)
+        public static let texto = Color(claro: 0x1C1C1E, oscuro: 0xF5F5F7, apariencia: \.texto)
+        public static let cuerpo = Color(claro: 0x3A3A3C, oscuro: 0xD1D1D6, apariencia: \.texto)
+        public static let gris = Color(claro: 0x6E6E73, oscuro: 0x98989D, apariencia: \.apagado)
         public static let acento = Color(claro: 0x007AFF, oscuro: 0x0A84FF)
         /// Fondo de boton lleno: lleva texto blanco en los dos modos.
         public static let azulLleno = Color(claro: 0x0071E3, oscuro: 0x0060DF)

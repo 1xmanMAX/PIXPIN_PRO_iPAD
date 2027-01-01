@@ -14,6 +14,8 @@ enum VigiaDeVentanas {
         ventanasDelMac(lista: visor.map { [describir($0)] } ?? [])
     }
 
+    static func titulo(_ v: Visor) -> String { describir(v).titulo }
+
     private static func describir(_ v: Visor) -> VentanaDelMac {
         switch v {
         case let .documento(url, titulo, _, _):

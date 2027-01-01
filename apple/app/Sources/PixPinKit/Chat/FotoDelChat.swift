@@ -78,24 +78,32 @@ struct CirculoDelChat: View {
                     .interpolation(.high)
                     .scaledToFill()
                     .frame(width: lado, height: lado)
-                    .clipShape(Circle())
+                    .clipShape(forma)
             } else {
-                Circle().fill(fondo)
+                forma.fill(fondo)
                 if let emoji = foto?.emoji, !emoji.isEmpty {
                     Text(emoji).font(.system(size: lado * 0.52))
                 } else {
                     Text(Paleta.iniciales(nombre))
                         .font(.system(size: letra ?? lado * 0.4))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(suave ? Paleta.avatar(id) : .white)
                 }
             }
         }
         .frame(width: lado, height: lado)
     }
 
+    private var forma: RoundedRectangle {
+        RoundedRectangle(cornerRadius: Apariencia.puesta == .limpia ? lado * 0.3 : lado / 2, style: .continuous)
+    }
+
+    /// En las apariencias nuevas, el color del chat, flojo, y la letra de ese
+    /// color.
+    private var suave: Bool { Apariencia.puesta != .clasica && foto?.arriba == nil }
+
     /// El degradado de arriba abajo de la foto, o el color de siempre.
     private var fondo: AnyShapeStyle {
-        guard let arriba = foto?.arriba else { return AnyShapeStyle(Paleta.avatar(id)) }
+        guard let arriba = foto?.arriba else { return AnyShapeStyle(Paleta.avatar(id).opacity(suave ? 0.18 : 1)) }
         let abajo = foto?.abajo ?? arriba
         if abajo == arriba { return AnyShapeStyle(Color(hex: arriba)) }
         return AnyShapeStyle(LinearGradient(colors: [Color(hex: arriba), Color(hex: abajo)],

@@ -331,14 +331,9 @@ public enum FilasAjustes {
             }
             filas.append(f)
         }
-        let notas = Lengua.t("ajustes2-g-voz")
-        filas.append(opcion(.voz, notas, "voz-segundo", Lengua.t("ajustes-voz-segundo"),
-                            "El dictado del \(esteAparato) prueba también este idioma y se queda con lo que mejor entiende.",
-                            \.vozSegundoIdioma, [(Lengua.t("ajustes-voz-ninguno"), ""), (Lengua.t("ajustes-voz-ingles"), "en"),
-                                                 (Lengua.t("ajustes-voz-espanol"), "es"), (Lengua.t("ajustes-voz-portugues"), "pt")]))
-        filas.append(opcion(.voz, notas, "voz-modo", Lengua.t("ajustes-voz-modo"), Lengua.t("ajustes2-ayuda-voz-modo"),
-                            \.vozModoDeIdiomas, [(Lengua.t("ajustes-voz-modo-cada-uno"), "cada_uno"),
-                                                 (Lengua.t("ajustes-voz-modo-todo-en-uno"), "todo_en_uno")]))
+        filas.append(FilaAjuste(id: "voz-motor", seccion: .voz, grupo: Lengua.t("ajustes2-g-voz"), titulo: "",
+                                ayuda: "Pasar la voz a texto, dictado, transcribir, idiomas, Apple, TinyASR",
+                                control: .vista { _ in AnyView(MotorDeVozEnAjustes()) }))
         return filas + llamada
     }
 
@@ -515,7 +510,10 @@ public enum FilasAjustes {
             .vista { m in AnyView(MuestrasDeColorDelTema(modelo: m, get: get, set: set)) }
         }
         color.cambiada = { $0.valores.colorTema != "de-siempre" }
-        return [tema, negro, estilo, color]
+        let apariencia = FilaAjuste(id: "apariencia", seccion: .apariencia, grupo: Lengua.t("ajustes2-g-tema"), titulo: "",
+                                    ayuda: "Clásica, Limpia o Sencilla",
+                                    control: .vista { _ in AnyView(ElegirApariencia()) })
+        return [apariencia, tema, negro, estilo, color]
     }
 
     static var avanzado: [FilaAjuste] {

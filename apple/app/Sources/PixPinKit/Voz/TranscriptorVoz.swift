@@ -19,8 +19,21 @@ import Speech
 public enum TranscriptorVoz {
     /// Lo reconocido de una nota y lo seguro que estaba el reconocedor.
     struct Reconocido: Sendable {
-        var segmentos: [SegmentoVoz]
-        var confianza: Double
+        var palabras: [PalabraOida]
+        var segmentos: [SegmentoVoz] {
+            palabras.map { SegmentoVoz(desdeMs: $0.desdeMs, texto: $0.texto, hastaMs: $0.hastaMs) }
+        }
+    }
+
+    /// Las palabras del reconocedor de siempre.
+    static func palabras(_ t: SFTranscription) -> [PalabraOida] {
+        t.segments.compactMap { s in
+            let texto = s.substring.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !texto.isEmpty else { return nil }
+            return PalabraOida(desdeMs: Int64((max(s.timestamp, 0) * 1000).rounded()),
+                               hastaMs: Int64((max(s.timestamp + s.duration, 0) * 1000).rounded()),
+                               texto: texto, pegada: false, confianza: Double(s.confidence))
+        }
     }
 
     /// El idioma preferido de las notas.
@@ -44,8 +57,11 @@ public enum TranscriptorVoz {
     /// ingles con el reconocedor de espanol daria otra cosa.
     public static func reconocedorLocal(idioma: Locale? = nil) -> SFSpeechRecognizer? {
         if let idioma {
-            let r = SFSpeechRecognizer(locale: idioma)
-            return r?.supportsOnDeviceRecognition == true ? r : nil
+            // Con su acento o, si no lo hay sin conexion, el de siempre de ese
+            // idioma.
+            let codigo = IdiomasDeVoz.codigo(idioma)
+            let otro = IdiomasDeVoz.ofrecidos.first { $0.codigo == codigo }.map { Locale(identifier: $0.etiqueta) }
+            return [idioma, otro].compactMap { $0 }.lazy.compactMap { SFSpeechRecognizer(locale: $0) }.first { $0.supportsOnDeviceRecognition }
         }
         if let r = SFSpeechRecognizer(locale: idiomaPreferido), r.supportsOnDeviceRecognition { return r }
         if let r = SFSpeechRecognizer(), r.supportsOnDeviceRecognition { return r }
@@ -88,11 +104,64 @@ public enum TranscriptorVoz {
         }
     }
 
+    /// Si se puede oir con el motor elegido: TinyASR, bajado; el de Apple, con
+    /// su permiso.
+    @MainActor
+    static func listo() async -> Bool {
+        if MotorDeVoz.puesto == .tinyasr {
+            do { try await TinyAsr.compartido.asegurar(IdiomasDeVoz.ahora); return true } catch TinyAsr.Fallo.idioma {} catch { return false }
+        }
+        return await autorizar()
+    }
+
+    /// **Una frase suelta** (WAV de 16 bits, un canal, 16 kHz): la de una
+    /// llamada o una conversacion.
+    static func frase(wav: Data) async -> String {
+        let idiomas = IdiomasDeVoz.ahora
+        if MotorDeVoz.puesto == .tinyasr, TinyAsr.faltan(idiomas)?.isEmpty == true, wav.count > 44 {
+            let muestras = wav.dropFirst(44).withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }.map { Float(Int16(littleEndian: $0)) / 32_768 }
+            let pcm = muestras.withUnsafeBytes { Data($0) }
+            if let d = try? await TinyAsr.compartido.frase(FraseCortada(desdeMs: 0, pcm: pcm), idiomas) { return d.texto }
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("pindesk-frase-\(UUID().uuidString).wav")
+        guard (try? wav.write(to: url)) != nil else { return "" }
+        defer { try? FileManager.default.removeItem(at: url) }
+        return ((try? await transcribir(url)) ?? []).map(\.texto).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Con `motor` en vez del elegido (para compararlos).
+    static func transcribir(_ url: URL, con motor: MotorDeVoz, idiomas: [String]) async throws -> [PalabraOida] {
+        if motor == .tinyasr { return try await TinyAsr.compartido.archivo(url, idiomas) }
+        let locales = idiomas.map { IdiomasDeVoz.locale($0) }
+        guard locales.count > 1, await entiende(locales[1]) else {
+            return try await transcribirConConfianza(url, idioma: locales.first).palabras
+        }
+        // Lo mismo en los dos idiomas, y de cada trozo el mas seguro. Si uno
+        // falla, el otro.
+        async let uno = transcribirConConfianza(url, idioma: locales[0])
+        async let otro = transcribirConConfianza(url, idioma: locales[1])
+        let b = try? await otro.palabras
+        do { return vozDosIdiomas(a: try await uno.palabras, b: b ?? []) } catch {
+            guard let b, !b.isEmpty else { throw error }
+            return b
+        }
+    }
+
     /// Transcribe el audio de `url` en el aparato. Lanza si falta permiso o
     /// reconocedor; si no se oye a nadie, devuelve una lista vacia (y la
     /// nota queda con estado `mal`, como en Windows).
     public static func transcribir(_ url: URL, idioma: Locale? = nil) async throws -> [SegmentoVoz] {
-        try await transcribirConConfianza(url, idioma: idioma).segmentos
+        let idiomas = idioma.map { [IdiomasDeVoz.codigo($0)] } ?? IdiomasDeVoz.ahora
+        if MotorDeVoz.puesto == .tinyasr {
+            do {
+                return Reconocido(palabras: try await transcribir(url, con: .tinyasr, idiomas: idiomas)).segmentos
+            } catch TinyAsr.Fallo.idioma {
+                // No lo sabe: el de Apple.
+            }
+        }
+        // El que se practica en Pronunciar, con su acento.
+        if let idioma { return try await transcribirConConfianza(url, idioma: idioma).segmentos }
+        return Reconocido(palabras: try await transcribir(url, con: .apple, idiomas: idiomas)).segmentos
     }
 
     /// Lo mismo, con lo seguro que esta el reconocedor (0 a 1, la media de
@@ -134,14 +203,10 @@ public enum TranscriptorVoz {
                     // El reconocedor tiene que vivir hasta el final.
                     _ = reconocedor
                     if let resultado, resultado.isFinal {
-                        let partes = resultado.bestTranscription.segments
-                        // Con lo que dura cada trozo (el Mac, f3d0752) y la confianza (el iPad, dos idiomas).
-                        let trozos = partes.map { (desde: $0.timestamp, dura: $0.duration, texto: $0.substring) }
-                        let confianza = partes.isEmpty ? 0 : partes.map { Double($0.confidence) }.reduce(0, +) / Double(partes.count)
-                        unaVez.resolver(.success(Reconocido(segmentos: segmentos(trozos), confianza: confianza)))
+                        unaVez.resolver(.success(Reconocido(palabras: palabras(resultado.bestTranscription))))
                     } else if let error {
                         if TranscriptorVoz.esSilencio(error) {
-                            unaVez.resolver(.success(Reconocido(segmentos: [], confianza: 0)))
+                            unaVez.resolver(.success(Reconocido(palabras: [])))
                         } else {
                             unaVez.resolver(.failure(error))
                         }

@@ -1,0 +1,16 @@
+[package]
+name = "voz-tinyasr"
+version = "0.1.0"
+edition = "2024"
+license = "LicenseRef-PinDesk-Propietaria"
+authors = ["Max Anthony Mamani Maquera"]
+publish = false
+description = "TinyASR (Apache-2.0, en tinyasr/) para PinDesk: frases, archivos, idioma hablado y cortes por pausas. El mismo de Android."
+
+[lib]
+name = "voz_tinyasr"
+
+[dependencies]
+tinyasr = { path = "tinyasr" }
+
+[workspace]

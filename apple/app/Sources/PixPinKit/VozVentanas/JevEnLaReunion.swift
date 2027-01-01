@@ -16,7 +16,6 @@
 
 import AVFoundation
 import PixPinCore
-import Speech
 import SwiftUI
 
 @MainActor
@@ -27,25 +26,22 @@ final class JevEnLaReunion: ObservableObject {
 
     let reunion: ReunionJev
     private let nucleo: Nucleo
-    private let reconocedor: SFSpeechRecognizer
-    private var pedido: SFSpeechAudioBufferRecognitionRequest?
-    private var tarea: SFSpeechRecognitionTask?
+    /// Lo pone `empezar` antes de que llegue sonido.
+    nonisolated(unsafe) private var oidor: (any OidoEnVivo)?
     private let empezo = Date()
-    /// Lo oido en el pedido de ahora y hasta donde ya fue a Jev.
+    /// Todo lo oido y hasta donde ya fue a Jev.
     private var oido = ""
     private var mandadoHasta = 0
     private var ultimoCambio = Date()
-    private var inicioPedido = Date()
     private var inicioFrase: Int64 = 0
     private var reloj: Timer?
     /// Las frases van a Jev de una en una (cada una es una peticion).
     private let cola = DispatchQueue(label: "pindesk.jev.reunion")
     private var enVuelo = 0
 
-    private init(reunion: ReunionJev, nucleo: Nucleo, reconocedor: SFSpeechRecognizer) {
+    private init(reunion: ReunionJev, nucleo: Nucleo) {
         self.reunion = reunion
         self.nucleo = nucleo
-        self.reconocedor = reconocedor
     }
 
     /// **Si Jev escucha esta reunion**: con su clave, alguna idea encendida y
@@ -56,10 +52,10 @@ final class JevEnLaReunion: ObservableObject {
         let r = await Task.detached(priority: .utility) {
             nucleo.reunionJev(titulo: titulo, agenda: agenda, duracionMin: duracionMin, textos: textos)
         }.value
-        guard let r, await TranscriptorVoz.autorizar(),
-              let rec = TranscriptorVoz.reconocedorLocal(idioma: Lengua.locale) else { return nil }
-        let j = JevEnLaReunion(reunion: r, nucleo: nucleo, reconocedor: rec)
-        j.nuevoPedido()
+        guard let r else { return nil }
+        let j = JevEnLaReunion(reunion: r, nucleo: nucleo)
+        guard let o = await OidosEnVivo.abrir(AQuienOye(texto: { [weak j] t in j?.oir(t) }, final: { _ in })) else { return nil }
+        j.oidor = o
         let t = Timer(timeInterval: 0.5, repeats: true) { [weak j] _ in
             MainActor.assumeIsolated { j?.mirar() }
         }
@@ -70,24 +66,6 @@ final class JevEnLaReunion: ObservableObject {
 
     private var ahoraMs: Int64 { Int64(Date().timeIntervalSince(empezo) * 1000) }
 
-    /// Un pedido de reconocimiento nuevo (Apple corta cada uno al minuto).
-    private func nuevoPedido() {
-        tarea?.finish()
-        let p = SFSpeechAudioBufferRecognitionRequest()
-        p.shouldReportPartialResults = true
-        if reconocedor.supportsOnDeviceRecognition { p.requiresOnDeviceRecognition = true }
-        pedido = p
-        oido = ""
-        mandadoHasta = 0
-        inicioPedido = Date()
-        inicioFrase = ahoraMs
-        tarea = reconocedor.recognitionTask(with: p) { [weak self] r, _ in
-            guard let r else { return }
-            let texto = r.bestTranscription.formattedString
-            Task { @MainActor in self?.oir(texto) }
-        }
-    }
-
     private func oir(_ texto: String) {
         guard texto != oido else { return }
         if mandadoHasta >= texto.count { inicioFrase = ahoraMs }
@@ -96,7 +74,7 @@ final class JevEnLaReunion: ObservableObject {
     }
 
     /// Cada medio segundo: tras una pausa (1,2 s sin cambios), lo nuevo es una
-    /// frase; a los 50 s, otro pedido.
+    /// frase.
     private func mirar() {
         let pausa = Date().timeIntervalSince(ultimoCambio) > 1.2
         if pausa, oido.count > mandadoHasta {
@@ -105,13 +83,11 @@ final class JevEnLaReunion: ObservableObject {
             if nuevo.split(separator: " ").count >= 3 { mandar(nuevo, desde: inicioFrase, hasta: ahoraMs) }
             inicioFrase = ahoraMs
         }
-        if Date().timeIntervalSince(inicioPedido) > 50, pausa { nuevoPedido() }
     }
 
     /// **Lo que se graba**, tambien al reconocedor (del hilo del sonido).
     nonisolated func dar(_ bloque: AVAudioPCMBuffer) {
-        nonisolated(unsafe) let b = bloque
-        Task { @MainActor in self.pedido?.append(b) }
+        oidor?.dar(bloque)
     }
 
     private func mandar(_ frase: String, desde: Int64, hasta: Int64) {
@@ -171,10 +147,7 @@ final class JevEnLaReunion: ObservableObject {
     func parar() {
         reloj?.invalidate()
         reloj = nil
-        pedido?.endAudio()
-        tarea?.cancel()
-        tarea = nil
-        pedido = nil
+        oidor?.cancelar()
     }
 
     /// **El acta a la nota** recien guardada.

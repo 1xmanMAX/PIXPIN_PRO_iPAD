@@ -126,8 +126,16 @@ public final class ModeloTareas: ObservableObject {
     /// lo recien tachado y el orden, quietos hasta salir de Tareas.
     private let quietas = TareasQuietas.nuevas()
 
-    public init(nucleo: Nucleo) {
+    /// Solo las de este chat (las tareas dentro de un chat).
+    let soloChat: String?
+
+    public init(nucleo: Nucleo, soloChat: String? = nil) {
         self.nucleo = nucleo
+        self.soloChat = soloChat
+    }
+
+    private func deAqui(_ v: [ListaTareas]) -> [ListaTareas] {
+        soloChat.map { c in v.filter { $0.chat == c } } ?? v
     }
 
     /// El nucleo, para leer fuera del hilo principal (las asignaturas).
@@ -354,11 +362,11 @@ public final class ModeloTareas: ObservableObject {
         let respiro = Double(respiroDeGruposMs()) / 1000
         let reciente = ultimoToque.map { Date().timeIntervalSince($0) < respiro } ?? false
         guard let r = try? nucleo.repasarGrupos(listas: todas, elegida: elegida, esperar: reciente) else {
-            listas = todas
+            listas = deAqui(todas)
             return
         }
-        listas = r.visibles
-        archivadas = r.archivadas
+        listas = deAqui(r.visibles)
+        archivadas = deAqui(r.archivadas)
         if r.espera {
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: UInt64(respiro * 1_000_000_000) + 50_000_000)
@@ -546,12 +554,16 @@ public final class ModeloTareas: ObservableObject {
         let nucleo = self.nucleo
         let desfase = desfaseLocalMs()
         do {
-            let (chat, mensaje) = (destino?.chat, destino?.mensaje)
+            let (chat, mensaje, soloChat) = (destino?.chat, destino?.mensaje, soloChat)
             let lista = try await Task.detached(priority: .userInitiated) { () throws -> ListaTareas in
                 if let chat, let mensaje {
                     // La lista abierta desde el chat (Windows `apuntar_en`).
                     return try nucleo.apuntarTareaConImagenesEn(chat: chat, mensaje: mensaje, texto: limpio,
                                                                 imagenes: rutas, desfaseMs: desfase)
+                }
+                // Dentro de un chat, en el.
+                if let soloChat {
+                    return try nucleo.apuntarTareaEnElChat(chat: soloChat, texto: limpio, imagenes: rutas, desfaseMs: desfase)
                 }
                 if asignatura.isEmpty {
                     return try nucleo.apuntarTareaConImagenes(texto: limpio, imagenes: rutas, desfaseMs: desfase)

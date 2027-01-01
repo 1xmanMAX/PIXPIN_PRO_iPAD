@@ -134,18 +134,8 @@ final class AgenteGlobal: ObservableObject {
         respuesta = ""
         texto = ""
         let nucleo = almacen.nucleo
-        let agente = self.agente ?? {
-            let manos = ManosDelAsistente(nucleo: nucleo, corte: CorteIa.nuevo()) { pregunta, responder in
-                AgenteGlobal.preguntar(pregunta, responder: responder)
-            }
-            let a = nucleo.agenteMac(app: manos, textos: Lengua.catalogo)
-            self.agente = a
-            return a
-        }()
-        let a = try? nucleo.ajustes()
-        let ajustes = AjustesIa(motor: a?.asistenteMotor ?? "", pensar: a?.asistentePensar,
-                                documentosALaNube: a?.asistenteDocumentosALaNube ?? "")
-        let desfase = Int64(TimeZone.current.secondsFromGMT()) * 1000
+        let agente = elAgente(nucleo)
+        let (ajustes, desfase) = Self.ajustesDelTurno(nucleo)
         let barra = BarraDelAgente(agente: self)
         let laZona = zona
         zona = nil
@@ -170,6 +160,59 @@ final class AgenteGlobal: ObservableObject {
             }
         }
     }
+
+    /// El agente, el mismo escribiendole que hablandole: recuerda lo anterior.
+    private func elAgente(_ nucleo: Nucleo) -> AgenteMac {
+        if let agente { return agente }
+        let manos = ManosDelAsistente(nucleo: nucleo, corte: CorteIa.nuevo()) { pregunta, responder in
+            AgenteGlobal.preguntar(pregunta, responder: responder)
+        }
+        let a = nucleo.agenteMac(app: manos, textos: Lengua.catalogo)
+        agente = a
+        return a
+    }
+
+    private static func ajustesDelTurno(_ nucleo: Nucleo) -> (AjustesIa, Int64) {
+        let a = try? nucleo.ajustes()
+        return (AjustesIa(motor: a?.asistenteMotor ?? "", pensar: a?.asistentePensar,
+                          documentosALaNube: a?.asistenteDocumentosALaNube ?? ""),
+                Int64(TimeZone.current.secondsFromGMT()) * 1000)
+    }
+
+    // MARK: Conversar
+
+    /// **Conversar de viva voz** por encima de cualquier pantalla
+    /// (`ConversacionEnVivo`).
+    func conversar(deMuestra: Bool = false) {
+        abrir()
+        guard abierta else { return }
+        voz.stopSpeaking(at: .immediate)
+        dictado.parar()
+        if deMuestra { ConversacionEnVivo.compartida.ensenar() } else { ConversacionEnVivo.compartida.empezar() }
+    }
+
+    func acabarDeConversar() {
+        ConversacionEnVivo.compartida.terminar()
+        cerrar()
+    }
+
+    /// Lo dicho en la charla; `alPaso`, lo que va contestando.
+    func pedirHablando(_ pedido: String, corte: CorteDeCharla, alPaso: @escaping @MainActor (String) -> Void) async -> FinalDelAgente? {
+        guard let almacen = HacerPedidos.compartidos.almacenDeLaApp else { return nil }
+        let agente = elAgente(almacen.nucleo)
+        let (ajustes, desfase) = Self.ajustesDelTurno(almacen.nucleo)
+        let barra = BarraDelAgente(agente: self, corte: corte, alPaso: alPaso)
+        // Un turno cortado acaba antes de empezar el siguiente: el agente es uno.
+        let anterior = ultimoTurno
+        let t = Task.detached(priority: .userInitiated) { () -> FinalDelAgente in
+            _ = await anterior?.value
+            return agente.pedirHablando(pedido: pedido, ajustes: ajustes, desfaseMs: desfase, pildora: barra)
+        }
+        ultimoTurno = t
+        return await t.value
+    }
+
+    private var ultimoTurno: Task<FinalDelAgente, Never>?
 
     /// **El boton «Marcar zona»**: sin zona, la pide; con ella, la quita.
     func tocarZona() {
@@ -229,7 +272,22 @@ final class AgenteGlobal: ObservableObject {
 /// principal y espera; lo que escribe el modelo va a la barra.
 final class BarraDelAgente: PildoraMac, @unchecked Sendable {
     private weak var agente: AgenteGlobal?
-    init(agente: AgenteGlobal) { self.agente = agente }
+    /// Hablando: su corte y a donde va lo que contesta.
+    private let corte: CorteDeCharla?
+    private let alPaso: (@MainActor (String) -> Void)?
+    init(agente: AgenteGlobal, corte: CorteDeCharla? = nil, alPaso: (@MainActor (String) -> Void)? = nil) {
+        self.agente = agente
+        self.corte = corte
+        self.alPaso = alPaso
+    }
+
+    /// La app como se ve ahora, sin la barra.
+    func mirar() -> FotoDeLaApp? {
+        if Thread.isMainThread { return nil }
+        return DispatchQueue.main.sync {
+            MainActor.assumeIsolated { CapturadorIPad.compartido.loQueSeVe() }
+        }
+    }
 
     /// El agente trabaja fuera del principal (`Task.detached`): aqui se
     /// espera la respuesta del cuadro. En el principal no se puede esperar,
@@ -252,17 +310,20 @@ final class BarraDelAgente: PildoraMac, @unchecked Sendable {
 
     func paso(texto: String) {
         DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated { self?.agente?.paso(texto) }
+            MainActor.assumeIsolated {
+                if let f = self?.alPaso { f(texto) } else { self?.agente?.paso(texto) }
+            }
         }
     }
 
     /// Esc o cerrar la barra: el turno se corta en el siguiente paso.
-    func parado() -> Bool { agente?.pararPedido ?? false }
+    func parado() -> Bool { corte?.parado ?? agente?.pararPedido ?? false }
 }
 
 struct VistaAgenteGlobal: View {
     @ObservedObject var a: AgenteGlobal
     @ObservedObject private var dictado: DictadoAsistente
+    @ObservedObject private var charla = ConversacionEnVivo.compartida
 
     init(a: AgenteGlobal) {
         self.a = a
@@ -275,14 +336,18 @@ struct VistaAgenteGlobal: View {
         VStack {
             Spacer()
             HStack {
-                barra
+                Group {
+                    if charla.enMarcha { PildoraDeCharla(c: charla, cerrar: a.acabarDeConversar) } else { barra }
+                }
                     .frame(maxWidth: clase == .compact ? .infinity : 560)
                     .seQuedaLosToques()
                 Spacer(minLength: 0)
             }
         }
         .padding(.horizontal, clase == .compact ? 10 : 24)
-        .padding(.bottom, 24)
+        // Hablando, por encima de la ✕ de los visores y de la barra de abajo.
+        .padding(.bottom, charla.enMarcha ? 78 : 24)
+        .onChange(of: charla.enMarcha) { _, si in if !si, a.abierta { a.cerrar() } }
     }
 
     private var barra: some View {
@@ -308,6 +373,12 @@ struct VistaAgenteGlobal: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Lengua.t("agente-ayuda"))
+                Button { a.conversar() } label: {
+                    Image(systemName: "waveform").font(.title2).foregroundStyle(Color.accentColor)
+                }
+                .buttonStyle(.plain)
+                .disabled(a.trabajando)
+                .accessibilityLabel("Conversar")
                 Button { a.cerrar() } label: {
                     Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.secondary)
                 }

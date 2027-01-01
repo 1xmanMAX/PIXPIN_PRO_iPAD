@@ -72,13 +72,21 @@ public struct VistaTareas: View {
     @Environment(\.scenePhase) private var fase
     @FocusState private var enLaCaja: Bool
 
-    public init(almacen: Almacen) {
-        _modelo = StateObject(wrappedValue: ModeloTareas(nucleo: almacen.nucleo))
+    /// El chat del que son (dentro de el: `EntornoDelChat`), y como se llama.
+    private let soloChat: String?
+    private let nombreDelChat: String
+
+    public init(almacen: Almacen) { self.init(almacen: almacen, soloChat: nil) }
+
+    init(almacen: Almacen, soloChat: String?) {
+        self.soloChat = soloChat
+        nombreDelChat = almacen.chats.first { $0.id == soloChat }?.nombre ?? ""
+        _modelo = StateObject(wrappedValue: ModeloTareas(nucleo: almacen.nucleo, soloChat: soloChat))
         _semana = StateObject(wrappedValue: ModeloSemana(nucleo: almacen.nucleo))
     }
 
     /// (En minusculas: el iPad guardaba «Kanban» con mayuscula.)
-    private var vista: VistaDeTareas { vistaTareasDeTexto(texto: vistaGuardada.lowercased()) }
+    private var vista: VistaDeTareas { soloChat != nil ? .kanban : vistaTareasDeTexto(texto: vistaGuardada.lowercased()) }
 
     private func cambiarVista(_ v: VistaDeTareas) {
         if v == .horario, vista != .horario { semana.abrir() }
@@ -131,7 +139,7 @@ public struct VistaTareas: View {
     /// La vista pedida desde fuera (el mosaico Horario de Funciones, el
     /// pedido `ventana horario`).
     private func irAVista(_ texto: String?) {
-        guard let texto else { return }
+        guard soloChat == nil, let texto else { return }
         VistaTareas.vistaPedida = nil
         cambiarVista(vistaTareasDeTexto(texto: texto))
     }
@@ -141,7 +149,7 @@ public struct VistaTareas: View {
     /// solo mira el texto de cada tarea); se ensenan todas, se va hasta ella
     /// y lo apuntado va a ella. Desde el Horario pasa a las tarjetas.
     private func irALista(_ clave: String?) {
-        guard let clave, !clave.isEmpty else { return }
+        guard soloChat == nil, let clave, !clave.isEmpty else { return }
         VistaTareas.listaPedida = nil
         if vista == .horario { cambiarVista(.kanban) }
         pedida = clave
@@ -168,7 +176,7 @@ public struct VistaTareas: View {
     public var body: some View {
         VStack(spacing: 0) {
             cabecera
-            if clase == .compact { barraCompacta }
+            if clase == .compact, soloChat == nil { barraCompacta }
             if vista == .horario {
                 VistaHorarioIPad(modelo: semana, tareas: modelo, dias: conDomingo ? 7 : 6,
                                  alPulsarTarea: { t in
@@ -193,7 +201,9 @@ public struct VistaTareas: View {
                 Group {
                     // Solo el Kanban: la rejilla de Tarjetas se quito (Windows
                     // aaf73429, Android a05992b9, Mac ceabe1d).
-                    if clase == .compact {
+                    if soloChat != nil {
+                        tareasDelChat
+                    } else if clase == .compact {
                         // En el movil (como Android): las columnas de lado.
                         KanbanDeLado(modelo: modelo, acciones: acciones, alApuntarEn: { apuntarEnLaLista($0) }, aLaVista: $aLaVista)
                     } else {
@@ -224,7 +234,7 @@ public struct VistaTareas: View {
                 BarraDeApuntar(pista: pistaDeLaCaja, foco: $enLaCaja, apuntar: apuntar) {
                     // En el movil se apunta en la lista que se ve; aqui se
                     // ven varias: se elige.
-                    if clase != .compact { libro.padding(.leading, 6) }
+                    if clase != .compact, soloChat == nil { libro.padding(.leading, 6) }
                 }
                 .background(Paleta.v2.fondo)
             }
@@ -310,7 +320,9 @@ public struct VistaTareas: View {
     /// propio de cada una (releer; en el Horario, «Domingo», la nota de voz
     /// de la proxima clase, el calendario del iPad y «Como texto»).
     @ViewBuilder private var cabecera: some View {
-        if clase == .compact {
+        if soloChat != nil {
+            Cabecera("Tareas", subtitulo: subtitulo, buscador: BuscadorCabecera($modelo.busqueda, pista: "Buscar tareas o #etiqueta")) {}
+        } else if clase == .compact {
             cabeceraCompacta
         } else {
             cabeceraAncha
@@ -474,8 +486,25 @@ public struct VistaTareas: View {
     private var subtitulo: String {
         if vista == .horario { return semana.subtitulo }
         let pendientes = modelo.listas.reduce(0) { $0 + Int($1.pendientes) }
+        if soloChat != nil { return pendientes == 1 ? "\(nombreDelChat) · 1 pendiente" : "\(nombreDelChat) · \(pendientes) pendientes" }
         let listas = modelo.listas.count == 1 ? "1 lista" : "\(modelo.listas.count) listas"
         return "\(listas) · \(pendientes) pendientes"
+    }
+
+    /// Las de un chat, de arriba abajo.
+    private var tareasDelChat: some View {
+        ScrollView {
+            LazyVStack(spacing: 12) {
+                ForEach(modelo.grupos, id: \.clave) { g in
+                    if let l = modelo.lista(de: g) {
+                        ColumnaKanban(g: g, l: l, modelo: modelo, acciones: acciones, alApuntarEn: { apuntarEnLaLista($0) })
+                    }
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: 680)
+            .frame(maxWidth: .infinity)
+        }
     }
 
     /// **El libro** de la caja: adonde va lo apuntado (el Inbox, una
@@ -507,7 +536,7 @@ public struct VistaTareas: View {
     /// lista que se ve; con el «+» de una lista o el libro, la elegida).
     private var pistaDeLaCaja: String {
         let donde = destino.isEmpty ? apuntarEn.map { $0.titulo.isEmpty ? "Tareas" : $0.titulo } : destino
-        return donde.map { "Añadir a «\($0)»…" } ?? "Añadir una tarea…"
+        return donde.map { "Añadir a «\($0)»…" } ?? (soloChat == nil ? "Añadir una tarea…" : "Añadir una tarea a este chat…")
     }
 
     /// La pista del libro (`tareas-destino-pista`), con lo elegido detras.
@@ -887,8 +916,7 @@ struct FilaTarea: View {
                         }
                         ForEach(m.etiquetas, id: \.self) { ChapitaTarea(texto: "#\($0)", color: Paleta.v2.acento) }
                         if let r = t.tarea.recuerda {
-                            ChapitaTarea(texto: "⏰ " + AtajosDeHora.legible(fechaDeLocales(r), ahora: Date()),
-                                         color: Paleta.v2.amarillo)
+                            ChapaDeAviso(cuando: fechaDeLocales(r), llama: t.tarea.llama)
                         }
                     }
                 }
@@ -1006,6 +1034,25 @@ struct ChapasDeAdjuntos: View {
 }
 
 /// Una chapita de una tarea (su urgencia, una etiqueta, su hora).
+/// **Cuando avisa una tarea**: si llama, un telefono en verde; si solo avisa,
+/// una campana en naranja.
+struct ChapaDeAviso: View {
+    let cuando: Date
+    let llama: Bool
+
+    var body: some View {
+        let color = llama ? Color(claro: 0x1E8E3E, oscuro: 0x4CD964) : Color(claro: 0xC2600A, oscuro: 0xFFA043)
+        Label(AtajosDeHora.legible(cuando, ahora: Date()), systemImage: llama ? "phone.fill" : "bell.fill")
+            .labelStyle(.titleAndIcon)
+            .font(.caption.weight(.medium))
+            .imageScale(.small)
+            .padding(.horizontal, 7).padding(.vertical, 2)
+            .background(color.opacity(0.16), in: Capsule())
+            .foregroundStyle(color)
+            .accessibilityLabel((llama ? "Llama " : "Avisa ") + AtajosDeHora.legible(cuando, ahora: Date()))
+    }
+}
+
 struct ChapitaTarea: View {
     let texto: String
     let color: Color

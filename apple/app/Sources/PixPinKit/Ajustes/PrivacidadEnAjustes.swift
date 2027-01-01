@@ -37,6 +37,8 @@ struct SeccionPrivacidad: View {
                 }
             }
             if AppleQueContesta.servidor.disponible {
+                parrafo("Conversar con la IA",
+                        "Tu voz se pasa a texto en el \(esteAparato). A Claude o DeepSeek, con tu clave, va lo que dices y, si preguntas por lo que ves, una foto de la pantalla de PinDesk. No se guarda ni se manda a nadie más.")
                 parrafo("La IA de Apple",
                         "El asistente, la llamada con la IA y la charla con un documento pueden contestar con el modelo de Apple en su nube privada: recibe lo que preguntas para contestar y no lo guarda.")
             }

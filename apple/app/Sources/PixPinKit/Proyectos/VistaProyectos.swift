@@ -30,6 +30,7 @@ public struct VistaProyectos: View {
     /// Para «Unirse con un código» (los chats compartidos).
     let sincro: Sincronizador?
     @ObservedObject private var nav = Navegacion.compartida
+    @ObservedObject private var apariencia = AparienciaDeLaApp.compartida
     @ObservedObject private var camara = CamaraDelPc.compartida
     /// El chat abierto se ve al lado (las dos columnas del iPad) y se marca
     /// en la lista; en el iPhone se ve encima, a pantalla entera. No vale la
@@ -173,7 +174,7 @@ public struct VistaProyectos: View {
     @ViewBuilder private var principal: some View {
         if nav.enFunciones {
             FuncionesDeLaLista(almacen: almacen, abierto: nav.chatAbierto) { nav.enFunciones = false }
-                .padding(.bottom, 84)
+                .padding(.bottom, apariencia.sencilla ? 0 : 84)
         } else if nav.buscando, pestana != .todo {
             ResultadosDePestana(almacen: almacen, seccion: pestana, buscado: filtro)
         } else {
@@ -251,7 +252,14 @@ public struct VistaProyectos: View {
                 Label(Lengua.t("btemp-titulo"), systemImage: "tray.full")
             }
             Divider()
-            PersonalizarLaBarra()
+            // Un toque y cambia toda la app.
+            MenuDeApariencia()
+            if apariencia.sencilla {
+                // Sin la barra de siempre, los ajustes van aqui.
+                Button { nav.seccion = .ajustes } label: { Label(Lengua.t("barra-ajustes"), systemImage: "gearshape") }
+            } else {
+                PersonalizarLaBarra()
+            }
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 40 * 0.42, weight: .semibold))
@@ -265,7 +273,81 @@ public struct VistaProyectos: View {
 
     /// La fila de arriba (interruptor a la izquierda, botones a la derecha)
     /// y, con la lupa, el buscador y sus pestanas.
-    private var cabecera: some View {
+    @ViewBuilder private var cabecera: some View {
+        if apariencia.sencilla { cabeceraSencilla } else { cabeceraDeSiempre }
+    }
+
+    /// En la sencilla: el titulo, sincronizar y «⋯». Lo demas, abajo.
+    private var cabeceraSencilla: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Text(nav.enFunciones ? "Funciones" : Lengua.t("barra-chats"))
+                    .font(.system(size: 30, weight: .semibold))
+                    .foregroundStyle(Paleta.proyectos.texto)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 4)
+                if Disponible.ve(Disponible.sincronizar) { AnilloDeSincronizar() }
+                menuMas
+            }
+            if nav.buscando, !nav.enFunciones {
+                BuscadorPrincipal(texto: $filtro, pestana: $pestana) { nav.buscando = false }
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+        .padding(.bottom, 10)
+        .background { FundidoDelBorde(borde: .top, papel: Paleta.proyectos.lista, asoma: 26) }
+    }
+
+    /// **Lo de abajo en la sencilla**: una caja (chat nuevo, buscar y hablar)
+    /// y los cuatro iconos.
+    private var abajoSencilla: some View {
+        VStack(spacing: 8) {
+            if conChats, !nav.enFunciones {
+                HStack(spacing: 4) {
+                    menuDeChatNuevo
+                    Button { nav.buscando = true } label: {
+                        Text("Buscar en tus chats")
+                            .foregroundStyle(Paleta.proyectos.apagado)
+                            .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if camara.grabando {
+                        Button { camara.abrir() } label: {
+                            Image(systemName: "camera.fill").foregroundStyle(Paleta.proyectos.texto).frame(width: 42, height: 46)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Foto para la reunión del PC")
+                    }
+                    if Disponible.ve(Disponible.asistente) {
+                        Button { AgenteGlobal.compartido.conversar() } label: {
+                            Image(systemName: "waveform")
+                                .font(.system(size: 17, weight: .bold))
+                                .foregroundStyle(Paleta.v2.fondo)
+                                .frame(width: 38, height: 38)
+                                .background(Paleta.v2.texto, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Conversar con la IA")
+                    }
+                }
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(Paleta.v2.caja, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .padding(.horizontal, 14)
+                .frame(maxWidth: 620)
+            }
+            CuatroIconos(iconos: IconosDeLaApp.todos(nav.enFunciones ? .funciones : .chats, almacen: almacen))
+        }
+        .padding(.top, 8)
+        .padding(.bottom, 4)
+        .frame(maxWidth: .infinity)
+        .background { FundidoDelBorde(borde: .bottom, papel: Paleta.proyectos.lista) }
+    }
+
+    private var cabeceraDeSiempre: some View {
         VStack(spacing: 8) {
             GrupoDeCristal {
                 HStack(spacing: 8) {
@@ -292,18 +374,26 @@ public struct VistaProyectos: View {
         .padding(.bottom, 8)
         // Lo que pasa por debajo se desvanece (el borde de la barra de iOS 26).
         .background {
-            LinearGradient(stops: [.init(color: Paleta.proyectos.lista, location: 0),
-                                   .init(color: Paleta.proyectos.lista.opacity(0.85), location: 0.7),
-                                   .init(color: Paleta.proyectos.lista.opacity(0), location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea(edges: .top)
-                .allowsHitTesting(false)
+            if apariencia.nueva {
+                FundidoDelBorde(borde: .top, papel: Paleta.proyectos.lista, asoma: 26)
+            } else {
+                LinearGradient(stops: [.init(color: Paleta.proyectos.lista, location: 0),
+                                       .init(color: Paleta.proyectos.lista.opacity(0.85), location: 0.7),
+                                       .init(color: Paleta.proyectos.lista.opacity(0), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea(edges: .top)
+                    .allowsHitTesting(false)
+            }
         }
     }
 
     // MARK: Abajo: la barra y, encima, el «+» y la camara
 
-    private var abajo: some View {
+    @ViewBuilder private var abajo: some View {
+        if apariencia.sencilla { abajoSencilla } else { abajoDeSiempre }
+    }
+
+    private var abajoDeSiempre: some View {
         VStack(alignment: .trailing, spacing: 12) {
             if conChats, !nav.enFunciones { botonesDeAbajo.padding(.trailing, 16) }
             if conBarra {
@@ -327,6 +417,13 @@ public struct VistaProyectos: View {
                                    tinte: Color.accentColor) { camara.abrir() }
                         .transition(.scale.combined(with: .opacity))
                 }
+                menuDeChatNuevo
+            }
+        }
+        .animation(.spring(duration: 0.3), value: camara.grabando)
+    }
+
+    private var menuDeChatNuevo: some View {
                 MenuDeChatNuevo(
                     normal: { pedirNombre(compartido: false) },
                     compartido: { pedirNombre(compartido: true) },
@@ -335,10 +432,8 @@ public struct VistaProyectos: View {
                     // iCloud a quien la tiene puesta: son dos nubes parecidas.
                     enLaNube: !ChatsPorICloud.disponible || almacen.nucleo.nubeAjustes().configurada
                         ? { pedirNombre(compartido: true, enLaNube: true) } : nil,
-                    unirse: { uniendose = true })
-            }
-        }
-        .animation(.spring(duration: 0.3), value: camara.grabando)
+                    unirse: { uniendose = true },
+                    suelto: !apariencia.sencilla)
     }
 
     /// «Unirse con un código»: los chats compartidos (entrar con el codigo o
@@ -540,6 +635,8 @@ struct MenuDeChatNuevo: View {
     /// «Chat compartido en la nube» (Windows c5c94e4).
     let enLaNube: (() -> Void)?
     let unirse: () -> Void
+    /// El boton redondo que flota, o el «+» dentro de la caja.
+    var suelto = true
 
     var body: some View {
         Menu {
@@ -576,12 +673,21 @@ struct MenuDeChatNuevo: View {
                 }
             }
         } label: {
-            Image(systemName: "plus")
-                .font(.system(size: 24, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 56, height: 56)
-                .contentShape(Circle())
-                .cristal(Circle(), interactivo: true, tinte: Color.accentColor)
+            if suelto {
+                Image(systemName: "plus")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 56, height: 56)
+                    .contentShape(Circle())
+                    .cristal(Circle(), interactivo: true, tinte: Color.accentColor)
+            } else {
+                Image(systemName: "plus")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Paleta.proyectos.texto)
+                    .frame(width: 38, height: 38)
+                    .background(Paleta.v2.cajaElegida, in: Circle())
+                    .contentShape(Circle())
+            }
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Chat nuevo")
@@ -625,6 +731,7 @@ struct ListaProyectos<MenuFila: View>: View {
     @State private var seguidor = SeguidorDeLaBarra()
     @ObservedObject private var huecos = HuecosDeLaBarra.compartidos
     @ObservedObject private var nav = Navegacion.compartida
+    @ObservedObject private var apariencia = AparienciaDeLaApp.compartida
     let abrir: (String) -> Void
     /// Lo que va en el menu de cada fila (lo pone la pantalla principal).
     @ViewBuilder let menu: (FichaChat) -> MenuFila
@@ -657,7 +764,7 @@ struct ListaProyectos<MenuFila: View>: View {
     /// Con el Asistente en la barra de abajo, su chat no sale tambien aqui
     /// (Windows 6e5054f3); buscando, si.
     private func repetido(_ c: FichaChat) -> Bool {
-        c.esAsistente && huecos.conAsistente && filtro.trimmingCharacters(in: .whitespaces).isEmpty
+        c.esAsistente && (huecos.conAsistente || apariencia.sencilla) && filtro.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     private var visibles: [FichaChat] { almacen.chats.filter { !$0.archivado && casa($0) && !repetido($0) } }
@@ -930,6 +1037,22 @@ struct FilaProyecto: View {
     var compartido = false
     /// Y si va por la nube, la nubecita arriba con su estado.
     var nube: EstadoNube?
+    @ObservedObject private var apariencia = AparienciaDeLaApp.compartida
+
+    /// Cuando fue lo ultimo: la hora de hoy, «ayer», el dia de la semana o la
+    /// fecha (las apariencias nuevas).
+    static func cuando(_ ms: Int64, ahora: Date = Date(), calendario c: Calendar = .current) -> String {
+        guard ms > 0 else { return "" }
+        let d = Date(timeIntervalSince1970: Double(ms) / 1000)
+        if c.isDate(d, inSameDayAs: ahora) { return d.formatted(date: .omitted, time: .shortened) }
+        let dias = c.dateComponents([.day], from: c.startOfDay(for: d), to: c.startOfDay(for: ahora)).day ?? 99
+        if dias == 1 { return "ayer" }
+        if (2 ..< 7).contains(dias) { return d.formatted(.dateTime.weekday(.abbreviated)) }
+        return d.formatted(.dateTime.day().month(.abbreviated))
+    }
+
+    /// En las nuevas, la fila elegida va en gris con su letra de siempre.
+    private var enBlanco: Bool { elegida && !apariencia.nueva }
 
     /// La segunda linea: la ultima del chat, sin la sintaxis de la nota
     /// (`# `, `**`, `- [ ]`) ni caracteres de control; si no hay, las hojas.
@@ -958,28 +1081,34 @@ struct FilaProyecto: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(chat.nombre)
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(elegida ? Color.white : Paleta.proyectos.texto)
+                    .foregroundStyle(enBlanco ? Color.white : Paleta.proyectos.texto)
                 Text(Self.debajo(chat))
                     .font(.system(size: 14))
-                    .foregroundStyle(elegida ? Color.white.opacity(0.85) : Paleta.proyectos.apagado)
+                    .foregroundStyle(enBlanco ? Color.white.opacity(0.85) : Paleta.proyectos.apagado)
             }
             .lineLimit(1)
             Spacer(minLength: 0)
-            if chat.sinLeer > 0 {
-                Text("\(chat.sinLeer)")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(elegida ? Paleta.proyectos.filaElegida : .white)
-                    .padding(.horizontal, 6)
-                    .frame(minWidth: 21, minHeight: 21)
-                    .background(elegida ? Color.white : Paleta.proyectos.contador, in: Capsule())
+            VStack(alignment: .trailing, spacing: 5) {
+                if apariencia.nueva {
+                    Text(Self.cuando(chat.tocado)).font(.system(size: 12.5)).foregroundStyle(Paleta.proyectos.apagado)
+                }
+                if chat.sinLeer > 0 {
+                    Text("\(chat.sinLeer)")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(enBlanco ? Paleta.proyectos.filaElegida : .white)
+                        .padding(.horizontal, 6)
+                        .frame(minWidth: 21, minHeight: 21)
+                        .background(enBlanco ? Color.white : Paleta.proyectos.contador, in: Capsule())
+                }
             }
+            .fixedSize()
         }
         .padding(.horizontal, 12)
         .frame(height: 66)
         .background {
             if elegida {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Paleta.proyectos.filaElegida)
+                    .fill(apariencia.nueva ? Paleta.v2.caja : Paleta.proyectos.filaElegida)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
             }

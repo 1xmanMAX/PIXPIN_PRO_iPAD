@@ -168,27 +168,32 @@ final class VozVentanasClaseIdiomasTests: XCTestCase {
         XCTAssertTrue(GrabarClase.resumen(fotos: 3, conTexto: false).contains("«Pasar a texto»"))
     }
 
-    func testElSegundoIdiomaSoloSiEsOtroYNoEsTodoEnElPrimero() {
-        XCTAssertEqual(DosIdiomasVoz.segundo("en", modo: "cada_uno", principal: "es-ES"), "en-US")
-        XCTAssertEqual(DosIdiomasVoz.segundo("pt-BR", modo: "", principal: "es-ES"), "pt-BR")
-        XCTAssertNil(DosIdiomasVoz.segundo("", modo: "cada_uno", principal: "es-ES"), "ninguno")
-        XCTAssertNil(DosIdiomasVoz.segundo("es", modo: "cada_uno", principal: "es-ES"), "el mismo que el primero")
-        XCTAssertNil(DosIdiomasVoz.segundo("en", modo: "todo_en_uno", principal: "es-ES"), "el iPad no traduce")
-        XCTAssertNil(DosIdiomasVoz.segundo("klingon", modo: "cada_uno", principal: "es-ES"), "uno raro es ninguno")
+    func testLosIdiomasDeLaVoz() {
+        XCTAssertEqual(IdiomasDeVoz.limpios("es", "en"), ["es", "en"])
+        XCTAssertEqual(IdiomasDeVoz.limpios("es", ""), ["es"], "uno solo")
+        XCTAssertEqual(IdiomasDeVoz.limpios("es", "es"), ["es"], "el mismo no cuenta dos veces")
+        XCTAssertEqual(IdiomasDeVoz.locale("es", aqui: Locale(identifier: "es_PE")).identifier, "es_PE", "el acento de donde se vive")
+        XCTAssertEqual(IdiomasDeVoz.locale("en", aqui: Locale(identifier: "es_PE")).identifier, "en-US")
+        XCTAssertEqual(IdiomasDeVoz.deAqui(Locale(identifier: "es_PE")), "es")
+        XCTAssertEqual(IdiomasDeVoz.deAqui(Locale(identifier: "fi_FI")), "es", "uno que no se ofrece")
+        // TinyASR los sabe todos.
+        for i in IdiomasDeVoz.ofrecidos { XCTAssertTrue(tinyasrIdiomas().contains(i.codigo), i.codigo) }
     }
 
-    func testConDosIdiomasGanaElMasSeguroSiDiceAlgo() {
-        let es = TranscriptorVoz.Reconocido(segmentos: [SegmentoVoz(desdeMs: 0, texto: "jelou")], confianza: 0.4)
-        let en = TranscriptorVoz.Reconocido(segmentos: [SegmentoVoz(desdeMs: 0, texto: "hello")], confianza: 0.9)
-        let nada = TranscriptorVoz.Reconocido(segmentos: [], confianza: 0)
-        XCTAssertEqual(DosIdiomasVoz.elegir(principal: es, otro: en).map(\.texto), ["hello"])
-        XCTAssertEqual(DosIdiomasVoz.elegir(principal: en, otro: es).map(\.texto), ["hello"])
-        XCTAssertEqual(DosIdiomasVoz.elegir(principal: es, otro: nil).map(\.texto), ["jelou"])
-        XCTAssertEqual(DosIdiomasVoz.elegir(principal: es, otro: nada).map(\.texto), ["jelou"], "el otro no oyo nada")
-        XCTAssertEqual(DosIdiomasVoz.elegir(principal: nada, otro: es).map(\.texto), ["jelou"])
-        // Casi igual de seguros: se queda el primero.
-        let casi = TranscriptorVoz.Reconocido(segmentos: [SegmentoVoz(desdeMs: 0, texto: "otro")], confianza: 0.43)
-        XCTAssertEqual(DosIdiomasVoz.elegir(principal: es, otro: casi).map(\.texto), ["jelou"])
+    func testConAppleCadaParteSaleEnSuIdioma() {
+        func p(_ t: String, _ a: Int64, _ b: Int64, _ c: Double) -> PalabraOida {
+            PalabraOida(desdeMs: a, hastaMs: b, texto: t, pegada: false, confianza: c)
+        }
+        let es = [p("Abre", 0, 400, 0.95), p("el", 400, 500, 0.9), p("plano", 500, 1100, 0.95), p("anse", 1200, 1600, 0.3), p("dito", 1600, 2000, 0.2)]
+        let en = [p("Albert", 0, 500, 0.3), p("plan", 500, 1100, 0.3), p("and", 1200, 1400, 0.9), p("send", 1400, 1700, 0.95), p("it", 1700, 2000, 0.95)]
+        XCTAssertEqual(textoDePalabras(palabras: vozDosIdiomas(a: es, b: en)), "Abre el plano and send it")
+        // Lo mismo llegando a trozos, como en vivo.
+        let v = DosVersiones(2)
+        v.poner(0, Array(es[..<3]), fijo: true)
+        v.poner(1, Array(en[..<2]), fijo: true)
+        v.poner(0, Array(es[3...]), fijo: false)
+        v.poner(1, Array(en[2...]), fijo: false)
+        XCTAssertEqual(v.texto, "Abre el plano and send it")
     }
 
     func testLaVelocidadGuardadaSoloSiEsDeLasQueSeOfrecen() throws {

@@ -30,7 +30,7 @@ extension Paleta {
     /// las burbujas y las hojas que salen del chat.
     public enum chat {
         /// El fondo de la cabecera y de las hojas (`cabecera`).
-        public static let cabecera = Color(claro: 0xFFFFFF, oscuro: 0x17212B)
+        public static let cabecera = Color(claro: 0xFFFFFF, oscuro: 0x17212B, apariencia: \.superficieAlta)
         public static let isla = Color(claro: 0xFFFFFF, oscuro: 0x14192D)
         /// El filete de la isla: tinta al 10 % de dia; de noche, opaco.
         public static let islaBorde = Color(uiColor: UIColor { rasgos in
@@ -40,7 +40,7 @@ extension Paleta {
         })
         /// La pastilla donde se escribe y lo apagado de dentro.
         public static let campo = Color(claro: 0xECEEF8, oscuro: 0x242B55, aurora: \.superficieAlta)
-        public static let campoApagado = Color(claro: 0x5D5F71, oscuro: 0xB4B9D7)
+        public static let campoApagado = Color(claro: 0x5D5F71, oscuro: 0xB4B9D7, apariencia: \.apagado)
         /// Enviar y lo que se pulsa en el chat.
         public static let enviar = Color(claro: 0x40A7E3, oscuro: 0x5288C1, aurora: \.acento)
         /// Lo elegido con el teclado (`AZUL_ELEGIDO`).
@@ -53,20 +53,20 @@ extension Paleta {
         public static let burbujaMia = Color(claro: 0xEFFFDE, oscuro: 0x3E618A, aurora: \.burbujaMia)
         public static let burbujaOtra = Color(claro: 0xFFFFFF, oscuro: 0x243447, aurora: \.burbujaAsistente)
         public static let textoMio = Color(claro: 0x101B24, oscuro: 0xFAFAFA, aurora: \.tintaMia)
-        public static let horaMia = Color(claro: 0x3F7A30, oscuro: 0xA8CCE8)
+        public static let horaMia = Color(claro: 0x3F7A30, oscuro: 0xA8CCE8, apariencia: \.apagado)
         /// La pildora que separa los dias (`separador_dia`) y su texto.
         public static let separadorDia = Color(claro: 0xE1E3F3, oscuro: 0x242B55, aurora: \.superficieAlta)
-        public static let textoSeparador = Color(claro: 0x42465E, oscuro: 0xC5C9EA)
+        public static let textoSeparador = Color(claro: 0x42465E, oscuro: 0xC5C9EA, apariencia: \.apagado)
         /// Las pastillas de la cabecera (`pildora`) y su texto.
         public static let pildora = Color(claro: 0xFFFFFF, oscuro: 0x161B31)
         public static let pildoraTexto = Color(claro: 0x1B1B21, oscuro: 0xE8EAF6)
         public static let pildoraSub = Color(claro: 0x5D5F71, oscuro: 0xB4B9D7)
         /// El disco de la carpeta del titulo y su icono.
-        public static let carpeta = Color(claro: 0x7A5900, oscuro: 0xFFD179)
-        public static let carpetaIcono = Color(claro: 0xFFFFFF, oscuro: 0x2B1D00)
+        public static let carpeta = Color(claro: 0x7A5900, oscuro: 0xFFD179, apariencia: \.acentoSuave)
+        public static let carpetaIcono = Color(claro: 0xFFFFFF, oscuro: 0x2B1D00, apariencia: \.acento)
         /// El boton redondo dorado y su icono (`circulo`, `circulo_icono`).
-        public static let circulo = Color(claro: 0xFFDEA6, oscuro: 0x493A11)
-        public static let circuloIcono = Color(claro: 0x3E2D00, oscuro: 0xFEE8B7)
+        public static let circulo = Color(claro: 0xFFDEA6, oscuro: 0x493A11, apariencia: \.acentoSuave)
+        public static let circuloIcono = Color(claro: 0x3E2D00, oscuro: 0xFEE8B7, apariencia: \.acento)
     }
 }
 
@@ -108,6 +108,11 @@ struct IslaDeEscribir: View {
     /// ⌘V con algo que no es texto: `true` si se adjunto.
     let pegarAdjuntos: (UITextView) -> Bool
     let adjuntar: (AccionAdjuntar) -> Void
+    /// Lo que se lee con la caja vacia, si no es lo de siempre.
+    var pista: String?
+    /// Hablar de viva voz con la IA, en vez de la nota de voz.
+    var hablar: (() -> Void)?
+    @ObservedObject private var apariencia = AparienciaDeLaApp.compartida
     @Environment(\.escalaChat) private var f
     @ObservedObject private var grabadora = GrabadoraVoz.compartida
     @ObservedObject private var pendientes = PendientesDelChat.compartido
@@ -142,11 +147,13 @@ struct IslaDeEscribir: View {
                     BotonDeEnviar(texto: hayTexto ? borrador : esperan.first?.rotulo ?? "", lado: MedidasIsla.boton * f, letra: 20 * f,
                                   enviar: enviar, enviarCon: enviarCon)
                 } else {
-                    if !grabandoAqui {
+                    // (En las nuevas, estos dos van en el «+».)
+                    if !grabandoAqui, !apariencia.nueva {
                         chico("face.smiling", "Stickers") { adjuntar(.stickers) }
                         chico("video.circle", "Grabar un vídeo corto") { adjuntar(.videoCorto) }
                     }
                     botonDeVoz
+                    if let hablar, !grabandoAqui { botonDeHablar(hablar) }
                 }
             }
         }
@@ -158,6 +165,21 @@ struct IslaDeEscribir: View {
         .padding(.horizontal, MedidasIsla.margenX * f)
         .padding(.top, MedidasIsla.arriba * f)
         .padding(.bottom, MedidasIsla.abajo * f)
+    }
+
+    /// El redondel de hablar con el asistente.
+    private func botonDeHablar(_ hablar: @escaping () -> Void) -> some View {
+        Button(action: hablar) {
+            Image(systemName: "waveform")
+                .font(.system(size: 17 * f, weight: .bold))
+                .foregroundStyle(Paleta.v2.fondo)
+                .frame(width: 36 * f, height: 36 * f)
+                .background(Paleta.v2.texto, in: Circle())
+                .frame(width: MedidasIsla.boton * f, height: MedidasIsla.boton * f)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Hablar con el asistente")
     }
 
     private func chico(_ simbolo: String, _ nombre: String, _ hacer: @escaping () -> Void) -> some View {
@@ -197,7 +219,7 @@ struct IslaDeEscribir: View {
                                 alSticker: { d in Task { await almacen.hacerSticker(de: d, para: chat) } })
                     .overlay(alignment: .topLeading) {
                         if borrador.isEmpty {
-                            Text(Lengua.t("chat-escribe"))
+                            Text(pista ?? Lengua.t("chat-escribe"))
                                 .font(.system(size: MedidasIsla.letra * f))
                                 .foregroundStyle(Paleta.chat.campoApagado)
                                 .allowsHitTesting(false)
@@ -212,9 +234,12 @@ struct IslaDeEscribir: View {
 
     private var clip: some View {
         Button { hoja.toggle() } label: {
-            Image(systemName: "paperclip")
+            Image(systemName: apariencia.nueva ? "plus" : "paperclip")
                 .font(.system(size: 19 * f, weight: .medium))
-                .foregroundStyle(Paleta.chat.campoApagado)
+                .foregroundStyle(apariencia.nueva ? Paleta.proyectos.texto : Paleta.chat.campoApagado)
+                .background {
+                    if apariencia.sencilla { Circle().fill(Paleta.v2.cajaElegida).frame(width: 34 * f, height: 34 * f) }
+                }
                 .frame(width: MedidasIsla.boton * f, height: MedidasIsla.boton * f)
                 .contentShape(Rectangle())
         }
@@ -394,12 +419,15 @@ struct HojaAdjuntarChat: View {
     /// Los chips de esta hoja: en la del asistente, primero «Figura» y
     /// «Pedir una figura nueva». Solo los que se ven (el catalogo).
     private var chips: [(AccionAdjuntar, String, String)] {
-        guard esAsistente else { return Self.chips.filter { Self.seVe($0.0) } }
+        // En las apariencias nuevas la caja va sin estos dos botones.
+        let deLaCaja: [(AccionAdjuntar, String, String)] = Apariencia.puesta == .clasica ? []
+            : [(.stickers, "Stickers", "face.smiling"), (.videoCorto, "Vídeo corto", "video.circle")]
+        guard esAsistente else { return (deLaCaja + Self.chips).filter { Self.seVe($0.0) } }
         let figuras: [(AccionAdjuntar, String, String)] = [
             (.figura, "Figura", "paintpalette"),
             (.pedirFigura, "Pedir una figura nueva", "wand.and.stars"),
         ]
-        return (figuras + Self.chips.filter { $0.0 != .figura }).filter { Self.seVe($0.0) }
+        return (figuras + deLaCaja + Self.chips.filter { $0.0 != .figura }).filter { Self.seVe($0.0) }
     }
 
     /// Las baldosas que se ven (el catalogo).
