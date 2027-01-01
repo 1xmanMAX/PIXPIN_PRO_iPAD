@@ -64,6 +64,17 @@ final class FilasHechas {
         return hechas
     }
 
+    private var deLado: ([MensajeChat], String, [MensajeChat])?
+
+    /// Las de este lado (`clave`: cual), contadas una vez: otra lista cada vez
+    /// obligaria a comparar todos los mensajes en cada redibujo.
+    func lado(_ clave: String, _ lista: [MensajeChat], cabe: (MensajeChat) -> Bool) -> [MensajeChat] {
+        if let (l, c, hechas) = deLado, c == clave, l == lista { return hechas }
+        let hechas = lista.filter(cabe)
+        deLado = (lista, clave, hechas)
+        return hechas
+    }
+
     func sitios(_ lista: [MensajeChat]) -> [Sitio] {
         if let (l, hechos) = deSitios, l == lista { return hechos }
         let hechos = lista.enumerated().map { Sitio(id: $1.id, indice: $0) }

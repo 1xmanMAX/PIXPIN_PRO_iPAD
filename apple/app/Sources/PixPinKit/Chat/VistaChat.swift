@@ -152,11 +152,13 @@ public struct VistaChat: View {
     private var filas: [MensajeChat] {
         if buscador.enLista { return buscador.hallados.map(\.mensaje) }
         let todas = hechas.filas(cargados, salvo: destacado)
-        if conIa || aLaIa != nil { return todas.filter(seVeAqui) }
         // Con una asignatura elegida arriba, solo lo suyo (y lo recien puesto,
         // que aun no lleva la etiqueta).
-        guard esDeAsignaturas, let a = asignaturaElegida else { return todas }
-        return todas.filter { m in
+        let asignatura = esDeAsignaturas && !conIa ? asignaturaElegida : nil
+        guard conIa || aLaIa != nil || asignatura != nil else { return todas }
+        return hechas.lado("\(conIa)|\(aLaIa != nil)|\(asignatura ?? "")|\(asignaturaDesde)", todas) { m in
+            guard seVeAqui(m) else { return false }
+            guard let a = asignatura else { return true }
             if let suya = m.asignatura { return FilaDeAsignaturas.misma(suya, a) }
             return m.cuando >= asignaturaDesde
         }

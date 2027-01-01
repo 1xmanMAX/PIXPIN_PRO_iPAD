@@ -404,6 +404,44 @@ fn mensajes_de(dir: &Path) -> Result<Vec<Mensaje>, ErrorNucleo> {
     Ok(v)
 }
 
+impl Nucleo {
+    fn cuadernos_de(&self, chat: &str, nombre: &str) -> Vec<CuadernoDeLaApp> {
+        let Ok(dir) = self.dir_de(chat) else { return Vec::new() };
+        // Casi ningun chat tiene: sin la palabra, ni se entiende el fichero.
+        if !tiene_carpetas(&dir) {
+            return Vec::new();
+        }
+        let Ok(mensajes) = mensajes_de(&dir) else { return Vec::new() };
+        let dentro = carpetas::escondidos_del_chat(&mensajes);
+        carpetas::carpetas_de(&mensajes)
+            .into_iter()
+            .map(|i| &mensajes[i])
+            .filter(|m| !dentro.contains(&m.id))
+            .map(|m| CuadernoDeLaApp {
+                chat: chat.into(),
+                nombre_del_chat: nombre.into(),
+                id: m.id.clone(),
+                nombre: nombre_visible(m),
+                piezas: Carpeta::de_mensaje(m).map_or(0, |c| c.paginas.len() as u32),
+                grabacion: carpetas::es_grabacion(m),
+                logos: pindesk_proyecto::pieza_de_cuaderno::primeras_caras(m, &mensajes, 4)
+                    .into_iter()
+                    .map(|(_, c)| match c {
+                        pindesk_proyecto::pieza_de_cuaderno::Cara::Logo(n) => n,
+                        _ => String::new(),
+                    })
+                    .collect(),
+            })
+            .collect()
+    }
+}
+
+/// Si en el cuaderno de `dir` puede haber alguna carpeta (mirando el texto, que
+/// es mucho menos que entenderlo).
+fn tiene_carpetas(dir: &Path) -> bool {
+    std::fs::read_to_string(dir.join("guardados.jsonl")).is_ok_and(|t| t.contains(&format!("\"{}\"", carpetas::MINIAPP)))
+}
+
 fn no_existe(que: &str) -> ErrorNucleo {
     ErrorNucleo::NoExiste { que: que.into() }
 }
@@ -578,34 +616,12 @@ impl Nucleo {
     pub fn todos_los_cuadernos(&self) -> Vec<CuadernoDeLaApp> {
         let mut fichas = pindesk_proyecto::almacen::Indice::leer(self.ruta()).proyectos;
         fichas.sort_by_key(|f| std::cmp::Reverse(f.tocado));
-        let mut v = Vec::new();
-        for f in fichas {
-            let Ok(dir) = self.dir_de(&f.id) else { continue };
-            let Ok(mensajes) = mensajes_de(&dir) else { continue };
-            let dentro = carpetas::escondidos_del_chat(&mensajes);
-            for i in carpetas::carpetas_de(&mensajes) {
-                let m = &mensajes[i];
-                if dentro.contains(&m.id) {
-                    continue;
-                }
-                v.push(CuadernoDeLaApp {
-                    chat: f.id.clone(),
-                    nombre_del_chat: f.nombre.clone(),
-                    id: m.id.clone(),
-                    nombre: nombre_visible(m),
-                    piezas: Carpeta::de_mensaje(m).map_or(0, |c| c.paginas.len() as u32),
-                    grabacion: carpetas::es_grabacion(m),
-                    logos: pindesk_proyecto::pieza_de_cuaderno::primeras_caras(m, &mensajes, 4)
-                        .into_iter()
-                        .map(|(_, c)| match c {
-                            pindesk_proyecto::pieza_de_cuaderno::Cara::Logo(n) => n,
-                            _ => String::new(),
-                        })
-                        .collect(),
-                });
-            }
-        }
-        v
+        fichas.iter().flat_map(|f| self.cuadernos_de(&f.id, &f.nombre)).collect()
+    }
+
+    /// Los de un chat, sin leer los demas (Funciones del chat).
+    pub fn cuadernos_del_chat(&self, chat: String) -> Vec<CuadernoDeLaApp> {
+        self.cuadernos_de(&chat, "")
     }
 
     /// **Las carpetas del chat** para «Añadir a carpeta…» de `pagina`, la

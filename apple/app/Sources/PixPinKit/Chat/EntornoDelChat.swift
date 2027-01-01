@@ -88,7 +88,7 @@ struct EntornoDelChat: View {
         guard let l = UserDefaults.standard.string(forKey: "PixPinLado").flatMap(LadoDelChat.init) else { return }
         lado = l
         // Un cuaderno, para ver la lista.
-        if l == .funciones, !almacen.nucleo.todosLosCuadernos().contains(where: { $0.chat == chat }) {
+        if l == .funciones, almacen.nucleo.cuadernosDelChat(chat: chat).isEmpty {
             Task {
                 guard let c = await AccionesCarpeta.crear(en: chat, con: nil, almacen: almacen) else { return }
                 _ = await almacen.cambiar(mensaje: c.id, en: chat, .nombre(nombre: "Estructuras"))
@@ -237,7 +237,7 @@ struct FuncionesDelChat: View {
 
     private func leer() async {
         let (nucleo, chat) = (almacen.nucleo, self.chat)
-        todos = await Task.detached(priority: .userInitiated) { nucleo.todosLosCuadernos().filter { $0.chat == chat } }.value
+        todos = await Task.detached(priority: .userInitiated) { nucleo.cuadernosDelChat(chat: chat) }.value
         leido = true
     }
 

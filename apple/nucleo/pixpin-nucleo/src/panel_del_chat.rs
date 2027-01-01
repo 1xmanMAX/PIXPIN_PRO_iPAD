@@ -175,6 +175,10 @@ mod pruebas {
         let s = n.panel_del_chat(Some(obra.id.clone()), String::new(), t());
         assert!(s.iter().any(|x| x.elementos.iter().any(|e| e.proyecto == obra.id)));
         assert!(n.panel_del_chat(Some(casa.id.clone()), String::new(), t()).is_empty());
+        // Y para Funciones del chat, sin leer los demas.
+        assert_eq!(n.cuadernos_del_chat(obra.id.clone()).iter().map(|c| c.id.clone()).collect::<Vec<_>>(), [cuaderno.id.clone()]);
+        assert!(n.cuadernos_del_chat(casa.id.clone()).is_empty());
+        assert_eq!(n.todos_los_cuadernos().len(), 1);
         // Buscando, solo lo que casa; las acciones, por su rotulo.
         assert!(n.panel_del_chat(None, "zzz".into(), t()).is_empty());
         let rotulos = vec!["Buscar en el chat".to_string(), "Fotos y archivos".to_string()];
