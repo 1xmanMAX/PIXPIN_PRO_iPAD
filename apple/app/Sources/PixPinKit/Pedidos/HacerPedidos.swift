@@ -984,7 +984,7 @@ public final class HacerPedidos {
 /// La voz de `leer_en_voz` (una sola, que se puede parar).
 @MainActor
 final class AVSpeechSynthesizerCaja {
-    private let voz = AVSpeechSynthesizer()
+    private let voz = VozQueHabla()
 
     func decir(_ texto: String) {
         voz.stopSpeaking(at: .immediate)

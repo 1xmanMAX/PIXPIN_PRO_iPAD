@@ -55,7 +55,7 @@ enum QuienDelDocumento: Hashable {
 @MainActor
 final class VozDeLaCharla: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     @Published private(set) var hablando = false
-    private let voz = AVSpeechSynthesizer()
+    private let voz = VozQueHabla()
     private var alCallar: (() -> Void)?
 
     override init() {
@@ -65,14 +65,41 @@ final class VozDeLaCharla: NSObject, ObservableObject, AVSpeechSynthesizerDelega
 
     func decir(_ texto: String, alCallar: @escaping () -> Void) {
         callar()
+        acabar(texto, alCallar: alCallar)
+    }
+
+    /// Lo que se va escribiendo (entero cada vez): dice lo nuevo en cuanto hay
+    /// algo que decir.
+    func seguir(_ entero: String) {
+        guard entero.utf16.count > dado else { return }
+        let nuevo = String(decoding: Array(entero.utf16.dropFirst(dado)), as: UTF16.self)
+        dado = entero.utf16.count
+        frases.dar(nuevo).forEach(anadir)
+    }
+
+    /// Ya esta todo escrito: lo que falte, y avisa al callar.
+    func acabar(_ entero: String, alCallar: @escaping () -> Void) {
+        seguir(entero)
+        anadir(frases.acabar())
+        guard porDecir > 0 else { return alCallar() }
+        self.alCallar = alCallar
+    }
+
+    private var frases = FrasesParaDecir()
+    private var dado = 0
+    private var porDecir = 0
+
+    private func anadir(_ t: String) {
         // Sin asteriscos ni almohadillas, que se leen en voz alta.
-        let limpio = texto.replacingOccurrences(of: "[*_#`>|]", with: "", options: .regularExpression)
-        guard !limpio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return alCallar() }
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
-        try? AVAudioSession.sharedInstance().setActive(true)
+        let limpio = FrasesParaDecir.limpia(t)
+        guard !limpio.isEmpty else { return }
+        if porDecir == 0 {
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
+            try? AVAudioSession.sharedInstance().setActive(true)
+        }
         let f = AVSpeechUtterance(string: limpio)
         f.voice = VozAlta.voz(para: VozAlta.idiomaDeLaApp, preferida: VozAlta.preferida(lengua: "es"))
-        self.alCallar = alCallar
+        porDecir += 1
         hablando = true
         voz.speak(f)
     }
@@ -81,11 +108,15 @@ final class VozDeLaCharla: NSObject, ObservableObject, AVSpeechSynthesizerDelega
     func callar() {
         alCallar = nil
         hablando = false
+        (frases, dado, porDecir) = (FrasesParaDecir(), 0, 0)
         if voz.isSpeaking { voz.stopSpeaking(at: .immediate) }
     }
 
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) {
         Task { @MainActor in
+            guard self.porDecir > 0 else { return }
+            self.porDecir -= 1
+            guard self.porDecir == 0 else { return }
             self.hablando = false
             let f = self.alCallar
             self.alCallar = nil
@@ -221,6 +252,8 @@ struct HojaHablarConElDocumento: View {
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: modelo.burbujas.last?.texto.count) { _, _ in
                 if let u = modelo.burbujas.last?.id { lector.scrollTo(u, anchor: .bottom) }
+                // Preguntando de viva voz, la contesta segun la escribe.
+                if deVoz, modelo.ocupado, let r = modelo.burbujas.last, !r.delUsuario, !r.esAviso { voz.seguir(r.texto) }
             }
         }
     }
@@ -319,8 +352,8 @@ struct HojaHablarConElDocumento: View {
                 await modelo.enviar(p)
             }
             guard deVoz, !Task.isCancelled, let r = modelo.burbujas.last, !r.delUsuario else { return }
-            if r.esAviso { deVoz = false; return }
-            voz.decir(r.texto) { if deVoz { escuchar() } }
+            if r.esAviso { deVoz = false; voz.callar(); return }
+            voz.acabar(r.texto) { if deVoz { escuchar() } }
         }
     }
 

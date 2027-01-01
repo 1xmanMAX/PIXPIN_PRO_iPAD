@@ -318,7 +318,10 @@ public enum FilasAjustes {
         let apple = FilaAjuste(id: "voces-apple", seccion: .voz, grupo: g, titulo: "",
                                ayuda: "La voz con que se lee, sin que el texto salga del \(esteAparato).",
                                control: .vista { m in AnyView(SeccionVocesDeApple(modelo: m)) })
-        var filas = [conMicrosoft ? microsoft : apple]
+        var filas = [FilaAjuste(id: "voz-habla", seccion: .voz, grupo: g, titulo: "",
+                                ayuda: "La voz que habla y lee, copiar una voz, Pokka, Apple",
+                                control: .vista { _ in AnyView(VozEnAjustes()) }),
+                     conMicrosoft ? microsoft : apple]
         for (lengua, nombre) in idiomasDeVoz {
             var f = FilaAjuste(
                 id: "voz-\(lengua)", seccion: .voz, grupo: "Voz del \(esteAparato)", titulo: "Voz para leer en \(nombre)",

@@ -26,20 +26,10 @@ enum OidosEnVivo {
     @MainActor
     static func abrir(idioma: Locale? = nil, _ a: AQuienOye) async -> (any OidoEnVivo)? {
         let codigos = idioma.map { [IdiomasDeVoz.codigo($0)] } ?? IdiomasDeVoz.ahora
-        if MotorDeVoz.puesto == .tinyasr {
-            do {
-                // Sin bajar todavia: empieza, y se dice en vez de esperar.
-                if TinyAsr.faltan(codigos)?.isEmpty == false {
-                    Task { try? await TinyAsr.compartido.asegurar(codigos) }
-                    return nil
-                }
-                guard TinyAsr.faltan(codigos) != nil else { throw TinyAsr.Fallo.idioma }
-                return try OidoDeTinyAsr(codigos, a)
-            } catch TinyAsr.Fallo.idioma {
-                // No lo sabe: el de Apple.
-            } catch {
+        if MotorDeVoz.deAhora(codigos) == .tinyasr {
+            do { return try OidoDeTinyAsr(codigos, a) } catch {
+                // Roto o a medias: el de Apple.
                 NSLog("PinDesk: TinyASR no esta: %@", "\(error)")
-                return nil
             }
         }
         let locales = codigos.map { IdiomasDeVoz.locale($0) }
@@ -52,9 +42,7 @@ enum OidosEnVivo {
 
     /// Por que no se pudo.
     @MainActor static var porQueNo: String {
-        MotorDeVoz.puesto == .tinyasr
-            ? TinyAsr.compartido.fallo ?? "Bajando TinyASR (la primera vez). Prueba en un momento."
-            : "Este \(esteAparato) no puede pasar la voz a texto sin internet (o falta el permiso)."
+        "Este \(esteAparato) no puede pasar la voz a texto sin internet (o falta el permiso)."
     }
 }
 

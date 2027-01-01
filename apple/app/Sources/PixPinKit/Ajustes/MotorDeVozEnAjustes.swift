@@ -7,7 +7,7 @@ import PixPinCore
 import SwiftUI
 
 struct MotorDeVozEnAjustes: View {
-    @AppStorage(MotorDeVoz.clave) private var motor = MotorDeVoz.apple.rawValue
+    @AppStorage(MotorDeVoz.clave) private var motor = MotorDeVoz.tinyasr.rawValue
     @State private var primero = IdiomasDeVoz.primero
     @State private var segundo = IdiomasDeVoz.segundo
     @ObservedObject private var tiny = TinyAsr.compartido
@@ -18,8 +18,8 @@ struct MotorDeVozEnAjustes: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            opcion(.apple, "Apple", "El del \(esteAparato). El que menos se equivoca.")
-            opcion(.tinyasr, "TinyASR", "Abierto y muy ligero, el mismo que en Android.")
+            opcion(.tinyasr, "TinyASR", "El de PinDesk: abierto y muy ligero, el mismo que en Android.")
+            opcion(.apple, "Apple", "El del \(esteAparato).")
             if motor == MotorDeVoz.tinyasr.rawValue { estadoDeTiny }
             Divider()
             menu("Idioma principal", $primero, ninguno: false)

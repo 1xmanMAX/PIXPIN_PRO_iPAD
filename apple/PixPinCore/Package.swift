@@ -31,7 +31,9 @@ let package = Package(
         .target(
             name: "PixPinCore",
             dependencies: ["PixPinCoreFFI"],
-            path: "Sources/PixPinCore"
+            path: "Sources/PixPinCore",
+            // Las cuentas de la voz (`librerias/voz-pokka`), con las de Apple.
+            linkerSettings: [.linkedFramework("Accelerate")]
         ),
     ],
     // El codigo que genera UniFFI se escribe para Swift 5 (marca sus tipos

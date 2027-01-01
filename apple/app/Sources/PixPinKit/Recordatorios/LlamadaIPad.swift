@@ -189,7 +189,7 @@ final class ModeloLlamada: ObservableObject {
     let detalle: String
     /// Lo que lee la voz al contestar, tras la nota (el horario).
     let textoALeer: String?
-    private let habla = AVSpeechSynthesizer()
+    private let habla = VozQueHabla()
     private var leido = false
 
     init(_ llamada: LlamadaSecreta, nucleo: Nucleo, detalle: String = "", texto: String? = nil) {

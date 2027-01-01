@@ -30,7 +30,7 @@ final class AgenteGlobal: ObservableObject {
     /// pedido siguiente y ya no queda marcada.
     @Published private(set) var zona: ZonaMarcada?
     let dictado = DictadoAsistente()
-    private let voz = AVSpeechSynthesizer()
+    private let voz = VozQueHabla()
     private var ventana: UIWindow?
     @Published var abierta = false
 
@@ -130,6 +130,8 @@ final class AgenteGlobal: ObservableObject {
         }
         trabajando = true
         pararPedido = false
+        frases = FrasesParaDecir()
+        if enVozAlta { HablaDePokka.compartida.precargar() }
         estado = Lengua.t("agente-pensando")
         respuesta = ""
         texto = ""
@@ -153,10 +155,9 @@ final class AgenteGlobal: ObservableObject {
             respuesta = f.texto
             estado = Lengua.t("agente-invitacion")
             if enVozAlta, !f.texto.isEmpty, !parado {
-                estado = Lengua.t("agente-hablando")
-                let u = AVSpeechUtterance(string: VozAlta.paraDecir(f.texto))
-                u.voice = VozAlta.voz(para: Lengua.locale.identifier, preferida: nil)
-                voz.speak(u)
+                // Lo que se dijo mientras escribia ya va dicho.
+                let ultima = frases.acabar()
+                decir(frases.hubo ? ultima : f.texto)
             }
         }
     }
@@ -265,6 +266,19 @@ final class AgenteGlobal: ObservableObject {
     /// Lo que va escribiendo el modelo, en la barra.
     func paso(_ t: String) {
         respuesta += t
+        if enVozAlta, !pararPedido { frases.dar(t).forEach(decir) }
+    }
+
+    /// Lo que va escribiendo, a frases que decir.
+    private var frases = FrasesParaDecir()
+
+    private func decir(_ t: String) {
+        let limpia = FrasesParaDecir.limpia(t)
+        guard !limpia.isEmpty else { return }
+        estado = Lengua.t("agente-hablando")
+        let u = AVSpeechUtterance(string: limpia)
+        u.voice = VozAlta.voz(para: Lengua.locale.identifier, preferida: nil)
+        voz.speak(u)
     }
 }
 

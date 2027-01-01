@@ -42,7 +42,7 @@ final class ConversacionIa: NSObject, ObservableObject, AVSpeechSynthesizerDeleg
     /// Ajustes › Voz (seccion `[llamada]`, como Windows).
     private let deAjustes: AjustesMac?
     private let motor = AVAudioEngine()
-    private let voz = AVSpeechSynthesizer()
+    private let voz = VozQueHabla()
     private var convertidor: AVAudioConverter?
     private let colaDelOido = DispatchQueue(label: "pindesk.llamada-ia.oido")
     private var empezo = Date()
