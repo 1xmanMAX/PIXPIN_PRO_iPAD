@@ -859,6 +859,39 @@ pub fn ia_menciona_al_asistente(texto: String) -> bool {
     ia_chat::mencion(&texto).is_some()
 }
 
+#[uniffi::export]
+impl Nucleo {
+    /// **Lo puesto aqui desde `desde_ms`, de la IA del chat**: lo que se manda
+    /// desde su lado sin mencionarla (una foto, un archivo) se queda con ella.
+    /// Devuelve cuantos se marcaron.
+    pub fn ia_lo_nuevo_es_suyo(&self, chat: String, desde_ms: i64) -> Result<u32, ErrorNucleo> {
+        crate::chats::validar_chat(&chat)?;
+        let aparato = self.identidad()?.yo.codigo();
+        let carpeta = almacen::carpeta(self.ruta(), &chat);
+        let mensajes = Cuaderno::leer_de(&carpeta).map(|c| c.mensajes).unwrap_or_default();
+        let mut n = 0;
+        let es = |m: &Nota| {
+            !ia_chat::es_con_la_ia(m) && pindesk_proyecto::asignatura::recien_puesto(m, &aparato, desde_ms)
+        };
+        for m in mensajes.iter().filter(|m| es(m)) {
+            // Sobre lo que haya en ese momento: puede estar editandose.
+            let mut cambio = false;
+            cuaderno::cambiar(&carpeta, &m.id, |m| {
+                cambio = es(m);
+                if cambio {
+                    m.resto.insert(ia_chat::CON_LA_IA.into(), true.into());
+                }
+                cambio
+            })?;
+            n += u32::from(cambio);
+        }
+        if n > 0 {
+            self.cache_tomada().quitar(&carpeta.join("guardados.jsonl"));
+        }
+        Ok(n)
+    }
+}
+
 // ---------------------------------------------------------------------------
 // El turno
 

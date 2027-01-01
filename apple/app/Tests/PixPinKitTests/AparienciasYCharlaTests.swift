@@ -80,6 +80,23 @@ final class AparienciasYCharlaTests: XCTestCase {
         XCTAssertEqual(todas.listas.flatMap(\.tareas).count, 2)
     }
 
+    func testLoHabladoConLaIaNoSaleEnElChat() throws {
+        let raiz = FileManager.default.temporaryDirectory.appendingPathComponent("pindesk-ia-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let nucleo = try Nucleo.abrir(raiz: raiz.path, nombreDelAparato: "iPad")
+        let chat = try nucleo.crearChat(nombre: "Obra").id
+        let nota = try nucleo.escribirNota(chat: chat, texto: "medir la viga", respondeA: nil)
+        let pregunta = try nucleo.escribirNota(chat: chat, texto: "@asistente ¿cuánto mide?", respondeA: nil)
+        let lienzo = try nucleo.crearLienzo(chat: chat, nombre: nil)
+        XCTAssertFalse(VistaChat.soloDeLaIa(nota))
+        XCTAssertTrue(VistaChat.soloDeLaIa(pregunta))
+        XCTAssertFalse(VistaChat.soloDeLaIa(lienzo))
+        // Mandado desde el lado de la IA, se queda con ella.
+        XCTAssertEqual(try nucleo.iaLoNuevoEsSuyo(chat: chat, desdeMs: lienzo.cuando), 1)
+        let suyo = try nucleo.ultimosMensajes(chat: chat, cuantos: 10).mensajes.first { $0.id == lienzo.id }
+        XCTAssertTrue(VistaChat.soloDeLaIa(try XCTUnwrap(suyo)))
+    }
+
     func testLoQueSeDiceSaleFraseAFrase() {
         var f = FrasesParaDecir()
         XCTAssertEqual(f.dar("Es una grá"), [])

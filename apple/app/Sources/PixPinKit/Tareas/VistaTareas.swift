@@ -71,6 +71,11 @@ public struct VistaTareas: View {
     @Environment(\.horizontalSizeClass) private var clase
     @Environment(\.scenePhase) private var fase
     @FocusState private var enLaCaja: Bool
+    @ObservedObject private var apariencia = AparienciaDeLaApp.compartida
+
+    /// En las apariencias nuevas, lo de arriba y lo de abajo flotan sobre las
+    /// tareas, que pasan por detras difuminadas.
+    private var flota: Bool { apariencia.nueva && vista != .horario }
 
     /// El chat del que son (dentro de el: `EntornoDelChat`), y como se llama.
     private let soloChat: String?
@@ -175,8 +180,10 @@ public struct VistaTareas: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            cabecera
-            if clase == .compact, soloChat == nil { barraCompacta }
+            if !flota {
+                cabecera
+                if clase == .compact, soloChat == nil { barraCompacta }
+            }
             if vista == .horario {
                 VistaHorarioIPad(modelo: semana, tareas: modelo, dias: conDomingo ? 7 : 6,
                                  alPulsarTarea: { t in
@@ -197,46 +204,24 @@ public struct VistaTareas: View {
                                      destino = nombre
                                      apuntarEn = nil
                                  })
+            } else if flota {
+                // Los grupos de lado no pasan por detras: el degradado, corto.
+                let deLado = clase == .compact && soloChat == nil
+                tablero
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        VStack(spacing: 0) {
+                            cabecera
+                            if deLado { barraCompacta }
+                        }
+                        .background { FundidoDelBorde(borde: .top, papel: Paleta.v2.fondo, asoma: deLado ? 10 : 24) }
+                        .environment(\.cabeceraFlotante, true)
+                    }
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        caja.background { FundidoDelBorde(borde: .bottom, papel: Paleta.v2.fondo, asoma: deLado ? 14 : 34) }
+                    }
             } else {
-                Group {
-                    // Solo el Kanban: la rejilla de Tarjetas se quito (Windows
-                    // aaf73429, Android a05992b9, Mac ceabe1d).
-                    if soloChat != nil {
-                        tareasDelChat
-                    } else if clase == .compact {
-                        // En el movil (como Android): las columnas de lado.
-                        KanbanDeLado(modelo: modelo, acciones: acciones, alApuntarEn: { apuntarEnLaLista($0) }, aLaVista: $aLaVista)
-                    } else {
-                        TableroKanban(modelo: modelo, acciones: acciones, alApuntarEn: { apuntarEnLaLista($0) })
-                    }
-                }
-                .background(Paleta.v2.fondo)
-                .refreshable { await modelo.cargar() }
-                .overlay {
-                    // Sin nada que ensenar y sin buscar (las listas de las
-                    // asignaturas salen aunque esten vacias).
-                    if modelo.cargado, modelo.grupos.isEmpty,
-                       modelo.busqueda.trimmingCharacters(in: .whitespaces).isEmpty {
-                        ContentUnavailableView("Sin tareas", systemImage: "checklist",
-                                               description: Text("Escribe la primera abajo."))
-                    }
-                }
-                .overlay(alignment: .bottom) {
-                    if let t = modelo.borrada {
-                        AvisoAbajo(texto: "Borrada: \(t.tarea.texto)") { Task { await modelo.deshacer() } }
-                    } else if let e = modelo.error {
-                        AvisoAbajo(texto: e, esError: true)
-                    } else if let a = modelo.avisoGrupo {
-                        // Lo que se acaba de archivar (o de volver), con su «Deshacer».
-                        AvisoAbajo(texto: a.texto, deshacer: a.deshacer.isEmpty ? nil : { Task { await modelo.deshacerArchivo() } })
-                    }
-                }
-                BarraDeApuntar(pista: pistaDeLaCaja, foco: $enLaCaja, apuntar: apuntar) {
-                    // En el movil se apunta en la lista que se ve; aqui se
-                    // ven varias: se elige.
-                    if clase != .compact, soloChat == nil { libro.padding(.leading, 6) }
-                }
-                .background(Paleta.v2.fondo)
+                tablero
+                caja.background(Paleta.v2.fondo)
             }
         }
         .ventanaConCabecera()
@@ -313,6 +298,51 @@ public struct VistaTareas: View {
         }
         .sheet(isPresented: $horarioComoTexto) {
             HojaTextoHorario(inicial: semana.texto() ?? "") { semana.escribir($0) }
+        }
+    }
+
+    /// Los grupos con sus tareas, y lo que se avisa encima.
+    private var tablero: some View {
+        Group {
+            // Solo el Kanban: la rejilla de Tarjetas se quito (Windows
+            // aaf73429, Android a05992b9, Mac ceabe1d).
+            if soloChat != nil {
+                tareasDelChat
+            } else if clase == .compact {
+                // En el movil (como Android): las columnas de lado.
+                KanbanDeLado(modelo: modelo, acciones: acciones, alApuntarEn: { apuntarEnLaLista($0) }, aLaVista: $aLaVista)
+            } else {
+                TableroKanban(modelo: modelo, acciones: acciones, alApuntarEn: { apuntarEnLaLista($0) })
+            }
+        }
+        .background(Paleta.v2.fondo)
+        .refreshable { await modelo.cargar() }
+        .overlay {
+            // Sin nada que ensenar y sin buscar (las listas de las
+            // asignaturas salen aunque esten vacias).
+            if modelo.cargado, modelo.grupos.isEmpty,
+               modelo.busqueda.trimmingCharacters(in: .whitespaces).isEmpty {
+                ContentUnavailableView("Sin tareas", systemImage: "checklist",
+                                       description: Text("Escribe la primera abajo."))
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let t = modelo.borrada {
+                AvisoAbajo(texto: "Borrada: \(t.tarea.texto)") { Task { await modelo.deshacer() } }
+            } else if let e = modelo.error {
+                AvisoAbajo(texto: e, esError: true)
+            } else if let a = modelo.avisoGrupo {
+                // Lo que se acaba de archivar (o de volver), con su «Deshacer».
+                AvisoAbajo(texto: a.texto, deshacer: a.deshacer.isEmpty ? nil : { Task { await modelo.deshacerArchivo() } })
+            }
+        }
+    }
+
+    private var caja: some View {
+        BarraDeApuntar(pista: pistaDeLaCaja, foco: $enLaCaja, apuntar: apuntar) {
+            // En el movil se apunta en la lista que se ve; aqui se
+            // ven varias: se elige.
+            if clase != .compact, soloChat == nil { libro.padding(.leading, 6) }
         }
     }
 
@@ -480,7 +510,7 @@ public struct VistaTareas: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(Paleta.v2.fondo)
+        .background(flota ? .clear : Paleta.v2.fondo)
     }
 
     private var subtitulo: String {
@@ -943,15 +973,8 @@ struct FilaTarea: View {
             }
         }
         .contentShape(Rectangle())
-        .swipeActions(edge: .leading) {
-            Button { acciones.marcar(!t.tarea.hecha) } label: {
-                Label(t.tarea.hecha ? "Pendiente" : "Hecha", systemImage: t.tarea.hecha ? "arrow.uturn.backward" : "checkmark")
-            }
-            .tint(Paleta.v2.verde)
-        }
-        .swipeActions(edge: .trailing) {
-            Button(role: .destructive) { acciones.borrar() } label: { Label(Lengua.t("chat-borrar"), systemImage: "trash") }
-        }
+        // Sin gestos de lado (el usuario, 1-ene-2027): los grupos se pasan asi y
+        // se confundian. Se marca en su circulo y se borra desde el menu.
         .contextMenu { menu(m) }
     }
 

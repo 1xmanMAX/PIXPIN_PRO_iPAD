@@ -43,6 +43,9 @@ public struct Cabecera<Botones: View>: View {
     /// Empujada en una pila (o en la columna de la derecha del iPad): el
     /// «‹» de volver va aqui, a la izquierda del titulo, en la misma fila.
     @Environment(\.volverDeLaPila) private var volver
+    /// Sin fondo ni raya: lo de debajo pasa por detras (el degradado lo pone
+    /// quien la usa).
+    @Environment(\.cabeceraFlotante) private var flotante
     /// **Buscar, como en un chat** (el usuario, 24-dic): solo una lupa; al
     /// tocarla el titulo se vuelve la caja, y al soltarla vuelve.
     @State private var abierta = false
@@ -105,7 +108,7 @@ public struct Cabecera<Botones: View>: View {
     private var titulos: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(titulo)
-                .font(.system(size: 17, weight: .bold))
+                .font(.system(size: flotante ? 20 : 17, weight: flotante ? .semibold : .bold))
                 .foregroundStyle(Paleta.v2.texto)
             if !subtitulo.isEmpty {
                 Text(subtitulo)
@@ -155,9 +158,9 @@ public struct Cabecera<Botones: View>: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .background(Paleta.v2.fondo)
+        .background(flotante ? .clear : Paleta.v2.fondo)
         .overlay(alignment: .bottom) {
-            Paleta.v2.linea.frame(height: 1)
+            if !flotante { Paleta.v2.linea.frame(height: 1) }
         }
     }
 
@@ -182,9 +185,9 @@ public struct Cabecera<Botones: View>: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .background(Paleta.v2.fondo)
+        .background(flotante ? .clear : Paleta.v2.fondo)
         .overlay(alignment: .bottom) {
-            Paleta.v2.linea.frame(height: 1)
+            if !flotante { Paleta.v2.linea.frame(height: 1) }
         }
     }
 
@@ -448,6 +451,18 @@ public struct SegmentosCabecera<Valor: Hashable>: View {
 
 private struct ClaveVolverDeLaPila: EnvironmentKey {
     static let defaultValue: (() -> Void)? = nil
+}
+
+private struct ClaveCabeceraFlotante: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// La `Cabecera`, suelta sobre lo que hay debajo.
+    var cabeceraFlotante: Bool {
+        get { self[ClaveCabeceraFlotante.self] }
+        set { self[ClaveCabeceraFlotante.self] = newValue }
+    }
 }
 
 public extension EnvironmentValues {

@@ -494,6 +494,25 @@ fn una_hoja_rota_no_rompe_el_chat_y_se_empieza_otra() {
 }
 
 #[test]
+fn lo_hablado_con_la_ia_se_distingue_de_lo_del_chat() {
+    let (n, d) = nucleo("aparte");
+    let chat = n.crear_chat("obra".into()).unwrap().id;
+    let antes = n.escribir_nota(chat.clone(), "medir la viga".into(), None).unwrap();
+    let pregunta = n.escribir_nota(chat.clone(), "@asistente ¿cuanto mide?".into(), None).unwrap();
+    let inicio = n.ia_al_enviar(chat.clone(), pregunta.id.clone()).unwrap().unwrap();
+    assert!(inicio.respuesta.con_la_ia && pregunta.con_la_ia && !antes.con_la_ia);
+    // Lo mandado desde su lado sin mencionarla, tambien; lo de antes, no.
+    let foto = n.crear_lienzo(chat.clone(), Some("Plano".into())).unwrap();
+    assert!(!foto.con_la_ia);
+    assert_eq!(n.ia_lo_nuevo_es_suyo(chat.clone(), pregunta.cuando).unwrap(), 1);
+    assert_eq!(n.ia_lo_nuevo_es_suyo(chat.clone(), pregunta.cuando).unwrap(), 0);
+    let suyos: Vec<(String, bool)> =
+        n.mensajes(chat, 0, 50).unwrap().mensajes.into_iter().map(|m| (m.id, m.con_la_ia)).collect();
+    assert!(suyos.contains(&(antes.id, false)) && suyos.contains(&(foto.id, true)), "{suyos:?}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn la_lista_de_arroba_y_la_consulta() {
     let (n, d) = nucleo("arroba");
     let chat = n.chat_asistente().unwrap().id;

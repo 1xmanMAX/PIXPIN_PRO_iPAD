@@ -154,6 +154,9 @@ pub struct MensajeChat {
     /// dice. Es igual para todas las personas del chat.
     #[uniffi(default = 0)]
     pub avisa: u8,
+    /// Hablado con la IA del chat: se ve en su lado, no en la conversacion.
+    #[uniffi(default = false)]
+    pub con_la_ia: bool,
 }
 
 /// Una pagina de mensajes, del mas antiguo al mas nuevo.
@@ -219,6 +222,7 @@ impl From<Mensaje> for MensajeChat {
             veces: e.veces,
         });
         MensajeChat {
+            con_la_ia: crate::asistente::chat::es_con_la_ia(&m),
             asignatura,
             editado,
             tipo: Some(tipo),

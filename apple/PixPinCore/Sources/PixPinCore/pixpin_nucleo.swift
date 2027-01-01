@@ -15141,6 +15141,13 @@ public protocol NucleoProtocol: AnyObject, Sendable {
     func iaEscribirMientrasTrabaja(chat: String, mensaje: String)  -> Bool
     
     /**
+     * **Lo puesto aqui desde `desde_ms`, de la IA del chat**: lo que se manda
+     * desde su lado sin mencionarla (una foto, un archivo) se queda con ella.
+     * Devuelve cuantos se marcaron.
+     */
+    func iaLoNuevoEsSuyo(chat: String, desdeMs: Int64) throws  -> UInt32
+    
+    /**
      * **La lista de `@`** para lo escrito tras el `@`: el asistente (fuera
      * de su chat) y los lienzos y hojas de la conversacion, del mas nuevo
      * al mas viejo.
@@ -18817,6 +18824,22 @@ open func iaEscribirMientrasTrabaja(chat: String, mensaje: String) -> Bool  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(chat),
         FfiConverterString.lower(mensaje),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * **Lo puesto aqui desde `desde_ms`, de la IA del chat**: lo que se manda
+     * desde su lado sin mencionarla (una foto, un archivo) se queda con ella.
+     * Devuelve cuantos se marcaron.
+     */
+open func iaLoNuevoEsSuyo(chat: String, desdeMs: Int64)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeErrorNucleo_lift) {
+        uniffiCallStatus in
+    uniffi_pixpin_nucleo_fn_method_nucleo_ia_lo_nuevo_es_suyo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chat),
+        FfiConverterInt64.lower(desdeMs),uniffiCallStatus
     )
 })
 }
@@ -59421,6 +59444,10 @@ public struct MensajeChat: Equatable, Hashable {
      * dice. Es igual para todas las personas del chat.
      */
     public var avisa: UInt8
+    /**
+     * Hablado con la IA del chat: se ve en su lado, no en la conversacion.
+     */
+    public var conLaIa: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -59524,7 +59551,10 @@ public struct MensajeChat: Equatable, Hashable {
         /**
          * Como avisa a su hora, si lo dice el mensaje: 1 avisa, 2 llama; 0 no lo
          * dice. Es igual para todas las personas del chat.
-         */avisa: UInt8 = UInt8(0)) {
+         */avisa: UInt8 = UInt8(0), 
+        /**
+         * Hablado con la IA del chat: se ve en su lado, no en la conversacion.
+         */conLaIa: Bool = false) {
         self.id = id
         self.cuando = cuando
         self.clase = clase
@@ -59561,6 +59591,7 @@ public struct MensajeChat: Equatable, Hashable {
         self.asignatura = asignatura
         self.editado = editado
         self.avisa = avisa
+        self.conLaIa = conLaIa
     }
 
     
@@ -59614,7 +59645,8 @@ public struct FfiConverterTypeMensajeChat: FfiConverterRustBuffer {
                 menuLeccion: FfiConverterOptionTypeSitioEnElMenu.read(from: &buf), 
                 asignatura: FfiConverterOptionString.read(from: &buf), 
                 editado: FfiConverterOptionTypeEditadoFuera.read(from: &buf), 
-                avisa: FfiConverterUInt8.read(from: &buf)
+                avisa: FfiConverterUInt8.read(from: &buf), 
+                conLaIa: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -59655,6 +59687,7 @@ public struct FfiConverterTypeMensajeChat: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.asignatura, into: &buf)
         FfiConverterOptionTypeEditadoFuera.write(value.editado, into: &buf)
         FfiConverterUInt8.write(value.avisa, into: &buf)
+        FfiConverterBool.write(value.conLaIa, into: &buf)
     }
 }
 
@@ -106626,6 +106659,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_ia_escribir_mientras_trabaja() != 31428) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_pixpin_nucleo_checksum_method_nucleo_ia_lo_nuevo_es_suyo() != 21399) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_pixpin_nucleo_checksum_method_nucleo_ia_opciones_mencion() != 10230) {
