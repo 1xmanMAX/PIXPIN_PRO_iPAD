@@ -423,7 +423,7 @@ public final class HacerPedidos {
     static func estaAbierto(_ url: URL) -> Bool {
         let ruta = url.standardizedFileURL.path
         switch Navegacion.compartida.visor {
-        case let .documento(u, _, _, _)?, let .plano(u, _)?, let .modelo3d(u, _)?:
+        case let .documento(u, _, _, _)?, let .plano(u, _)?, let .modelo3d(u, _)?, let .puntos(u, _)?:
             return u.standardizedFileURL.path == ruta
         default:
             return false

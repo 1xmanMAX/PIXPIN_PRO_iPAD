@@ -22,7 +22,7 @@ import UIKit
 /// Lo que se abre en otra ventana.
 public struct PeticionVentana: Codable, Hashable, Sendable {
     public enum Clase: String, Codable, Sendable {
-        case lienzo, documento, nota, hoja, plano, modelo3d, medio, vistaRapida
+        case lienzo, documento, nota, hoja, plano, modelo3d, puntos, medio, vistaRapida
     }
 
     public var clase: Clase
@@ -52,6 +52,7 @@ public struct PeticionVentana: Codable, Hashable, Sendable {
         case let .hoja(chat, m): self.init(clase: .hoja, chat: chat, mensaje: m.id)
         case let .plano(url, titulo): self.init(clase: .plano, ruta: r(url), titulo: titulo)
         case let .modelo3d(url, titulo): self.init(clase: .modelo3d, ruta: r(url), titulo: titulo)
+        case let .puntos(url, titulo): self.init(clase: .puntos, ruta: r(url), titulo: titulo)
         case let .medio(url, titulo): self.init(clase: .medio, ruta: r(url), titulo: titulo)
         case let .vistaRapida(url): self.init(clase: .vistaRapida, ruta: r(url))
         }
@@ -261,6 +262,8 @@ public struct VentanaDeVisor: View {
             return url.map { Visor.plano(url: $0, titulo: titulo) }
         case .modelo3d:
             return url.map { Visor.modelo3d(url: $0, titulo: titulo) }
+        case .puntos:
+            return url.map { Visor.puntos(url: $0, titulo: titulo) }
         case .medio:
             return url.map { Visor.medio(url: $0, titulo: titulo) }
         case .vistaRapida:

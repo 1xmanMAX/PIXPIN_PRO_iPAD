@@ -210,6 +210,8 @@ public struct VistaDelVisor: View {
             } else {
                 Visor3DIPad(url: url, titulo: titulo, nucleo: almacen.nucleo)
             }
+        case let .puntos(url, titulo):
+            VisorDePuntos(url: url, titulo: titulo, nucleo: almacen.nucleo)
         case let .medio(url, titulo):
             VisorMedio(url: url, titulo: titulo)
         case let .vistaRapida(url):

@@ -93,7 +93,7 @@ struct OrigenDeLoCompartido {
         case let .lienzo(chat, m, _): return .init(chat: chat, mensaje: m?.id)
         case let .documento(url, _, chat, m): return .init(chat: chat, mensaje: m?.id, fichero: url)
         case let .nota(chat, m), let .hoja(chat, m): return .init(chat: chat, mensaje: m.id)
-        case let .plano(url, _), let .modelo3d(url, _): return .init(fichero: url)
+        case let .plano(url, _), let .modelo3d(url, _), let .puntos(url, _): return .init(fichero: url)
         case let .medio(url, _), let .vistaRapida(url): return .init(fichero: url)
         case nil: return .init()
         }

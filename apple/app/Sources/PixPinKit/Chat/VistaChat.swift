@@ -1163,7 +1163,7 @@ public struct VistaChat: View {
                 Compra.apuntar(.cosa)
                 await almacen.cargarChats()
                 guard let ruta = m.ruta, let url = await almacen.url(deRuta: ruta, en: chat) else { return }
-                ReplanteoIPad.abrir(url, nombre: m.nombre, nucleo: nucleo)
+                nav.abrir(.puntos(url: url, titulo: m.nombre))
             }
         }
     }

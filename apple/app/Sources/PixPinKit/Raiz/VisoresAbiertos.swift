@@ -30,7 +30,7 @@ extension Visor {
     /// aun no tiene nombre con que volver a el.
     var puedeQuedar: Bool {
         switch self {
-        case .documento, .plano, .modelo3d, .hoja, .vistaRapida: true
+        case .documento, .plano, .modelo3d, .puntos, .hoja, .vistaRapida: true
         case let .lienzo(_, mensaje, _): mensaje != nil
         case .nota, .medio: false
         }
@@ -39,7 +39,7 @@ extension Visor {
     /// Como se llama, y el fichero para su icono.
     var nombre: String {
         switch self {
-        case let .documento(_, t, _, _), let .plano(_, t), let .modelo3d(_, t), let .medio(_, t): t
+        case let .documento(_, t, _, _), let .plano(_, t), let .modelo3d(_, t), let .puntos(_, t), let .medio(_, t): t
         case let .vistaRapida(url): url.lastPathComponent
         case let .hoja(_, m), let .nota(_, m): m.nombre.isEmpty ? "Hoja" : m.nombre
         case let .lienzo(_, m, _): m.map { $0.nombre.isEmpty ? "Lienzo" : $0.nombre } ?? "Lienzo"
@@ -48,7 +48,8 @@ extension Visor {
 
     var archivo: String? {
         switch self {
-        case let .documento(url, _, _, _), let .plano(url, _), let .modelo3d(url, _), let .medio(url, _), let .vistaRapida(url):
+        case let .documento(url, _, _, _), let .plano(url, _), let .modelo3d(url, _), let .puntos(url, _), let .medio(url, _),
+             let .vistaRapida(url):
             url.lastPathComponent
         case .hoja: "hoja.xlsx"
         case .nota: "nota.md"
@@ -60,6 +61,7 @@ extension Visor {
         switch self {
         case .plano: "square.grid.3x3"
         case .modelo3d: "cube"
+        case .puntos: "scope"
         case .hoja: "tablecells"
         case .lienzo: "scribble.variable"
         case .medio: "play.rectangle"
