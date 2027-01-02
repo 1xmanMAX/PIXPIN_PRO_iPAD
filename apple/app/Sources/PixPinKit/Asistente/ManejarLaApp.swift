@@ -88,8 +88,21 @@ enum ManejarLaApp {
         if case .lienzo? = Navegacion.compartida.visor, let v = vistas(VistaEditorLienzoIPad.self).max(by: { area($0) < area($1) }) {
             return [hoja("pindesk:lienzo", 0, v.convert(v.bounds, to: nil))].compactMap { $0 }
         }
+        if case let .plano(url, _)? = Navegacion.compartida.visor, let v = vistas(VistaPlanoMetal.self).max(by: { area($0) < area($1) }),
+           let c = v.visor.datos?.resumen.caja {
+            let a = v.aVista(PuntoPlano(x: c.x0, y: c.y1)), b = v.aVista(PuntoPlano(x: c.x1, y: c.y0))
+            return [hoja(url.path, 0, v.convert(CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y), to: nil))].compactMap { $0 }
+        }
         return []
     }
+
+    /// La vista con camara que hay delante (un plano, un lienzo, un modelo).
+    static func sujeto() -> (any SujetaMarcas)? {
+        vistas(UIView.self).compactMap { $0 as? any SujetaMarcas }.max { area($0) < area($1) }
+    }
+
+    /// Lo que se desplaza, de mayor a menor.
+    static func listas() -> [UIScrollView] { vistas(UIScrollView.self).sorted { area($0) > area($1) } }
 
     /// `r`, en fracciones de la pantalla.
     static func trozo(_ r: CGRect, de t: CGSize) -> TrozoDePantalla {

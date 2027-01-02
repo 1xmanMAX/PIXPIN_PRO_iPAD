@@ -226,17 +226,63 @@ final class AparienciasYCharlaTests: XCTestCase {
         XCTAssertNil(BuscarEnLoLeido.sitio(de: "", en: p))
     }
 
+    private func esquinas(_ c: CGPoint, _ w: CGFloat, _ h: CGFloat, giro g: CGFloat = 0) -> [CGPoint] {
+        [(-1, -1), (1, -1), (1, 1), (-1, 1)].map { (a: CGFloat, b: CGFloat) in
+            let (x, y) = (a * w / 2, b * h / 2)
+            return CGPoint(x: c.x + x * cos(g) - y * sin(g), y: c.y + x * sin(g) + y * cos(g))
+        }
+    }
+
+    func testLaMarcaQuedaCentradaEnLoQueSenala() {
+        let c = CGPoint(x: 160, y: 220)
+        for g in [GestoDelAgente.caja, .circulo, .resalta] {
+            for giro in [0, 0.6, -1.2] as [CGFloat] {
+                let p = esquinas(c, 120, 30, giro: giro)
+                let r = GeometriaDeMarca(p).trazo(g, 1).boundingRect
+                XCTAssertEqual(r.midX, c.x, accuracy: 0.6, "\(g) \(giro)")
+                XCTAssertEqual(r.midY, c.y, accuracy: 0.6, "\(g) \(giro)")
+                XCTAssertTrue(r.insetBy(dx: -0.5, dy: -0.5).contains(GeometriaDeMarca.caja(p)), "\(g) \(giro)")
+            }
+        }
+        // En diagonal ocupa lo suyo, no el cuadro que lo abarca.
+        let d = GeometriaDeMarca(esquinas(c, 200, 10, giro: 0.785)).trazo(.resalta, 1)
+        XCTAssertTrue(d.contains(c))
+        XCTAssertFalse(d.contains(CGPoint(x: c.x + 60, y: c.y - 60)))
+        // Algo diminuto tambien se ve.
+        XCTAssertGreaterThanOrEqual(GeometriaDeMarca(esquinas(c, 2, 2)).trazo(.caja, 1).boundingRect.width, 24)
+    }
+
     func testElPunteroNoSeSaleNiTapaLoQueSenala() {
         let t = CGSize(width: 375, height: 667)
-        let r = CGRect(x: 100, y: 200, width: 120, height: 40)
-        let q = PunteroEnPantalla.punta(r, .caja, en: t)
-        XCTAssertFalse(r.contains(q))
-        XCTAssertTrue(PunteroEnPantalla.marco(r, .caja).contains(r))
-        let esquina = PunteroEnPantalla.punta(CGRect(x: 360, y: 660, width: 40, height: 40), .caja, en: t)
+        let q = GeometriaDeMarca(esquinas(CGPoint(x: 160, y: 220), 120, 40)).punta(.caja, en: t)
+        XCTAssertFalse(CGRect(x: 100, y: 200, width: 120, height: 40).contains(q))
+        let esquina = GeometriaDeMarca(esquinas(CGPoint(x: 380, y: 680), 40, 40)).punta(.caja, en: t)
         XCTAssertLessThan(esquina.x, 360)
         XCTAssertLessThan(esquina.y, 620)
-        // Un punto suelto tambien se ve.
-        XCTAssertGreaterThanOrEqual(PunteroEnPantalla.marco(CGRect(x: 10, y: 10, width: 0, height: 0), .circulo).width, 24)
+        let l = GeometriaDeMarca([CGPoint(x: 50, y: 300), CGPoint(x: 200, y: 150)])
+        XCTAssertEqual(l.punta(.flecha, en: t), CGPoint(x: 200, y: 150))
+        XCTAssertEqual(l.trazo(.linea, 0.5).boundingRect.maxX, 125, accuracy: 0.5)
+    }
+
+    func testLosPasosSeQuedanYLoDemasDejaElSitio() {
+        let a = PunteroDelAgente.Ancla(donde: { nil })
+        var v: [PunteroDelAgente.Marca] = []
+        for (i, g) in [GestoDelAgente.numero, .resalta, .numero, .flecha, .caja].enumerated() {
+            v = PunteroDelAgente.con(.init(id: i, gesto: g, ancla: a), en: v)
+        }
+        XCTAssertEqual(v.map(\.gesto), [.numero, .numero, .flecha, .caja])
+        XCTAssertEqual(v.map(\.numero), [1, 2, 0, 0])
+        for i in 10 ..< 30 { v = PunteroDelAgente.con(.init(id: i, gesto: .numero, ancla: a), en: v) }
+        XCTAssertEqual(v.count, 6)
+        XCTAssertEqual(v.last?.numero, 22)
+    }
+
+    func testSoloSeMueveLoQueNoSeVe() {
+        let libre = CGRect(x: 8, y: 90, width: 359, height: 350)
+        XCTAssertEqual(PunteroDelAgente.loQueFalta(CGRect(x: 50, y: 120, width: 80, height: 30), libre), .zero)
+        let abajo = PunteroDelAgente.loQueFalta(CGRect(x: 50, y: 600, width: 80, height: 30), libre)
+        XCTAssertEqual(abajo, CGVector(dx: 0, dy: libre.midY - 615))
+        XCTAssertEqual(PunteroDelAgente.loQueFalta(CGRect(x: -700, y: 100, width: 900, height: 30), libre).dx, 708)
     }
 
     func testLaPestanaNoLlegaALasBarras() {

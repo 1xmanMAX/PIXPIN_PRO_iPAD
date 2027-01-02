@@ -776,8 +776,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         case "puntero":
             // El agente, señalando en la hoja mientras habla.
             AgenteGlobal.compartido.conversar(deMuestra: true, plegada: true)
-            let nada = TrozoDePantalla(x: 0, y: 0, ancho: 0, alto: 0)
-            PunteroDelAgente.compartido.mostrar(SenalDelAgente(gesto: .caja, texto: "Documento PDF", enPantalla: nada, hoja: nil, enHoja: nada))
+            PunteroDelAgente.compartido.mostrar(SenalDelAgente(gesto: .resalta, texto: "Documento PDF", enPantalla: [], hoja: nil, enHoja: []))
         default:
             break
         }

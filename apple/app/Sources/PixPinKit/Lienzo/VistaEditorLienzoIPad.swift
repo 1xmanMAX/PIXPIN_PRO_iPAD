@@ -1425,3 +1425,27 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, EscribeSinCampo, U
         }
     }
 }
+
+extension VistaEditorLienzoIPad: SujetaMarcas {
+    func clavador() -> @MainActor ([CGPoint]) -> [Punto3d] {
+        let (o, z) = (origen, zoom)
+        return { v in v.map { Punto3d(x: Double(o.x + $0.x / z), y: Double(o.y + $0.y / z), z: 0) } }
+    }
+
+    func enVista(_ p: Punto3d) -> CGPoint? { CGPoint(x: (CGFloat(p.x) - origen.x) * zoom, y: (CGFloat(p.y) - origen.y) * zoom) }
+
+    func correr(_ d: CGVector) -> Bool {
+        let (o0, z) = (origen, zoom)
+        Task { @MainActor [weak self] in
+            for i in 1 ... 18 {
+                guard let self, self.toque == nil, self.zoom == z else { return }
+                let t = CGFloat(i) / 18, s = t * t * (3 - 2 * t)
+                self.origen = CGPoint(x: o0.x - d.dx / z * s, y: o0.y - d.dy / z * s)
+                self.moverDibujo()
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+            self?.setNeedsDisplay()
+        }
+        return true
+    }
+}

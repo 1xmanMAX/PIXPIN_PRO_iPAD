@@ -236,6 +236,20 @@ final class VisorPlano: ObservableObject {
                 self.vista?.medirDePrueba([PuntoPlano(x: c.x0, y: c.y0), PuntoPlano(x: c.x0 + ancho / 2, y: c.y0)],
                                           mira: PuntoPlano(x: c.x0 + ancho / 2, y: c.y0 + alto / 2))
             case "buscar": self.buscador.abrir("jirón")
+            case "puntero":
+                // El agente marca el dibujo entero y luego se mueve el plano: la
+                // marca tiene que seguir en su sitio.
+                guard let v = self.vista, let t = v.window?.bounds.size else { return }
+                AgenteGlobal.compartido.conversar(deMuestra: true, plegada: true)
+                let p = [(c.x0, c.y1), (c.x1, c.y1), (c.x1, c.y0), (c.x0, c.y0)].map { x, y -> PuntoDePantalla in
+                    let q = v.convert(v.aVista(PuntoPlano(x: x, y: y)), to: nil)
+                    return PuntoDePantalla(x: Double(q.x / t.width), y: Double(q.y / t.height))
+                }
+                for (g, e) in [(GestoDelAgente.numero, [p[0]]), (.flecha, [p[3], p[1]]), (.caja, p)] {
+                    PunteroDelAgente.compartido.mostrar(SenalDelAgente(gesto: g, texto: nil, enPantalla: e, hoja: nil, enHoja: []))
+                }
+                try? await Task.sleep(for: .milliseconds(900))
+                v.mirar(centroX: c.x0 + ancho * 0.6, centroY: c.y0 + alto * 0.35, ancho: ancho * 1.7)
             case "marcos":
                 self.modo = .marco
                 for i in 0 ..< 2 {
@@ -1793,6 +1807,36 @@ final class VistaPlanoMetal: MTKView, UIGestureRecognizerDelegate, UIPencilInter
     }
 }
 
+extension VistaPlanoMetal: SujetaMarcas {
+    func clavador() -> @MainActor ([CGPoint]) -> [Punto3d] {
+        let (c, e, w, h, alto) = (camara, escala, anchoPx, altoPx, bounds.height)
+        return { v in
+            v.map { q in
+                let d = c.aDibujo(x: Double(q.x) * e, y: Double(alto - q.y) * e, ancho: w, alto: h)
+                return Punto3d(x: d.x, y: d.y, z: 0)
+            }
+        }
+    }
+
+    func enVista(_ p: Punto3d) -> CGPoint? { aVista(PuntoPlano(x: p.x, y: p.y)) }
+
+    func correr(_ d: CGVector) -> Bool {
+        pararInercia()
+        let c0 = camara, e = escala
+        Task { @MainActor [weak self] in
+            for i in 1 ... 18 {
+                // Si lo mueve el usuario, manda el.
+                guard let self, self.ultimoMover == nil else { return }
+                let t = Double(i) / 18, s = t * t * (3 - 2 * t)
+                self.camara = c0.mover(dx: Double(d.dx) * e * s, dy: -Double(d.dy) * e * s)
+                self.repintar()
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+        }
+        return true
+    }
+}
+
 // MARK: - Lo de encima
 
 /// **Lo que va encima del plano**, con Core Graphics: lo anotado con el
@@ -2138,6 +2182,10 @@ public struct VisorPlanoIPad: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .pindeskTrazosDeOtro)) { _ in visor.llegaronTrazos() }
+        // El agente dibujo o marco en la capa.
+        .onReceive(NotificationCenter.default.publisher(for: .pixpinDocumentoAnotado)) { n in
+            if (n.object as? String) == url.path { visor.llegaronTrazos() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: IrEnElLector.cambio)) { n in
             // Un pedido nuevo para este plano, ya abierto.
             guard IrEnElLector.esPara(n, url), let p = IrEnElLector.tomar(url) else { return }

@@ -294,6 +294,7 @@ final class AgenteGlobal: ObservableObject {
         ArribaUIKit.escena()?.windows.first { !($0 is VentanaQueDejaPasar) && !$0.isHidden }?.makeKey()
         let hojas = ManejarLaApp.hojasALaVista()
         PunteroDelAgente.compartido.quitar()
+        PunteroDelAgente.compartido.alMirar()
         guard let foto = CapturadorIPad.compartido.fotoDeLaApp() else {
             abrir()
             estado = "⚠ " + Lengua.t("agente-zona-no-se-pudo")

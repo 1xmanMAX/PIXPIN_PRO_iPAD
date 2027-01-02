@@ -18,6 +18,15 @@ pub enum Gesto {
     Circulo,
     Resalta,
     Subraya,
+    /// Una raya de un punto a otro (a lo largo de una barra, de una cota).
+    Linea,
+    Flecha,
+    /// Una llave al lado, que abarca un grupo.
+    Llave,
+    /// Lo demas de la pantalla se oscurece.
+    Foco,
+    /// Un numero: «1», «2»… en el orden en que lo explica.
+    Numero,
     /// Se aparta.
     Nada,
 }
@@ -26,6 +35,8 @@ pub enum Gesto {
 pub enum Donde {
     /// `x, y, ancho, alto` en pixeles de la imagen que mira.
     Caja([f64; 4]),
+    /// De `x1, y1` a `x2, y2`.
+    Linea([f64; 4]),
     Texto(String),
     Nada,
 }
@@ -51,9 +62,14 @@ fn leer(dentro: &str) -> Option<Senal> {
     let gesto = match crate::texto::llano(palabra).as_str() {
         "punto" | "aqui" | "point" => Gesto::Punto,
         "caja" | "cuadro" | "recuadro" | "box" => Gesto::Caja,
-        "circulo" | "circle" => Gesto::Circulo,
-        "resalta" | "resaltar" | "highlight" => Gesto::Resalta,
+        "circulo" | "ovalo" | "circle" | "oval" => Gesto::Circulo,
+        "resalta" | "resaltar" | "resaltador" | "highlight" => Gesto::Resalta,
         "subraya" | "subrayar" | "underline" => Gesto::Subraya,
+        "linea" | "raya" | "line" => Gesto::Linea,
+        "flecha" | "arrow" => Gesto::Flecha,
+        "llave" | "grupo" | "bracket" => Gesto::Llave,
+        "foco" | "spotlight" => Gesto::Foco,
+        "numero" | "number" => Gesto::Numero,
         "nada" | "quita" | "none" => return Some(Senal { gesto: Gesto::Nada, donde: Donde::Nada }),
         _ => return None,
     };
@@ -67,6 +83,9 @@ fn leer(dentro: &str) -> Option<Senal> {
         .filter(|s| !s.is_empty())
         .map(|s| s.parse::<f64>().ok().filter(|v| v.is_finite()))
         .collect::<Option<_>>()?;
+    if matches!(gesto, Gesto::Linea | Gesto::Flecha) {
+        return <[f64; 4]>::try_from(n).ok().map(|l| Senal { gesto, donde: Donde::Linea(l) });
+    }
     let caja = match n.as_slice() {
         [x, y] => [*x, *y, 0.0, 0.0],
         [x, y, w, h] => [*x, *y, w.max(0.0), h.max(0.0)],
@@ -138,9 +157,9 @@ pub fn sin_senales(t: &str) -> String {
 
 /// **Como se señala**, para las instrucciones de la conversacion hablada.
 pub const REGLAS: &str = "- Tienes tu propio puntero en su pantalla (él ve una flecha con tu nombre), como un compañero que estudia a su lado. Cuando digas cuál es, dónde está o expliques algo que se ve, SEÑÁLALO mientras lo dices: escribe la marca justo delante de la frase que habla de eso. Él no ve ni oye la marca, solo el puntero moviéndose.\n\
-  {{caja x,y,ancho,alto}} enmarca · {{circulo x,y,ancho,alto}} rodea · {{resalta x,y,ancho,alto}} · {{subraya x,y,ancho,alto}} · {{punto x,y}} solo apunta, en píxeles de la última imagen que te llegó (0,0 arriba a la izquierda). Si lo que señalas está escrito, mejor con su texto exacto y corto: {{subraya \"plazo de doce meses\"}}, aunque esté en otra página (se va a ella). {{nada}} lo aparta.\n\
+  {{resalta x,y,ancho,alto}} rotulador semitransparente: un número, una ecuación, unas palabras · {{caja x,y,ancho,alto}} recuadro: una celda, un bloque, una pieza · {{circulo x,y,ancho,alto}} óvalo: un punto, un pico, un símbolo, un cruce · {{subraya x,y,ancho,alto}} · {{linea x1,y1,x2,y2}} a lo largo de una barra, un eje, una cota o una pendiente · {{flecha x1,y1,x2,y2}} de una cosa a otra, o hacia dónde va una fuerza o un flujo · {{llave x,y,ancho,alto}} abarca un grupo · {{foco x,y,ancho,alto}} oscurece todo lo demás: una figura entera · {{numero x,y}} pone 1, 2, 3… en los pasos de un proceso · {{punto x,y}} solo apunta. Todo en píxeles de la última imagen que te llegó (0,0 arriba a la izquierda). Si lo que señalas está escrito, mejor con su texto exacto y corto: {{subraya \"plazo de doce meses\"}}, aunque esté en otra página (se va a ella). {{nada}} lo aparta.\n\
   Ejemplo, «¿cuál es la de Pitágoras?»: «{{caja 210,480,260,70}} Es esta de acá: el cuadrado de la hipotenusa es la suma de los otros dos.»\n\
-  Al explicar un diagrama o una figura, recórrela por partes: una marca y una frase corta por cada parte, en el orden en que se entiende. Con la caja justa a lo que señalas. Si no has visto la pantalla y hace falta para saber dónde está, ver_pantalla primero.\n\
+  Al explicar un diagrama o una figura, recórrela por partes: una marca y una frase corta por cada parte, en el orden en que se entiende. Elige la marca que mejor va con cada cosa y varíalas; no todo son recuadros. La caja, justa y con lo que señalas EN EL CENTRO: calcula primero su centro y luego su tamaño (la app la termina de ajustar y la inclina sola si está en diagonal). Si no has visto la pantalla y hace falta para saber dónde está, ver_pantalla primero.\n\
   Esto es temporal. Solo si pide dejarlo marcado («resáltalo», «márcalo en el PDF», «enciérralo»), usa marcar_en_imagen o anotar_documento, que sí se guardan.\n";
 
 #[cfg(test)]
@@ -165,6 +184,20 @@ mod pruebas {
         assert_eq!(senales(&a), senales(&b));
         assert_eq!(texto(&a), texto(&b));
         assert_eq!(sin_senales(t), "Mira. Es esta: la suma. Fin");
+    }
+
+    #[test]
+    fn cada_marca_con_lo_suyo() {
+        let una = |t: &str| match Filtro::default().dar(t).into_iter().next() {
+            Some(Trozo::Senal(s)) => Some(s),
+            _ => None,
+        };
+        assert_eq!(una("{{linea 300,200,100,50}}"), Some(Senal { gesto: Gesto::Linea, donde: Donde::Linea([300.0, 200.0, 100.0, 50.0]) }));
+        assert_eq!(una("{{flecha 1,2,3,4}}").unwrap().gesto, Gesto::Flecha);
+        assert_eq!(una("{{óvalo 1,2,3,4}}").unwrap().gesto, Gesto::Circulo);
+        assert_eq!(una("{{numero 5,6}}").unwrap().donde, Donde::Caja([5.0, 6.0, 0.0, 0.0]));
+        assert_eq!(una("{{foco 1,2,3,4}}").unwrap().gesto, Gesto::Foco);
+        assert!(una("{{linea 1,2}}").is_none());
     }
 
     #[test]

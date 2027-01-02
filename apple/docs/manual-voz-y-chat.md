@@ -411,3 +411,24 @@ empieza **exactamente igual** que la anterior se cobra a una fracción. Por eso:
 
 La prueba `el_documento_va_una_vez_y_lo_de_antes_no_se_toca` comprueba que cada
 petición empieza igual que la anterior.
+
+### Las marcas, finas (versión 103)
+
+Tras probar la 102: el resaltado quedaba a un lado de lo señalado, no seguía al
+plano al moverlo y en diagonal era un cuadro enorme.
+
+- **Centrado**: las coordenadas del modelo son aproximadas. `agente_ajuste.rs`
+  mira la foto con todos sus píxeles: separa el fondo, junta las manchas de
+  dibujo, se queda con las que son de ahí (sin los bordes de la tabla ni las
+  líneas que siguen de largo), completa la cifra o la ecuación cortada y da la
+  caja justa. Si no hay nada claro (una foto), se queda como estaba.
+- **En diagonal**: si girándola la caja ahorra mucho sitio, va girada; y una
+  barra dentro de una figura toda unida se marca por su eje.
+- Lo mismo para lo que queda guardado (`marcar_en_imagen`).
+- **Sujeto**: `SujetaMarcas` en cada vista con cámara (plano, lienzo, modelo 3D,
+  nube): pasa de la pantalla a su dibujo y al revés. Se clava con la cámara de
+  **cuando la IA miró**, no la de cuando habla. En las listas, al contenido; en un
+  PDF, a la hoja.
+- **Marcas**: `resalta` (rotulador), `caja`, `circulo` (óvalo), `subraya`,
+  `linea`, `flecha`, `llave`, `foco` (oscurece lo demás), `numero` y `punto`. Los
+  números, las líneas y las flechas se acumulan mientras explica.

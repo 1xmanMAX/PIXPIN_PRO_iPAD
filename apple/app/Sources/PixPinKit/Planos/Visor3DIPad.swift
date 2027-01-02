@@ -1648,3 +1648,18 @@ private struct MandosDelPaseoSiActivo: View {
         if paseo.activo { MandosPaseoIPad(paseo: paseo) }
     }
 }
+
+extension VistaModeloMetal: SujetaMarcas {
+    func clavador() -> @MainActor ([CGPoint]) -> [Punto3d] {
+        let (c, w, h, e, d) = (camara, ancho, alto, escala, visor.datos)
+        let (filtro, corte) = (visor.filtro, visor.cajaDeCorte)
+        return { v in
+            Self.clavar3D(v, camara: c, ancho: w, alto: h, escala: e) { p in
+                let r = camaraRayo(camara: c, x: Double(p.x) * e, y: Double(p.y) * e, ancho: w, alto: h)
+                return d?.modelo.elegir(origen: camaraOjo(camara: c), direccion: r, filtro: filtro, corte: corte)?.punto
+            }
+        }
+    }
+
+    func enVista(_ p: Punto3d) -> CGPoint? { aPantalla(p) }
+}
