@@ -203,10 +203,11 @@ final class AgenteGlobal: ObservableObject {
 
     /// Lo dicho en la charla; `alPaso`, lo que va contestando.
     func pedirHablando(_ pedido: String, corte: CorteDeCharla, alPaso: @escaping @MainActor (String) -> Void,
-                       alMirar: @escaping @MainActor () -> Void) async -> FinalDelAgente? {
+                       alMirar: @escaping @MainActor () -> Void,
+                       alSenalar: @escaping @MainActor (UInt32, SenalDelAgente) -> Void) async -> FinalDelAgente? {
         guard let almacen = HacerPedidos.compartidos.almacenDeLaApp else { return nil }
         let (ajustes, desfase) = Self.ajustesDelTurno(almacen.nucleo)
-        let barra = BarraDelAgente(agente: self, corte: corte, alPaso: alPaso, alMirar: alMirar)
+        let barra = BarraDelAgente(agente: self, corte: corte, alPaso: alPaso, alMirar: alMirar, alSenalar: alSenalar)
         // Lo marcado en la pantalla va con esta pregunta.
         let laZona = zona
         zona = nil
@@ -223,6 +224,27 @@ final class AgenteGlobal: ObservableObject {
         }
         ultimoTurno = t
         return await t.value
+    }
+
+    /// **Como empieza**: lo saluda por su nombre y recuerda por donde iban.
+    func saludar() async -> String {
+        guard let almacen = HacerPedidos.compartidos.almacenDeLaApp else { return "" }
+        let agente = elAgente(almacen.nucleo)
+        let (ajustes, desfase) = Self.ajustesDelTurno(almacen.nucleo)
+        let barra = BarraDelAgente(agente: self)
+        return await Task.detached(priority: .userInitiated) { agente.saludar(ajustes: ajustes, desfaseMs: desfase, pildora: barra) }.value
+    }
+
+    /// Al acabar la charla, lo que importa a su memoria.
+    func despedirse() {
+        guard let almacen = HacerPedidos.compartidos.almacenDeLaApp, let agente else { return }
+        let (ajustes, desfase) = Self.ajustesDelTurno(almacen.nucleo)
+        Task.detached(priority: .utility) { agente.despedirse(ajustes: ajustes, desfaseMs: desfase) }
+    }
+
+    /// Como se llama el agente, para su puntero.
+    func ponerNombre() {
+        if let n = HacerPedidos.compartidos.almacenDeLaApp?.nucleo { PunteroDelAgente.compartido.ponerNombre(n.nombreDelAgente()) }
     }
 
     private var ultimoTurno: Task<FinalDelAgente, Never>?
@@ -270,6 +292,8 @@ final class AgenteGlobal: ObservableObject {
         ventana?.isHidden = true
         abierta = false
         ArribaUIKit.escena()?.windows.first { !($0 is VentanaQueDejaPasar) && !$0.isHidden }?.makeKey()
+        let hojas = ManejarLaApp.hojasALaVista()
+        PunteroDelAgente.compartido.quitar()
         guard let foto = CapturadorIPad.compartido.fotoDeLaApp() else {
             abrir()
             estado = "⚠ " + Lengua.t("agente-zona-no-se-pudo")
@@ -278,14 +302,15 @@ final class AgenteGlobal: ObservableObject {
         MarcarZonaIPad.pedir(sobre: foto) { [weak self] recorte in
             guard let self else { return }
             self.abrir()
-            guard let recorte else { return }
+            guard let (recorte, sitio) = recorte else { return }
+            let trozo = ManejarLaApp.trozo(sitio, de: foto.size)
             Task {
                 let leido = await Task.detached(priority: .userInitiated) { ManosDelAsistente.ocr(recorte) }.value
                 guard let jpeg = MarcarZonaIPad.jpeg(recorte) else {
                     self.estado = "⚠ " + Lengua.t("agente-zona-no-se-pudo")
                     return
                 }
-                self.zona = ZonaMarcada(jpeg: jpeg.datos, ancho: jpeg.ancho, alto: jpeg.alto, leido: leido)
+                self.zona = ZonaMarcada(jpeg: jpeg.datos, ancho: jpeg.ancho, alto: jpeg.alto, leido: leido, trozo: trozo, hojas: hojas)
                 self.estado = Lengua.t("agente-zona-marcada")
             }
         }
@@ -303,6 +328,7 @@ final class AgenteGlobal: ObservableObject {
 
     /// Lo que va escribiendo el modelo, en la barra.
     func paso(_ t: String) {
+        let t = MarcasDelAgente.sin(t)
         respuesta += t
         if enVozAlta, !pararPedido { frases.dar(t).forEach(decir) }
     }
@@ -328,12 +354,19 @@ final class BarraDelAgente: PildoraMac, @unchecked Sendable {
     private let corte: CorteDeCharla?
     private let alPaso: (@MainActor (String) -> Void)?
     private let alMirar: (@MainActor () -> Void)?
+    private let alSenalar: (@MainActor (UInt32, SenalDelAgente) -> Void)?
     init(agente: AgenteGlobal, corte: CorteDeCharla? = nil, alPaso: (@MainActor (String) -> Void)? = nil,
-         alMirar: (@MainActor () -> Void)? = nil) {
+         alMirar: (@MainActor () -> Void)? = nil, alSenalar: (@MainActor (UInt32, SenalDelAgente) -> Void)? = nil) {
         self.agente = agente
         self.corte = corte
         self.alPaso = alPaso
         self.alMirar = alMirar
+        self.alSenalar = alSenalar
+    }
+
+    func senalar(marca: UInt32, senal: SenalDelAgente) {
+        guard let alSenalar else { return }
+        DispatchQueue.main.async { MainActor.assumeIsolated { alSenalar(marca, senal) } }
     }
 
     /// La pantalla, el documento y su pagina.
@@ -408,13 +441,14 @@ struct VistaAgenteGlobal: View {
     @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
-        Group {
+        ZStack {
+            PunteroEnPantalla()
             if charla.enMarcha {
                 VStack(alignment: .trailing, spacing: 0) {
                     Spacer(minLength: 0)
                     if charla.plegada {
-                        PlegadaConMensaje(c: charla)
-                            .transition(.scale(scale: 0.9, anchor: .bottomTrailing).combined(with: .opacity))
+                        PlegadaConMensaje(c: charla, a: a)
+                            .transition(.opacity)
                     } else {
                         BarraDeCharla(c: charla, a: a, cerrar: a.acabarDeConversar)
                             .seQuedaLosToques()

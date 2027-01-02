@@ -59,6 +59,25 @@ struct FrasesParaDecir {
     }
 }
 
+/// **Las marcas de señalar** que trae lo que dice el agente: una letra que no se
+/// ve ni se lee (`SenalDelAgente`), justo delante de la frase que habla de eso.
+enum MarcasDelAgente {
+    private static func es(_ u: Unicode.Scalar) -> Bool { (0xE000 ..< 0xF000).contains(u.value) }
+
+    static func sin(_ t: String) -> String {
+        guard t.unicodeScalars.contains(where: es) else { return t }
+        return String(String.UnicodeScalarView(t.unicodeScalars.filter { !es($0) }))
+    }
+
+    /// El texto y, de cada marca, por donde va (de 0 a 1).
+    static func sacar(_ t: String) -> (texto: String, marcas: [(marca: UInt32, a: Double)]) {
+        var fuera = String.UnicodeScalarView(), v: [(UInt32, Int)] = []
+        for u in t.unicodeScalars { if es(u) { v.append((u.value, fuera.count)) } else { fuera.append(u) } }
+        let n = Double(max(fuera.count, 1))
+        return (String(fuera), v.map { ($0.0, Double($0.1) / n) })
+    }
+}
+
 /// Lo que se le dice a la charla misma, no al agente.
 enum OrdenDeLaCharla: Equatable {
     case callar, terminar
@@ -97,9 +116,8 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
     @Published var sitioDelMensaje = CGSize.zero
     @Published private(set) var microfono = true
     @Published private(set) var aviso: String?
-    /// Plegada en un redondel (`BarraDeCharla.swift`), y donde se dejo.
+    /// Plegada en una pestaña del borde (`BarraDeCharla.swift`).
     @Published var plegada = false { didSet { contarDondeEsta() } }
-    @Published var sitio = CGSize.zero
     /// Contesta hablando, o solo por escrito.
     @Published var conVoz = UserDefaults.standard.object(forKey: "pindesk.charla.voz") as? Bool ?? true {
         didSet {
@@ -130,6 +148,24 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
     /// Se toco sin mantener: sigue oyendo hasta que se vuelva a tocar.
     @Published private(set) var sinManos = false
     private var desdePulsado = Date()
+    /// Pulsando para hablar, prefiere escribir ahora.
+    @Published private(set) var prefiereEscribir = false
+    /// **Cuando sale la caja de escribir**: con el microfono cerrado (el
+    /// usuario, 2-ene-2027: hablando no hace falta y estorba).
+    var conCaja: Bool { !microfono || prefiereEscribir }
+    /// Plegada es una pestaña en un borde: en cual y a que altura (0 a 1).
+    @Published var pestanaALaDerecha = UserDefaults.standard.bool(forKey: "pindesk.charla.derecha") {
+        didSet { UserDefaults.standard.set(pestanaALaDerecha, forKey: "pindesk.charla.derecha") }
+    }
+    @Published var alturaDePestana = UserDefaults.standard.object(forKey: "pindesk.charla.altura") as? Double ?? 0.6 {
+        didSet { UserDefaults.standard.set(alturaDePestana, forKey: "pindesk.charla.altura") }
+    }
+    /// Lo que señala en lo que aun no ha dicho, y en cada frase que dice.
+    private var senales: [UInt32: SenalDelAgente] = [:]
+    private var enLaFrase: [ObjectIdentifier: [(senal: SenalDelAgente, a: Double)]] = [:]
+    private var sinFrase: [SenalDelAgente] = []
+    /// Esta haciendo un dibujo: tarda mas.
+    @Published private(set) var dibujando = false
 
     private func contarDondeEsta() { CharlaALaVista.compartida.poner(enMarcha && !plegada) }
 
@@ -164,12 +200,12 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
     var rotulo: String {
         if let aviso { return aviso }
         if pulsado { return sinManos ? "Toca para enviar" : "Suelta para enviar" }
-        if !microfono, estado == .escuchando { return "Micrófono apagado" }
+        if !microfono, estado == .escuchando { return "Micrófono cerrado" }
         if pulsar, estado == .escuchando { return "Toca o mantén el micrófono" }
         switch estado {
         case .abriendo: return "Un momento…"
         case .escuchando: return dicho.isEmpty ? "Te escucho" : "Te escucho…"
-        case .pensando: return "Pensando…"
+        case .pensando: return dibujando ? "Dibujando…" : "Pensando…"
         case .hablando: return "Hablando…"
         }
     }
@@ -183,7 +219,8 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
         enMarcha = true
         // Hablando no se toca la pantalla: que no se apague.
         UIApplication.shared.isIdleTimerDisabled = true
-        (estado, dicho, contestado, aviso, microfono) = (.abriendo, "", "", nil, true)
+        (estado, dicho, contestado, aviso, microfono, prefiereEscribir) = (.abriendo, "", "", nil, true, false)
+        AgenteGlobal.compartido.ponerNombre()
         ajustes = try? almacen.nucleo.ajustes()
         Task {
             guard await GrabadoraVoz.permisoMicrofono() else { return noSePudo("Falta el permiso del micrófono (Ajustes → PinDesk).") }
@@ -191,10 +228,21 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
             guard enMarcha else { return }
             if MotorDeVoz.deAhora(IdiomasDeVoz.ahora) == .tinyasr { TinyAsr.compartido.precargar(IdiomasDeVoz.ahora) }
             HablaDePokka.compartida.precargar(caliente: true)
-            AgenteGlobal.compartido.calentar()
             encenderMicrofono()
             vigilar()
+            await saludar()
         }
+    }
+
+    /// **Empieza ella**: por su nombre y por donde iban, si no le hablan antes.
+    private func saludar() async {
+        let este = turno
+        let t = await AgenteGlobal.compartido.saludar()
+        guard enMarcha else { return }
+        guard !t.isEmpty else { return AgenteGlobal.compartido.calentar() }
+        guard este == turno, estado == .escuchando, !hablaElUsuario, !pulsado, dicho.isEmpty else { return }
+        contestado = t
+        decir(t)
     }
 
     /// Sin microfono (las capturas).
@@ -224,7 +272,7 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
                 if self.microfono, !self.pulsado, UIApplication.shared.applicationState == .active, self.oreja?.vivo != true {
                     self.volverAOir()
                 }
-                if self.pensando, self.porDecir == 0, Date().timeIntervalSince(self.senal) > 75 {
+                if self.pensando, self.porDecir == 0, Date().timeIntervalSince(self.senal) > (self.dibujando ? 240 : 75) {
                     self.dejarElTurno()
                     self.decir(IdiomasDeVoz.primero == "en" ? "That took too long. Ask me again." : "Tardó demasiado. Pregúntamelo otra vez.")
                 }
@@ -266,6 +314,14 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
         } else {
             encenderMicrofono()
         }
+    }
+
+    /// De la voz a escribir, y al reves.
+    func escribirEnVezDeHablar() { prefiereEscribir = true }
+
+    func volverALaVoz() {
+        prefiereEscribir = false
+        if !microfono { encenderMicrofono() }
     }
 
     /// **El dedo, en el microfono** (pulsar para hablar): la calla y oye. Se
@@ -322,6 +378,8 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
         oreja = nil
         (pulsado, sinManos) = (false, false)
         enMarcha = false
+        PunteroDelAgente.compartido.quitar()
+        AgenteGlobal.compartido.despedirse()
         UIApplication.shared.isIdleTimerDisabled = false
         NivelDeVoz.compartido.callar()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -347,7 +405,10 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
         corte?.parado = true
         corte = nil
         pensando = false
+        dibujando = false
         pendiente = nil
+        (senales, enLaFrase, sinFrase) = ([:], [:], [])
+        PunteroDelAgente.compartido.quitar()
         voz.stopSpeaking(at: .immediate)
         porDecir = 0
         oreja?.suena(false)
@@ -440,28 +501,41 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
         deAntes = !contestado.isEmpty
         estado = .pensando
         frases = FrasesParaDecir()
+        (senales, sinFrase) = ([:], [])
+        dibujando = agentePideDibujo(pedido: t)
+        // Un dibujo se escribe entero antes de verse: que no parezca callada.
+        if dibujando { decir(IdiomasDeVoz.primero == "en" ? "Sure, let me draw it." : "Claro, ahora lo dibujo.") }
         oreja?.cortable(ajustes?.llamadaInterrumpir ?? true)
         Task {
             let f = await AgenteGlobal.compartido.pedirHablando(t, corte: c, alPaso: { [weak self] trozo in
                 guard let self, este == self.turno else { return }
                 self.senal = Date()
-                self.contestado = self.deAntes ? trozo : self.contestado + trozo
-                self.deAntes = false
+                let visto = MarcasDelAgente.sin(trozo)
+                if !visto.isEmpty {
+                    self.contestado = self.deAntes ? visto : self.contestado + visto
+                    self.deAntes = false
+                }
                 self.frases.dar(trozo).forEach(self.decir)
             }, alMirar: { [weak self] in
                 // Va a buscar algo: que no parezca que no oyo.
                 guard let self, este == self.turno else { return }
                 self.senal = Date()
-                guard !self.frases.hubo, self.porDecir == 0 else { return }
+                guard !self.frases.hubo, self.porDecir == 0, !self.dibujando else { return }
                 self.decir(IdiomasDeVoz.primero == "en" ? "Let me check." : "A ver, lo miro.")
+            }, alSenalar: { [weak self] n, s in
+                guard let self, este == self.turno else { return }
+                self.senales[n] = s
             })
             guard este == turno, enMarcha else { return }
+            // «Te llamas Lola»: su puntero, tambien.
+            AgenteGlobal.compartido.ponerNombre()
             pensando = false
+            dibujando = false
             let ultima = frases.acabar()
             if let f {
                 // Lo que se dijo mientras escribia ya va dicho; si no escribio
                 // nada (lo hizo al instante), la respuesta.
-                if frases.hubo { decir(ultima) } else { decir(f.texto) }
+                if frases.hubo || !MarcasDelAgente.sacar(ultima).marcas.isEmpty { decir(ultima) } else { decir(f.texto) }
                 if !f.texto.isEmpty { contestado = f.texto; deAntes = false }
                 if f.ok, !f.alInstante { guardar(t, f.texto) }
             } else {
@@ -489,14 +563,26 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
     // MARK: Hablar
 
     private func decir(_ t: String) {
-        let limpia = FrasesParaDecir.limpia(t)
-        guard enMarcha, conVoz, !limpia.isEmpty else { return }
+        let (texto, marcas) = MarcasDelAgente.sacar(t)
+        let limpia = FrasesParaDecir.limpia(texto)
+        var suyas = sinFrase.map { (senal: $0, a: 0.0) }
+        sinFrase = []
+        suyas += marcas.compactMap { m in senales.removeValue(forKey: m.marca).map { (senal: $0, a: m.a) } }
+        guard enMarcha else { return }
+        // Una marca suelta va con lo siguiente que diga.
+        if limpia.isEmpty { sinFrase = suyas.map(\.senal); return }
+        guard conVoz else {
+            let n = Double(max(suyas.count, 1))
+            suyas.forEach { PunteroDelAgente.compartido.encolar($0.senal, segundos: max(1.8, Double(limpia.count) * 0.055 / n)) }
+            return
+        }
         estado = .hablando
         oreja?.suena(true)
         oreja?.dijo(limpia)
         porDecir += 1
         let u = AVSpeechUtterance(string: limpia)
         u.voice = vozPara(limpia)
+        if !suyas.isEmpty { enLaFrase[ObjectIdentifier(u)] = suyas }
         voz.speak(u)
     }
 
@@ -516,7 +602,16 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
     }
 
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didStart u: AVSpeechUtterance) {
+        let (id, letras) = (ObjectIdentifier(u), Double(u.speechString.count))
         Task { @MainActor in
+            // Señala a la vez que lo dice.
+            for (s, a) in self.enLaFrase.removeValue(forKey: id) ?? [] {
+                let este = self.turno
+                Task {
+                    if a > 0.02 { try? await Task.sleep(for: .seconds(a * letras * 0.062)) }
+                    if este == self.turno, self.enMarcha { PunteroDelAgente.compartido.mostrar(s) }
+                }
+            }
             guard let c = self.callo else { return }
             self.callo = nil
             NSLog("PinDeskLatencia: empezo a contestar %.0f ms despues de cerrar la frase", Date().timeIntervalSince(c) * 1000)
@@ -536,6 +631,8 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
     private func callada() {
         oreja?.suena(false)
         estado = .escuchando
+        // Lo ultimo que señalo se queda un momento, para mirarlo.
+        PunteroDelAgente.compartido.quitar(tras: 5)
     }
 }
 
@@ -681,6 +778,6 @@ final class CharlaALaVista: ObservableObject {
     static let compartida = CharlaALaVista()
     @Published private(set) var si = false
     /// Lo que ocupa, mas o menos.
-    static let alto: CGFloat = 216
+    static let alto: CGFloat = 150
     func poner(_ v: Bool) { if si != v { si = v } }
 }

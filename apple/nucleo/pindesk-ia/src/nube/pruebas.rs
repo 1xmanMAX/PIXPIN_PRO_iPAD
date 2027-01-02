@@ -1384,7 +1384,10 @@ fn deepseek_razona_planea_y_actua_con_la_hoja() {
     assert_eq!(plan.entiendo, "Dibujar un rectangulo azul.");
     assert_eq!(listos, 1);
     let rec = s.recibidas.lock().unwrap();
-    let sistema = rec[1].cuerpo["messages"][0]["content"].to_string();
+    let m = rec[1].cuerpo["messages"].as_array().unwrap();
+    // La hoja va detras de lo hablado: delante, habria que leerlo todo otra vez.
+    assert!(!m[0]["content"].to_string().contains("Hacer el logo de Ana"));
+    let sistema = m.last().unwrap()["content"].to_string();
     assert!(
         sistema.contains("Hacer el logo de Ana") && sistema.contains("Peticion mejorada"),
         "{sistema}"

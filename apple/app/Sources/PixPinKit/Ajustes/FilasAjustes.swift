@@ -386,6 +386,9 @@ public enum FilasAjustes {
                  \.asistenteMotor) { get, set in
                 .vista { m in AnyView(TarjetasDeQuienContesta(elegido: QuienContesta.elegido(get(m))) { set(m, $0) }) }
             },
+            FilaAjuste(id: "asistente-companero", seccion: .asistente, grupo: "Tu compañero", titulo: "",
+                       ayuda: "El nombre del agente, su memoria, lo que recuerda de ti, olvidar",
+                       control: .vista { _ in AnyView(CompaneroEnAjustes()) }),
             FilaAjuste(id: "asistente-claves", seccion: .asistente, grupo: Lengua.t("ajustes2-g-claves"), titulo: "Claves de la nube",
                        ayuda: "Se guardan en el Llavero de este \(esteAparato), nunca en claro. Sácalas en console.anthropic.com o platform.deepseek.com.",
                        control: .vista { m in AnyView(BotonClavesAsistente(modelo: m)) }),

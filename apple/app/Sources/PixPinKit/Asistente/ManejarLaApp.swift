@@ -64,7 +64,41 @@ enum ManejarLaApp {
         } else {
             partes.append(nav.enFunciones ? "la pantalla Funciones" : "la lista de chats")
         }
-        return SitioDelUsuario(sitio: partes.joined(separator: ", "), texto: String(texto.prefix(letras)), elegido: String(elegido.prefix(letras)))
+        return SitioDelUsuario(sitio: partes.joined(separator: ", "), texto: String(texto.prefix(letras)), elegido: String(elegido.prefix(letras)),
+                               hojas: hojasALaVista())
+    }
+
+    /// La ruta del documento de delante.
+    static func documento() -> String? {
+        guard case let .documento(url, _, _, _)? = Navegacion.compartida.visor else { return nil }
+        return url.path
+    }
+
+    /// **Las hojas que se ven** y donde cae cada una, entera: para que el agente
+    /// señale, marque y dibuje en ellas este o no el documento en edicion.
+    static func hojasALaVista() -> [HojaEnPantalla] {
+        guard let w = ventana(), w.bounds.width > 0, w.bounds.height > 0 else { return [] }
+        func hoja(_ doc: String, _ i: Int, _ r: CGRect) -> HojaEnPantalla? {
+            guard r.width > 1, r.height > 1 else { return nil }
+            return HojaEnPantalla(documento: doc, pagina: UInt32(i), sitio: trozo(r, de: w.bounds.size), proporcion: Double(r.height / r.width))
+        }
+        if let pdf = elPdf(), let doc = pdf.document, let ruta = documento() {
+            return pdf.visiblePages.compactMap { p in hoja(ruta, doc.index(for: p), pdf.convert(pdf.convert(p.bounds(for: pdf.displayBox), from: p), to: nil)) }
+        }
+        if case .lienzo? = Navegacion.compartida.visor, let v = vistas(VistaEditorLienzoIPad.self).max(by: { area($0) < area($1) }) {
+            return [hoja("pindesk:lienzo", 0, v.convert(v.bounds, to: nil))].compactMap { $0 }
+        }
+        return []
+    }
+
+    /// `r`, en fracciones de la pantalla.
+    static func trozo(_ r: CGRect, de t: CGSize) -> TrozoDePantalla {
+        TrozoDePantalla(x: Double(r.minX / t.width), y: Double(r.minY / t.height), ancho: Double(r.width / t.width), alto: Double(r.height / t.height))
+    }
+
+    /// Lo que desplaza las hojas de un PDF.
+    static func desplazador(de pdf: PDFView) -> UIScrollView? {
+        pdf.subviews.lazy.compactMap { $0 as? UIScrollView }.first
     }
 
     // MARK: Moverse
@@ -73,6 +107,11 @@ enum ManejarLaApp {
     static func atender(_ json: String) -> String?? {
         guard let p = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any],
               p["accion"] as? String == "manejar_app" else { return nil }
+        // Escribio en un documento: que se vea ya, aunque solo se este leyendo.
+        if p["que"] as? String == "anotado" {
+            if let ruta = p["ruta"] as? String { NotificationCenter.default.post(name: .pixpinDocumentoAnotado, object: ruta) }
+            return .some(nil)
+        }
         return .some(hacer(p["que"] as? String ?? "", ventana: p["ventana"] as? Int))
     }
 
@@ -165,12 +204,12 @@ enum ManejarLaApp {
     // MARK: Lo que hay en la pantalla
 
     /// La de la app, no la de la barra del agente.
-    private static func ventana() -> UIWindow? {
+    static func ventana() -> UIWindow? {
         let v = ArribaUIKit.escena()?.windows.filter { !($0 is VentanaQueDejaPasar) && !$0.isHidden } ?? []
         return v.first(where: \.isKeyWindow) ?? v.first { $0.windowLevel == .normal } ?? v.first
     }
 
-    private static func elPdf() -> PDFView? {
+    static func elPdf() -> PDFView? {
         guard Navegacion.compartida.visor != nil else { return nil }
         return vistas(PDFView.self).filter { $0.document != nil }.max { area($0) < area($1) }
     }

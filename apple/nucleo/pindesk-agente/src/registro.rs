@@ -97,6 +97,10 @@ const fn manejando(mut a: Accion) -> Accion {
     a
 }
 
+/// Dibujar encima de lo que hay delante o en el lienzo.
+pub const DIBUJAR: &str = "dibujar";
+/// La memoria de largo plazo (`pindesk_ia::memoria`).
+pub const MEMORIA: &str = "memoria";
 // Los nombres de las propias.
 pub const ABRIR_DOCUMENTO: &str = "abrir_documento";
 pub const ABRIR_CHAT: &str = "abrir_chat";
@@ -139,6 +143,7 @@ pub const SOLO_LEEN: &[&str] = &[
     "arbol_de_la_pantalla",
     "estado_de_la_cuenta",
     "leer_excel",
+    MEMORIA,
 ];
 
 /// **Lo que no se ve en pantalla** (o cuyo resultado es lo que se queria
@@ -631,6 +636,8 @@ pub const ACCIONES: &[Accion] = &[
         Some(f::VISORES),
         &["otros documentos", "otro documento"],
     ),
+    siempre(del_asistente(DIBUJAR, Some(f::ASISTENTE), &[])),
+    siempre(del_asistente(MEMORIA, Some(f::ASISTENTE), &[])),
     // --- Moverse por lo que hay delante (iPhone y iPad): pasar pagina, subir,
     // acercar, atras, dia y noche.
     manejando(del_asistente(

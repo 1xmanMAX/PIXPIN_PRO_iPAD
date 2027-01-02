@@ -186,6 +186,7 @@ pub mod quitar_aparatos;
 pub mod revit;
 pub mod variantes;
 // Clip → «Página de un proyecto» (Windows, `ventana_chat/paginas.rs`).
+pub mod agente_delante;
 pub mod agente_mac;
 /// `carpeta` en Buscar: las carpetas de todos los chats (Windows 22c3ce2).
 pub mod carpetas_flow;

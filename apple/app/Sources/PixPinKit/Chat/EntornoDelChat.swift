@@ -87,6 +87,7 @@ struct EntornoDelChat: View {
     private func paraLasCapturas() {
         if let c = UserDefaults.standard.string(forKey: "PixPinCharla") {
             AgenteGlobal.compartido.conversar(deMuestra: true, plegada: c == "plegada")
+            if c == "escribir" { ConversacionEnVivo.compartida.escribirEnVezDeHablar() }
         }
         guard let l = UserDefaults.standard.string(forKey: "PixPinLado").flatMap(LadoDelChat.init) else { return }
         lado = l

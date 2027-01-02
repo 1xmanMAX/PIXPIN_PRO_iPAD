@@ -83,8 +83,11 @@ pub fn cuerpo_con(
         .filter(|m| m.rol == Rol::Sistema)
         .map(Mensaje::texto_entero)
         .unwrap_or_default();
-    let mut mensajes = vec![json!({"role": "system",
-        "content": instrucciones::para(Proveedor::DeepSeek, &base, &p.herramientas)})];
+    // **Lo que cambia de una pregunta a otra, al final**: DeepSeek cobra mucho
+    // menos lo que empieza igual que la vez anterior, y delante hacia que se
+    // volviera a leer la conversacion entera.
+    let (fijo, variable) = instrucciones::en_dos(Proveedor::DeepSeek, &base, &p.herramientas);
+    let mut mensajes = vec![json!({"role": "system", "content": fijo})];
     mensajes.extend(vision::mensajes(
         &p.mensajes,
         escalon,
@@ -105,6 +108,9 @@ pub fn cuerpo_con(
             }
         },
     ));
+    if !variable.is_empty() {
+        mensajes.push(json!({"role": "system", "content": variable}));
+    }
     let mut c = json!({
         "model": MODELO,
         "messages": mensajes,
@@ -300,7 +306,9 @@ mod pruebas {
         assert_eq!(c["tools"][0]["type"], "function");
         assert!(c.get("temperature").is_none() && c.get("chat_template_kwargs").is_none());
         let m = c["messages"].as_array().unwrap();
-        assert_eq!(m.len(), 2, "un solo mensaje de sistema");
+        assert_eq!(m.len(), 3);
+        // Lo que cambia de un turno a otro, al final: lo de delante se cachea.
+        assert!(m[2]["role"] == "system" && m[2]["content"].as_str().unwrap().contains("tool_calls"));
         assert!(m[0]["content"].as_str().unwrap().starts_with("Base."));
         assert_eq!(m[1]["content"][0]["type"], "image_url");
         let sin = cuerpo_con(

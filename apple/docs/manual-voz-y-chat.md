@@ -353,3 +353,61 @@ se tratan en el aparato.
 - **Pulsar para hablar**: se mantiene, o se toca una vez para hablar y otra para enviar.
 - **Lo que contesta** va en una tarjeta opaca, se queda mientras se sigue hablando (también plegada) y se esconde con el ojo.
 - **De noche, el degradado de arriba va sin desenfoque**, solo con el color del papel.
+
+## 14. El compañero: señala, dibuja, recuerda y gasta poco (versión 102)
+
+Pedido del usuario (2-ene-2027): un compañero que sabe más que tú y te ayuda a
+estudiar, con su nombre y su puntero.
+
+### Señala mientras habla
+
+- El modelo mete marcas en lo que dice, delante de la frase que habla de eso:
+  `{{caja x,y,ancho,alto}}`, `{{circulo …}}`, `{{resalta …}}`, `{{subraya …}}`,
+  `{{punto x,y}}` (píxeles de la última imagen que le llegó), o un texto exacto:
+  `{{subraya "plazo de doce meses"}}`. `{{nada}}` aparta el puntero. Las saca
+  `pindesk_agente::senales` según llega el texto, aunque vengan partidas.
+- No es una acción aparte: así no hay una vuelta más a la nube y va a la vez que
+  la voz. Cada marca deja en el texto una letra invisible (`U+E000`…); al
+  empezar a decir esa frase se mueve el puntero.
+- `LoMirado` recuerda qué trozo de la pantalla era la imagen (entera, acercada o
+  la zona que marcó el usuario) y qué hojas se veían. En un PDF el puntero se
+  agarra a la hoja: sigue en su sitio al desplazarse y, si no se ve, se va a ella.
+- Es temporal: se va al callar. Lo que pide dejar marcado va a la capa de tinta.
+- Se llama «Pepe»; se cambia en Ajustes › Asistente o diciéndole «te llamas…».
+
+### Edita aunque solo se esté leyendo
+
+- La app dice qué hojas se ven (`HojaEnPantalla`), y con eso `marcar_en_imagen`
+  ya sabe en qué página cae lo señalado. Antes contestaba que el documento no
+  tenía capa de anotaciones.
+- `dibujar`: un SVG que se convierte en figuras editables, en la página que ve, el
+  lienzo abierto, el plano o, si no hay dónde, un lienzo nuevo
+  (`agente_delante.rs`). Dibujando se usa el modelo bueno y pensando, con 9000
+  tokens de sitio.
+- El lector abierto tiene que volver a mirar qué hojas tienen tinta al recibir
+  `PixPinDocumentoAnotado`: una hoja que no tenía no se veía hasta reabrir.
+
+### Recuerda
+
+- Es la memoria de siempre (`pindesk_ia::memoria`, ficheros del chat
+  «Asistente»): ahora también la lee y la escribe el agente que habla.
+- Al abrir saluda por el nombre y con lo que estaban estudiando; al acabar, una
+  sola pregunta corta al modelo rápido guarda lo que dura.
+- El texto de la memoria se lee al empezar y **no cambia durante la charla**.
+
+### Gasta poco
+
+DeepSeek y Claude no guardan la conversación: cada petición lleva todo, y lo que
+empieza **exactamente igual** que la anterior se cobra a una fracción. Por eso:
+
+1. El documento va entero **una sola vez** por conversación (hasta 120 000 letras),
+   en su propio mensaje; después solo se dice en qué página está.
+2. Lo ya mandado no se toca. Nada de quedarse con «los últimos 12 mensajes»: se
+   guarda hasta 600 000 letras con DeepSeek (300 000 con Claude), y al llenarse se
+   suelta la mitad de golpe.
+3. Siempre las mismas herramientas y las mismas instrucciones. Lo que cambia en
+   cada pregunta (la hoja de trabajo del chat) va **al final**, no delante.
+4. Las imágenes viejas se quitan de tres en tres.
+
+La prueba `el_documento_va_una_vez_y_lo_de_antes_no_se_toca` comprueba que cada
+petición empieza igual que la anterior.

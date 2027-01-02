@@ -421,7 +421,10 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         vigias.append(centro.addObserver(forName: .pixpinDocumentoAnotado, object: nil, queue: .main) { [weak self] n in
             let ruta = n.object as? String
             MainActor.assumeIsolated {
-                if let self, ruta == self.url.path { self.mirarElDisco() }
+                if let self, ruta == self.url.path {
+                    self.mirarElDisco()
+                    self.mirarHojasConTinta()
+                }
             }
         })
         // Al irse la app al fondo se guarda ya (iOS puede cerrarla luego).
@@ -770,6 +773,11 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
             vinculos.marcar(.vinculo(x0: 180, y0: 200, x1: 900, y1: 290, elemento: nil, puesto: nil), en: ed, hoja: 0)
             vinculos.marcar(.vinculo(x0: 180, y0: 620, x1: 760, y1: 860, elemento: nil, puesto: nil), en: ed, hoja: 0)
             vinculos.marcar(.vinculo(x0: 180, y0: 200, x1: 900, y1: 290, elemento: nil, puesto: ed.vinculos().first?.par), en: ed, hoja: 0)
+        case "puntero":
+            // El agente, señalando en la hoja mientras habla.
+            AgenteGlobal.compartido.conversar(deMuestra: true, plegada: true)
+            let nada = TrozoDePantalla(x: 0, y: 0, ancho: 0, alto: 0)
+            PunteroDelAgente.compartido.mostrar(SenalDelAgente(gesto: .caja, texto: "Documento PDF", enPantalla: nada, hoja: nil, enHoja: nada))
         default:
             break
         }
@@ -936,6 +944,21 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
                     self.hojas[i]?.repintar()
                 }
             }
+        }
+    }
+
+    /// Una hoja que no tenia tinta y ahora si (la escribio el agente o llego de
+    /// otro aparato): sin esto no se veia hasta volver a abrir.
+    private func mirarHojasConTinta() {
+        guard !cerrado, let n = vistaPDF.document.map({ UInt32($0.pageCount) }) else { return }
+        let ruta = url.path, nucleo = self.nucleo
+        Task {
+            let con = await Task.detached(priority: .userInitiated) { nucleo.hojasConTinta(documento: ruta, paginas: n) }.value
+            let nuevas = Set(con.map { Int($0) }).subtracting(self.conTinta)
+            guard !self.cerrado, !nuevas.isEmpty else { return }
+            self.conTinta.formUnion(nuevas)
+            self.cargarVisibles()
+            self.cargarVinculos()
         }
     }
 

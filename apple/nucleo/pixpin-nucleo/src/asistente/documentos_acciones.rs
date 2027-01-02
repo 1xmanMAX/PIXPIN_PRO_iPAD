@@ -89,7 +89,7 @@ pub(crate) fn texto_de<'a>(args: &'a Value, campo: &str) -> Option<&'a str> {
     args.get(campo).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
 }
 
-fn numeros_de(args: &Value, campo: &str) -> Vec<f64> {
+pub(crate) fn numeros_de(args: &Value, campo: &str) -> Vec<f64> {
     args.get(campo)
         .and_then(Value::as_array)
         .map(|l| l.iter().filter_map(Value::as_f64).collect())
@@ -619,6 +619,7 @@ pub enum ComoAnotar {
     Encerrar,
     Marco,
     Dibujar,
+    Flecha,
 }
 
 impl ComoAnotar {
@@ -631,13 +632,14 @@ impl ComoAnotar {
             "encerrar" => ComoAnotar::Encerrar,
             "marco" => ComoAnotar::Marco,
             "dibujar" => ComoAnotar::Dibujar,
+            "flecha" => ComoAnotar::Flecha,
             _ => return None,
         })
     }
     fn color_de_siempre(self) -> (u8, u8, u8) {
         match self {
             ComoAnotar::Resaltar => (0xff, 0xd4, 0x3b),
-            ComoAnotar::Subrayar | ComoAnotar::Tachar | ComoAnotar::Encerrar | ComoAnotar::Dibujar => (0xe0, 0x31, 0x31),
+            ComoAnotar::Subrayar | ComoAnotar::Tachar | ComoAnotar::Encerrar | ComoAnotar::Dibujar | ComoAnotar::Flecha => (0xe0, 0x31, 0x31),
             ComoAnotar::Marco => (0x3d, 0x8b, 0xff),
             ComoAnotar::Nota => (0x34, 0x3a, 0x40),
         }
@@ -791,14 +793,20 @@ pub fn figuras(como: ComoAnotar, cajas: &[[f32; 4]], color: (u8, u8, u8), nota: 
             };
             vec![papel, letras]
         }
-        ComoAnotar::Dibujar => {
+        ComoAnotar::Dibujar | ComoAnotar::Flecha => {
             if puntos.len() < 2 {
                 return Vec::new();
             }
             let pts: Vec<Punto2> = puntos.iter().map(|(x, y)| Punto2::nuevo(*x, *y)).collect();
             let (x0, y0, x1, y1) = pts.iter().fold((f32::MAX, f32::MAX, f32::MIN, f32::MIN), |a, p| (a.0.min(p.x), a.1.min(p.y), a.2.max(p.x), a.3.max(p.y)));
+            let figura = if como == ComoAnotar::Flecha {
+                use pindesk_motor2d::formas::TipoPunta;
+                Figura::Flecha { puntos: pts, punta_inicio: TipoPunta::Ninguna, punta_fin: TipoPunta::Flecha, codos: false }
+            } else {
+                Figura::Linea { puntos: pts }
+            };
             vec![Elemento {
-                figura: Figura::Linea { puntos: pts },
+                figura,
                 x: x0,
                 y: y0,
                 ancho: x1 - x0,
@@ -1208,6 +1216,9 @@ pub fn ultimo_anotado() -> Option<UltimoAnotado> {
 
 /// **Anota sin mandar nada**: busca donde y escribe en la capa.
 pub fn anotar_en(cx: &Contexto, ruta: &Path, args: &Value) -> Result<Anotado, String> {
+    if texto_de(args, "tipo") == Some("borrar_mio") {
+        return quitar_lo_mio(cx, ruta, args);
+    }
     let como = texto_de(args, "tipo").and_then(ComoAnotar::de).ok_or("falta «tipo»")?;
     let texto = texto_de(args, "texto");
     let zona = numeros_de(args, "zona");
@@ -1215,7 +1226,7 @@ pub fn anotar_en(cx: &Contexto, ruta: &Path, args: &Value) -> Result<Anotado, St
     let color = rgb(texto_de(args, "color"), como);
     let nota = texto_de(args, "nota").or(if como == ComoAnotar::Nota { texto } else { None });
     let pagina = args.get("pagina").and_then(Value::as_u64).filter(|p| *p >= 1).map(|p| p as usize - 1);
-    if texto.is_none() && zona.len() < 4 && !(como == ComoAnotar::Dibujar && puntos.len() >= 4) && como != ComoAnotar::Nota {
+    if texto.is_none() && zona.len() < 4 && !(matches!(como, ComoAnotar::Dibujar | ComoAnotar::Flecha) && puntos.len() >= 4) && como != ComoAnotar::Nota {
         return Err("di sobre que texto del documento va («texto») o una «zona»".into());
     }
     if es_plano(&pindesk_docs::nombre(ruta)) {
@@ -1272,6 +1283,105 @@ pub fn escribir_en_la_hoja(nucleo: &Nucleo, ruta: &Path, i: usize, alto: f32, nu
         .anotar_hoja(ruta.display().to_string(), i as u32, alto)
         .map_err(|e| format!("no se pudo abrir lo anotado: {e}"))?;
     meter_y_guardar(&ed, nuevas)
+}
+
+/// Quita de `ed` lo que puso el asistente; cuantas figuras eran.
+fn quitar_de(ed: &crate::editor::EditorLienzo) -> Result<usize, String> {
+    let n = ed.con_la_escena(|escena, _| {
+        let suyos: Vec<u64> = escena.visibles().filter(|e| e.grupos.iter().any(|g| g.starts_with(GRUPO))).map(|e| e.id).collect();
+        if !suyos.is_empty() {
+            escena.abrir_paso();
+            suyos.iter().for_each(|id| {
+                escena.borrar_apuntando(*id);
+            });
+            escena.cerrar_paso();
+        }
+        suyos.len()
+    });
+    if n > 0 {
+        ed.guardar().map_err(|e| format!("no se pudo guardar: {e}"))?;
+    }
+    Ok(n)
+}
+
+/// **Quita lo que puso el asistente** en la hoja `i`; lo del usuario, no.
+pub fn borrar_lo_del_asistente(nucleo: &Nucleo, ruta: &Path, i: usize, alto: f32) -> Result<usize, String> {
+    let ed = nucleo.anotar_hoja(ruta.display().to_string(), i as u32, alto).map_err(|e| format!("no se pudo abrir lo anotado: {e}"))?;
+    quitar_de(&ed)
+}
+
+/// `borrar_mio`: de la pagina dicha o de todo el documento.
+fn quitar_lo_mio(cx: &Contexto, ruta: &Path, args: &Value) -> Result<Anotado, String> {
+    let pagina = args.get("pagina").and_then(Value::as_u64).filter(|p| *p >= 1).map(|p| p as usize - 1);
+    let (mut n, mut donde) = (0, None);
+    if es_plano(&pindesk_docs::nombre(ruta)) {
+        let plano = cx.nucleo.abrir_plano(ruta.display().to_string()).map_err(|e| format!("no se pudo abrir el plano: {e}"))?;
+        n = quitar_de(&*plano.anotar().map_err(|e| format!("no se pudo abrir la capa del plano: {e}"))?)?;
+    } else {
+        let altos = if es_pdf(ruta) { altos_de_pdf(cx.app()?, ruta)? } else { paginas(cx.app, ruta, cx.parar)?.altos };
+        for i in cx.nucleo.hojas_con_tinta(ruta.display().to_string(), altos.len() as u32) {
+            let i = i as usize;
+            if pagina.is_some_and(|p| p != i) {
+                continue;
+            }
+            let k = borrar_lo_del_asistente(cx.nucleo, ruta, i, altos[i])?;
+            if k > 0 {
+                donde = donde.or(Some(i));
+            }
+            n += k;
+        }
+    }
+    if n == 0 {
+        return Err("ahi no hay nada puesto por el asistente".into());
+    }
+    Ok(Anotado { pagina: donde, figuras: n, ..Default::default() })
+}
+
+/// **Anota en un lienzo abierto**: la zona y los puntos, en fracciones de lo
+/// que se ve de el (`vista`). Lo que hizo, dicho.
+pub(crate) fn anotar_en_lienzo(ed: &crate::editor::EditorLienzo, vista: [f32; 4], args: &Value) -> Result<String, String> {
+    if texto_de(args, "tipo") == Some("borrar_mio") {
+        return match quitar_de(ed)? {
+            0 => Err("en este lienzo no hay nada puesto por el asistente".into()),
+            n => Ok(format!("{n} figura(s) quitadas")),
+        };
+    }
+    let como = texto_de(args, "tipo").and_then(ComoAnotar::de).ok_or("falta «tipo»")?;
+    let nota = texto_de(args, "nota").or(if como == ComoAnotar::Nota { texto_de(args, "texto") } else { None });
+    let pts = puntos_en(&numeros_de(args, "puntos"), vista);
+    let caja = zona_en(&numeros_de(args, "zona"), vista);
+    if caja.is_none() && pts.len() < 2 {
+        return Err("en un lienzo di donde con «zona» (fracciones de lo que se ve) o usa marcar_en_imagen".into());
+    }
+    let letra = ((vista[3] - vista[1]) * 0.025).max(1.0);
+    let cajas: Vec<[f32; 4]> = caja.into_iter().collect();
+    let nuevas = figuras(como, &cajas, rgb(texto_de(args, "color"), como), nota, &pts, letra);
+    if nuevas.is_empty() {
+        return Err("no salio ninguna figura (¿una nota sin texto?)".into());
+    }
+    let n = nuevas.len();
+    meter_y_guardar(ed, nuevas)?;
+    Ok(format!("{n} figura(s)"))
+}
+
+/// **Dibuja en la capa de un plano**: `hacer` recibe la caja, en las unidades
+/// de la capa, y da las figuras. `caja`: fracciones del plano.
+pub(crate) fn dibujar_en_plano(
+    nucleo: &Nucleo,
+    ruta: &Path,
+    caja: Option<[f64; 4]>,
+    hacer: impl FnOnce([f32; 4]) -> Result<Vec<Elemento>, String>,
+) -> Result<(), String> {
+    let plano = nucleo.abrir_plano(ruta.display().to_string()).map_err(|e| format!("no se pudo abrir el plano: {e}"))?;
+    let (_, c, encaje) = plano.para_el_asistente();
+    let a = encaje.a_capa([c[0] as f64, c[3] as f64]);
+    let b = encaje.a_capa([c[2] as f64, c[1] as f64]);
+    let todo = [a[0] as f32, a[1] as f32, b[0] as f32, b[1] as f32];
+    let donde = zona_en(&caja.unwrap_or([0.3, 0.3, 0.4, 0.4]), todo).ok_or("esa «caja» no cae en el plano")?;
+    let nuevas = hacer(donde)?;
+    let ed = plano.anotar().map_err(|e| format!("no se pudo abrir la capa del plano: {e}"))?;
+    meter_y_guardar(&ed, nuevas)?;
+    plano.poner_hoja(plano.encaje()).map(|_| ()).map_err(|e| format!("no se pudo guardar en el plano: {e}"))
 }
 
 /// Mete `nuevas` en la escena de `ed` en un paso de deshacer y la guarda.

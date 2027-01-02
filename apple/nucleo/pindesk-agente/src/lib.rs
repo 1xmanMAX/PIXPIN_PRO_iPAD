@@ -39,6 +39,7 @@ pub mod respuesta_corta;
 /// La orden de fondo que siempre acaba, sin preguntas (Android `a5de7b91`).
 pub mod sin_preguntas;
 pub mod texto;
+pub mod senales;
 pub mod vista_precisa;
 pub mod vocabulario;
 
