@@ -55,6 +55,7 @@ final class AgenteGlobal: ObservableObject {
             ventana = v
         }
         estado = Lengua.t("agente-invitacion")
+        ponerTono()
         ventana?.isHidden = false
         ventana?.makeKeyAndVisible()
         abierta = true
@@ -204,16 +205,20 @@ final class AgenteGlobal: ObservableObject {
     func pedirHablando(_ pedido: String, corte: CorteDeCharla, alPaso: @escaping @MainActor (String) -> Void,
                        alMirar: @escaping @MainActor () -> Void) async -> FinalDelAgente? {
         guard let almacen = HacerPedidos.compartidos.almacenDeLaApp else { return nil }
-        let agente = elAgente(almacen.nucleo)
         let (ajustes, desfase) = Self.ajustesDelTurno(almacen.nucleo)
         let barra = BarraDelAgente(agente: self, corte: corte, alPaso: alPaso, alMirar: alMirar)
         // Lo marcado en la pantalla va con esta pregunta.
         let laZona = zona
         zona = nil
-        // Un turno cortado acaba antes de empezar el siguiente: el agente es uno.
-        let anterior = ultimoTurno
+        // Un turno cortado acaba antes de empezar el siguiente: el agente es
+        // uno. Pero si se quedo esperando a la red, no se le espera: otro.
+        if let anterior = ultimoTurno, !(await Self.acaba(anterior, en: 2.5)) {
+            self.agente = nil
+            ultimoTurno = nil
+        }
+        let agente = elAgente(almacen.nucleo)
+        guard !corte.parado else { return nil }
         let t = Task.detached(priority: .userInitiated) { () -> FinalDelAgente in
-            _ = await anterior?.value
             return agente.pedirHablando(pedido: pedido, ajustes: ajustes, desfaseMs: desfase, pildora: barra, zona: laZona)
         }
         ultimoTurno = t
@@ -221,6 +226,22 @@ final class AgenteGlobal: ObservableObject {
     }
 
     private var ultimoTurno: Task<FinalDelAgente, Never>?
+
+    /// Si `t` acaba en `s` segundos.
+    private static func acaba(_ t: Task<FinalDelAgente, Never>, en s: Double) async -> Bool {
+        let hecho = CorteDeCharla()
+        Task { _ = await t.value; hecho.parado = true }
+        let hasta = Date().addingTimeInterval(s)
+        while !hecho.parado, Date() < hasta { try? await Task.sleep(for: .milliseconds(20)) }
+        return hecho.parado
+    }
+
+    /// **El tono de la barra, el de lo que hay debajo**: el de la app, o de
+    /// noche si el visor abierto va de noche.
+    func ponerTono() {
+        let oscuro = Navegacion.compartida.visor.flatMap { VistaDelVisor.tono($0, noche: ModoNoche.compartido.activo) } == .dark
+        ventana?.overrideUserInterfaceStyle = oscuro ? .dark : Tema.guardado().estilo
+    }
 
     /// Deja la conexion abierta y las instrucciones leidas, para que la primera
     /// respuesta de la charla no tarde mas que las demas.
@@ -351,7 +372,12 @@ final class BarraDelAgente: PildoraMac, @unchecked Sendable {
                 }
             }
         }
-        listo.wait()
+        // Si se corta el turno, no se queda esperando la respuesta para siempre.
+        while listo.wait(timeout: .now() + 0.2) == .timedOut {
+            guard parado() else { continue }
+            DispatchQueue.main.async { MainActor.assumeIsolated { CuadrosIPad.quitarPregunta() } }
+            return false
+        }
         return caja.si
     }
 
@@ -371,6 +397,8 @@ struct VistaAgenteGlobal: View {
     @ObservedObject var a: AgenteGlobal
     @ObservedObject private var dictado: DictadoAsistente
     @ObservedObject private var charla = ConversacionEnVivo.compartida
+    @ObservedObject private var nav = Navegacion.compartida
+    @ObservedObject private var noche = ModoNoche.compartido
 
     init(a: AgenteGlobal) {
         self.a = a
@@ -382,14 +410,11 @@ struct VistaAgenteGlobal: View {
     var body: some View {
         Group {
             if charla.enMarcha {
-                VStack(alignment: .trailing) {
+                VStack(alignment: .trailing, spacing: 0) {
                     Spacer(minLength: 0)
                     if charla.plegada {
-                        RedondelDeCharla(c: charla)
-                            .seQuedaLosToques()
-                            .padding(.trailing, 20)
-                            .padding(.bottom, 70)
-                            .transition(.scale.combined(with: .opacity))
+                        PlegadaConMensaje(c: charla)
+                            .transition(.scale(scale: 0.9, anchor: .bottomTrailing).combined(with: .opacity))
                     } else {
                         BarraDeCharla(c: charla, a: a, cerrar: a.acabarDeConversar)
                             .seQuedaLosToques()
@@ -401,6 +426,8 @@ struct VistaAgenteGlobal: View {
                 flotante
             }
         }
+        .onChange(of: nav.visor?.id) { _, _ in a.ponerTono() }
+        .onChange(of: noche.activo) { _, _ in a.ponerTono() }
         .onChange(of: charla.enMarcha) { _, si in if !si, a.abierta { a.cerrar() } }
     }
 

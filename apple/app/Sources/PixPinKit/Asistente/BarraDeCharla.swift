@@ -1,8 +1,12 @@
 // **La barra de conversar** (el usuario, 1-ene-2027: «igual que Claude, una barra
 // inferior como de chat que siempre está encima, vaya a donde vaya, y cuando
 // quiera poder plegarla… botones independientes flotantes»). Arriba, la caja para
-// escribirle; debajo, sueltos, los ajustes, plegar, el microfono, el altavoz y ✕.
+// escribirle (con «⋯» para lo demas); debajo, sueltos, callarla, el microfono y ✕.
 // Plegada es un redondel que se arrastra, y la charla sigue.
+//
+// **Lo que contesta** va en su tarjeta, opaca, para que se lea encima de lo que
+// sea; se queda mientras se sigue hablando, tambien plegada, y se esconde
+// (el usuario, 2-ene-2027).
 //
 // Manos libres o **pulsando para hablar** (asi no se oye a si misma). En un chat
 // ocupa el sitio de su caja de escribir (`CharlaALaVista`).
@@ -39,13 +43,14 @@ struct BarraDeCharla: View {
     let cerrar: () -> Void
     @State private var texto = ""
     @FocusState private var escribiendo: Bool
+    @GestureState private var dedo = false
 
     private var ocupada: Bool { c.estado == .hablando || c.estado == .pensando }
     private var hayTexto: Bool { !texto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
         VStack(spacing: 14) {
-            loUltimo
+            MensajeDeCharla(c: c, alto: 190, plegar: plegar)
             caja
             if !escribiendo { botones.transition(.opacity) }
         }
@@ -69,37 +74,15 @@ struct BarraDeCharla: View {
         texto = ""
     }
 
-    /// Como va y lo ultimo que se dijo.
-    private var loUltimo: some View {
-        let contesta = !c.contestado.isEmpty
-        let t = contesta ? FrasesParaDecir.limpia(c.contestado) : c.dicho
-        return VStack(spacing: 3) {
-            Text(c.rotulo).font(.caption).foregroundStyle(Paleta.v2.gris)
-            if !t.isEmpty {
-                ScrollView {
-                    Text(t)
-                        .font(.callout)
-                        .foregroundStyle(contesta ? Paleta.v2.texto : Paleta.v2.gris)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity)
-                }
-                .defaultScrollAnchor(.bottom)
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(maxHeight: 88)
-                .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(.horizontal, 10)
-    }
-
     private var caja: some View {
         HStack(alignment: .bottom, spacing: 2) {
-            // Enseñarle algo de la pantalla; puesto, en azul (tocarlo lo quita).
-            Button { a.tocarZona() } label: {
-                redondel(a.zona == nil ? "plus.viewfinder" : "checkmark.viewfinder", 38,
-                         letra: a.zona == nil ? Paleta.v2.texto : .white, fondo: a.zona == nil ? Paleta.v2.caja : Paleta.v2.azulLleno)
+            // Lo de menos uso, junto: la zona marcada sale en azul (tocarla la quita).
+            if a.zona != nil {
+                Button { a.tocarZona() } label: { redondel("checkmark.viewfinder", 38, letra: .white, fondo: Paleta.v2.azulLleno) }
+                    .accessibilityLabel("Quitar la zona marcada")
+            } else {
+                MenuDeVoz(c: c, a: a) { redondel("ellipsis", 38, letra: Paleta.v2.texto, fondo: Paleta.v2.caja) }
             }
-            .accessibilityLabel(a.zona == nil ? "Enseñarle una zona de la pantalla" : "Quitar la zona marcada")
             TextField("Habla o escribe…", text: $texto, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 17))
@@ -130,25 +113,20 @@ struct BarraDeCharla: View {
         .cristal(RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
-    /// Cada uno suelto, flotando.
+    /// Cada uno suelto, flotando: callarla, hablar y acabar.
     private var botones: some View {
         HStack(spacing: 0) {
-            MenuDeVoz(c: c) { flotante("gearshape") }
-            Spacer(minLength: 6)
-            Button(action: plegar) { flotante("chevron.down") }
-                .accessibilityLabel("Plegar la conversación")
-            Spacer(minLength: 6)
-            microfono
-            Spacer(minLength: 6)
             Button { c.conVoz.toggle() } label: { flotante(c.conVoz ? "speaker.wave.2" : "speaker.slash") }
                 .accessibilityLabel(c.conVoz ? "Que conteste solo por escrito" : "Que conteste hablando")
+            Spacer(minLength: 6)
+            microfono
             Spacer(minLength: 6)
             Button(action: cerrar) { redondel("xmark", 50, letra: Paleta.v2.fondo, fondo: Paleta.v2.texto) }
                 .accessibilityLabel("Terminar la conversación")
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 4)
-        .padding(.top, 6)
+        .padding(.horizontal, 26)
+        .padding(.top, 2)
     }
 
     private func flotante(_ icono: String) -> some View {
@@ -164,7 +142,7 @@ struct BarraDeCharla: View {
     /// El grande: enciende y apaga o, pulsando para hablar, se mantiene.
     @ViewBuilder private var microfono: some View {
         let azul = c.pulsado || (!c.pulsar && c.microfono && c.estado == .escuchando)
-        let dibujo = Image(systemName: c.microfono || c.pulsar ? "mic" : "mic.slash")
+        let dibujo = Image(systemName: c.sinManos ? "arrow.up" : c.microfono || c.pulsar ? "mic" : "mic.slash")
             .font(.system(size: 29, weight: .medium))
             .foregroundStyle(azul ? Color.white : Paleta.v2.texto)
             .frame(width: 74, height: 74)
@@ -174,14 +152,15 @@ struct BarraDeCharla: View {
             .scaleEffect(c.pulsado ? 1.1 : 1)
             .animation(.spring(duration: 0.2), value: c.pulsado)
         if c.pulsar {
+            // Con `@GestureState`: vuelve solo aunque el sistema se lleve el dedo
+            // (con `onEnded` se quedaba pulsado para siempre).
             dibujo
-                .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { _ in c.pulsarMicrofono() }
-                    .onEnded { _ in c.soltarMicrofono() })
+                .gesture(DragGesture(minimumDistance: 0).updating($dedo) { _, s, _ in s = true })
+                .onChange(of: dedo) { _, si in if si { c.pulsarMicrofono() } else { c.soltarMicrofono() } }
                 .accessibilityElement()
                 .accessibilityAddTraits(.isButton)
                 .accessibilityLabel(c.pulsado ? "Enviar" : "Hablar")
-                .accessibilityAction { if c.pulsado { c.soltarMicrofono() } else { c.pulsarMicrofono() } }
+                .accessibilityAction { c.pulsarMicrofono(); c.soltarMicrofono() }
         } else {
             Button(action: c.alternarMicrofono) { dibujo }
                 .accessibilityLabel(c.microfono ? "Apagar el micrófono" : "Encender el micrófono")
@@ -201,12 +180,14 @@ struct BarraDeCharla: View {
 /// Con que voz contesta, sin salir de la charla.
 private struct MenuDeVoz<Rotulo: View>: View {
     @ObservedObject var c: ConversacionEnVivo
+    let a: AgenteGlobal
     @ViewBuilder let rotulo: Rotulo
     @AppStorage(HablaDePokka.claveVoz) private var voz = "mujer"
     @ObservedObject private var pokka = HablaDePokka.compartida
 
     var body: some View {
         Menu {
+            Button { a.tocarZona() } label: { Label("Enseñarle una zona", systemImage: "plus.viewfinder") }
             Picker("Cómo hablar", selection: $c.pulsar) {
                 Label("Manos libres", systemImage: "waveform").tag(false)
                 Label("Pulsar para hablar", systemImage: "hand.tap").tag(true)
@@ -224,7 +205,7 @@ private struct MenuDeVoz<Rotulo: View>: View {
                 Navegacion.compartida.seccion = .ajustes
             } label: { Label("Más ajustes…", systemImage: "gearshape") }
         } label: { rotulo }
-            .accessibilityLabel("Ajustes de la voz")
+            .accessibilityLabel("Más opciones")
     }
 }
 
@@ -294,6 +275,8 @@ struct RedondelDeCharla: View {
             .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
             .contentShape(Circle())
             .onTapGesture { withAnimation(.spring(duration: 0.3)) { c.plegada = false } }
+            // Antes de moverlo: asi sus toques van donde esta, no donde nacio.
+            .seQuedaLosToques()
             .offset(x: c.sitio.width + arrastre.width, y: c.sitio.height + arrastre.height)
             .gesture(DragGesture(minimumDistance: 6, coordinateSpace: .global)
                 .updating($arrastre) { v, s, _ in s = v.translation }
@@ -305,5 +288,102 @@ struct RedondelDeCharla: View {
                 })
             .accessibilityLabel("Abrir la conversación. \(c.rotulo)")
             .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// **La tarjeta de lo que se dice**: como va, lo ultimo que dijiste y lo que
+/// contesta. Opaca: se lee encima de cualquier cosa. El ojo la esconde.
+struct MensajeDeCharla: View {
+    @ObservedObject var c: ConversacionEnVivo
+    /// Lo que crece antes de deslizarse.
+    let alto: CGFloat
+    /// Plegar la barra (`nil`, ya lo esta).
+    var plegar: (() -> Void)?
+
+    private var respuesta: String { FrasesParaDecir.limpia(c.contestado) }
+    private var hay: Bool { c.verMensaje && !(c.dicho.isEmpty && respuesta.isEmpty) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 4) {
+                Text(c.rotulo).font(.footnote.weight(.medium)).foregroundStyle(Paleta.v2.gris).lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 8)
+                boton(c.verMensaje ? "eye" : "eye.slash", c.verMensaje ? "Esconder los mensajes" : "Ver los mensajes") {
+                    withAnimation(.easeOut(duration: 0.2)) { c.verMensaje.toggle() }
+                }
+                if let plegar { boton("chevron.down", "Plegar la conversación", plegar) }
+            }
+            .frame(height: 30)
+            if hay {
+                ScrollViewReader { lector in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 6) {
+                            if !c.dicho.isEmpty {
+                                Text(c.dicho).font(.footnote).foregroundStyle(Paleta.v2.gris)
+                            }
+                            if !respuesta.isEmpty {
+                                Text(respuesta).font(.callout).foregroundStyle(Paleta.v2.texto)
+                                    .opacity(c.deAntes ? 0.55 : 1)
+                                    .textSelection(.enabled)
+                            }
+                            Color.clear.frame(height: 1).id("final")
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(maxHeight: alto)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onChange(of: c.contestado) { _, _ in lector.scrollTo("final", anchor: .bottom) }
+                }
+            }
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 8)
+        .padding(.top, 6)
+        .padding(.bottom, hay ? 13 : 6)
+        .background(Paleta.v2.tarjeta, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5) }
+        .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
+    }
+
+    private func boton(_ icono: String, _ nombre: String, _ hacer: @escaping () -> Void) -> some View {
+        Button(action: hacer) {
+            Image(systemName: icono).font(.system(size: 15, weight: .medium)).foregroundStyle(Paleta.v2.gris)
+                .frame(width: 38, height: 30).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(nombre)
+    }
+}
+
+/// **Plegada**: el redondel y, a su lado, lo que contesta, para seguir leyendo
+/// en cualquier pantalla. La tarjeta se sube o se baja arrastrandola.
+struct PlegadaConMensaje: View {
+    @ObservedObject var c: ConversacionEnVivo
+    @GestureState private var arrastre: CGFloat = 0
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            if c.verMensaje, !(c.contestado.isEmpty && c.dicho.isEmpty) {
+                MensajeDeCharla(c: c, alto: 120)
+                    .frame(maxWidth: 420)
+                    .seQuedaLosToques()
+                    .offset(y: c.sitioDelMensaje.height + arrastre)
+                    .gesture(DragGesture(minimumDistance: 12, coordinateSpace: .global)
+                        .updating($arrastre) { v, s, _ in s = v.translation.height }
+                        .onEnded { v in
+                            let m = ArribaUIKit.ventana()?.bounds.height ?? 667
+                            c.sitioDelMensaje.height = min(60, max(330 - m, c.sitioDelMensaje.height + v.translation.height))
+                        })
+                    .padding(.leading, 12)
+                    .padding(.trailing, 12)
+                    .padding(.bottom, 142)
+                    .transition(.opacity)
+            }
+            RedondelDeCharla(c: c)
+                .padding(.trailing, 20)
+                .padding(.bottom, 70)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
     }
 }

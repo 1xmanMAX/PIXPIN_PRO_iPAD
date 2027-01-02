@@ -698,6 +698,32 @@ fn deepseek_razona_llama_y_devuelve_el_razonamiento() {
     assert_eq!(rec[1].cuerpo["messages"][3]["role"], "tool");
 }
 
+/// El usuario, 2-ene-2027: la llamada le salio escrita en la respuesta.
+#[test]
+fn deepseek_si_escribe_la_llamada_se_hace_y_no_se_ve() {
+    let m = |t: &str| d_trozo(json!({"content": t}), None);
+    let s = servidor(
+        "/chat/completions",
+        vec![
+            guion_deepseek(vec![
+                m("Voy. <｜｜DS"),
+                m("ML｜｜ calls>\n<｜｜DSML｜｜ invoke name=\"dibujar_en_lienzo\">\n<｜｜DSML｜｜ parameter name=\"elementos\" string=\"false\">"),
+                m("[{\"tipo\":\"rectangulo\",\"x\":5,\"y\":5,\"color\":\"azul\"}]</｜｜DSML｜｜ parameter>\n</｜｜DSML｜｜ invoke>\n"),
+                d_trozo(json!({"content": "</｜｜DSML｜｜ calls>"}), Some("stop")),
+            ]),
+            guion_deepseek(vec![d_trozo(json!({"content": "Dibujado."}), Some("stop"))]),
+        ],
+    );
+    let (r, ej, _, _) = turno(&deepseek(&s.url), "un rectangulo azul");
+    let f = r.unwrap();
+    assert!(!f.texto.contains("DSML") && f.texto.contains("Dibujado."), "{}", f.texto);
+    assert_eq!(ej.0.len(), 1, "se hizo");
+    let rec = s.recibidas.lock().unwrap();
+    let asis = &rec[1].cuerpo["messages"][2];
+    assert_eq!(asis["tool_calls"][0]["function"]["name"], "dibujar_en_lienzo");
+    assert!(!asis.to_string().contains("DSML"));
+}
+
 #[test]
 fn deepseek_400_por_razonamiento_sigue_sin_pensar() {
     let s = servidor(

@@ -90,6 +90,13 @@ pub fn cuerpo_con(
         escalon,
         solo_la_ultima,
         &mut |m, j| {
+            // Una llamada escrita que se guardo como respuesta: fuera, o la imita.
+            if m.rol == Rol::Asistente
+                && let Some(t) = j["content"].as_str()
+                && super::dsml::sin_marcas(t).len() < t.len()
+            {
+                j["content"] = json!(super::dsml::sin_marcas(t));
+            }
             if !m.llamadas.is_empty() && j["content"].as_str().is_some_and(str::is_empty) {
                 j["content"] = Value::Null;
             }

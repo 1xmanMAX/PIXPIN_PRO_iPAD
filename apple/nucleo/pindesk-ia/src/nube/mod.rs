@@ -36,6 +36,7 @@
 pub mod calidad;
 pub mod claude;
 pub mod claves;
+pub mod dsml;
 pub mod deepseek;
 pub mod http;
 pub mod instrucciones;
@@ -882,9 +883,18 @@ impl MotorNube {
             Proveedor::DeepSeek => {
                 let mut acum = Acumulador::nuevo();
                 let mut roto: Option<ErrorIa> = None;
+                let mut filtro = dsml::Filtro::default();
                 let r = http::enviar(&pedido, &mut |b| match acum.meter(grabacion.pasar(b)) {
                     Ok(trozos) => {
                         for t in trozos {
+                            // Una llamada escrita como texto no se ensena.
+                            let t = match t {
+                                Trozo::Texto(x) => match filtro.pasar(&x) {
+                                    x if x.is_empty() => continue,
+                                    x => Trozo::Texto(x),
+                                },
+                                t => t,
+                            };
                             *emitido = true;
                             if al_trozo(&t) == Seguir::Parar {
                                 return Seguir::Parar;
@@ -927,7 +937,31 @@ impl MotorNube {
                     });
                 }
                 let mut r = acum.respuesta(cortado);
-                if estricta {
+                let resto = filtro.acabar();
+                if !resto.is_empty() {
+                    let _ = al_trozo(&Trozo::Texto(resto));
+                }
+                let visible = dsml::sin_marcas(&r.texto).len();
+                let escrita = visible < r.texto.trim_end().len();
+                if escrita {
+                    let escritas = if cortado { Vec::new() } else { dsml::llamadas(&r.texto) };
+                    tracing::warn!(cuantas = escritas.len(), "asistente: {n} escribio las llamadas en vez de hacerlas");
+                    r.texto.truncate(visible);
+                    if r.llamadas.is_empty() && !escritas.is_empty() {
+                        for l in &escritas {
+                            let _ = al_trozo(&Trozo::Llamando { nombre: l.nombre.clone() });
+                        }
+                        r.llamadas = escritas;
+                        r.fin = Fin::Herramientas;
+                    } else if r.texto.is_empty() && r.llamadas.is_empty() && !cortado {
+                        // Solo habia una llamada rota: otra vez.
+                        return Err(Intento::Reintentar {
+                            error: self.nube(format!("La respuesta de {n} llego rota; vuelve a pedirlo.")),
+                            esperar: None,
+                        });
+                    }
+                }
+                if estricta || escrita {
                     for l in &mut r.llamadas {
                         if let Some(h) = p.herramientas.iter().find(|h| h.nombre == l.nombre) {
                             l.argumentos = deepseek::sin_vacios(&l.argumentos, &h.parametros);

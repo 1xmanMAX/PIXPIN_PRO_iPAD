@@ -342,3 +342,14 @@ se tratan en el aparato.
 - La versión grande de Pokka (497 MB): suena mejor según sus autores, pero no se ha probado aquí.
 - Usar la tarjeta gráfica en iPhone. No se ha probado; con el procesador ya sobra velocidad en lo medido.
 - Qué hacer en los Android de 32 bits: por ahora, la voz del sistema.
+
+### Arreglos del 2-ene-2027 (versión 102)
+
+- **DeepSeek escribe a veces la llamada en vez de hacerla** (`<｜｜DSML｜｜ invoke name="…">`). No se enseña ni se lee, y se
+  convierte en la llamada que quería ser: `pindesk-ia/src/nube/dsml.rs`. También se quita del historial, o la imita.
+- **Plegada**: los toques del redondel se medían donde nació, no donde se arrastró. La zona va **antes** del desplazamiento.
+- **Un turno cortado que espera a la red** no bloquea el siguiente: a los 2,5 s se sigue con otro agente.
+- **El micrófono** se vigila cada 2 s y se vuelve a encender si el sistema lo paró.
+- **Pulsar para hablar**: se mantiene, o se toca una vez para hablar y otra para enviar.
+- **Lo que contesta** va en una tarjeta opaca, se queda mientras se sigue hablando (también plegada) y se esconde con el ojo.
+- **De noche, el degradado de arriba va sin desenfoque**, solo con el color del papel.

@@ -198,8 +198,16 @@ struct FundidoDelBorde: View {
         return 1 - x * x * (3 - 2 * x)
     }
 
+    @Environment(\.colorScheme) private var esquema
+
+    /// El papel ya resuelto: de noche, siempre el de noche.
+    private var papelDeAhora: Color {
+        Color(uiColor: UIColor(papel).resolvedColor(with: UITraitCollection(userInterfaceStyle: esquema == .dark ? .dark : .light)))
+    }
+
     private var color: LinearGradient {
-        LinearGradient(stops: (0 ... 10).map { k in
+        let papel = papelDeAhora
+        return LinearGradient(stops: (0 ... 10).map { k in
             let t = Double(k) / 10
             return Gradient.Stop(color: papel.opacity(Self.curva(t) * Self.tinte), location: t)
         }, startPoint: borde == .top ? .top : .bottom, endPoint: borde == .top ? .bottom : .top)
@@ -207,7 +215,9 @@ struct FundidoDelBorde: View {
 
     var body: some View {
         ZStack {
-            DesenfoqueProgresivo(arriba: borde == .top)
+            // De noche, sin desenfoque: el del sistema aclara y dejaba una franja
+            // blanca junto a la hora (el usuario, 2-ene-2027).
+            if esquema == .light { DesenfoqueProgresivo(arriba: borde == .top) }
             color
         }
         .padding(borde == .top ? .bottom : .top, -asoma)
@@ -286,7 +296,7 @@ final class VistaDesenfoque: UIView {
         guard window != nil, !UIAccessibility.isReduceTransparencyEnabled else { return }
         for i in capas.indices {
             let v = capas[i].vista
-            let a = UIViewPropertyAnimator(duration: 1, curve: .linear) { v.effect = UIBlurEffect(style: .regular) }
+            let a = UIViewPropertyAnimator(duration: 1, curve: .linear) { v.effect = UIBlurEffect(style: .light) }
             a.pausesOnCompletion = true
             a.fractionComplete = Self.pasos[i].fuerza
             capas[i].animador = a
