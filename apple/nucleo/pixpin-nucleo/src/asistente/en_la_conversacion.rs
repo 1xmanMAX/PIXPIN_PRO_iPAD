@@ -763,6 +763,18 @@ impl Nucleo {
         Ok(MensajeChat::from(nota))
     }
 
+    /// **Lo hablado de viva voz, escrito en el chat**: lo que dijo y lo que se le
+    /// contesto, como dos notas de la IA (no salen en la conversacion del chat).
+    pub fn ia_guardar_hablado(&self, chat: String, dicho: String, contestado: String) -> Result<(), ErrorNucleo> {
+        validar_chat(&chat)?;
+        let p = self.escribir_nota_con(chat.clone(), dicho, None, |n| {
+            n.resto.insert(ia_chat::CON_LA_IA.into(), true.into());
+        })?;
+        let responde_a = (!self.es_chat_del_asistente(&chat)).then_some(p.id);
+        self.escribir_nota_con(chat, contestado, responde_a, |n| n.aparato = Some(ia_chat::APARATO.into()))?;
+        Ok(())
+    }
+
     /// **Lo que se pinta encima de una respuesta guardada**: lo que penso,
     /// la peticion mejorada y si se renovo el contexto. `None` si no es del
     /// asistente o no hay nada que ensenar.

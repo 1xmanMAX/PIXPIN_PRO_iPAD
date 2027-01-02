@@ -54,6 +54,8 @@ pub struct MarcaDelLienzo {
     pub x: f64,
     pub y: f64,
     pub emoji: String,
+    /// Como la llamo quien la puso; vacio, sin nombre.
+    pub nombre: String,
     /// Si guarda la vista que se veia al ponerla.
     pub con_vista: bool,
 }
@@ -288,12 +290,16 @@ impl MarcasDelLienzo {
         let e = self.estado();
         e.marcas
             .iter()
-            .map(|m| MarcaDelLienzo {
-                id: m.id,
-                x: m.x,
-                y: m.y,
-                emoji: m.emoji.clone(),
-                con_vista: e.vistas.contains_key(&m.id),
+            .map(|m| {
+                let (emoji, nombre) = marcas::emoji_y_nombre(&m.emoji);
+                MarcaDelLienzo {
+                    id: m.id,
+                    x: m.x,
+                    y: m.y,
+                    emoji: emoji.to_string(),
+                    nombre: nombre.to_string(),
+                    con_vista: e.vistas.contains_key(&m.id),
+                }
             })
             .collect()
     }
@@ -348,6 +354,18 @@ impl MarcasDelLienzo {
         let mut e = self.estado();
         e.marcas = marcas::movida(&e.marcas, id, x, y);
         self.guardar(&e);
+    }
+
+    /// **Le pone nombre** a la marca `id` (vacio, se lo quita). `false` si
+    /// no esta.
+    pub fn nombrar(&self, id: i64, nombre: String) -> bool {
+        let mut e = self.estado();
+        let Some(m) = e.marcas.iter_mut().find(|m| m.id == id) else {
+            return false;
+        };
+        m.emoji = marcas::con_nombre(&m.emoji, &nombre);
+        self.guardar(&e);
+        true
     }
 
     /// Sin la marca `id`; su vista se va con ella. `true` si estaba.

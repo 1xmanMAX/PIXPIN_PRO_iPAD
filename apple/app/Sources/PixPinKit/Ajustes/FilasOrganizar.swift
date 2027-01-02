@@ -135,7 +135,7 @@ extension FilasAjustes {
         "nudo": "Soldar vértices", "copiar-estilo": "Copiar estilo", "texto": "Texto",
         "serie": "Pasos numerados", "punto": "Punto con letra", "angulo": "Marca de ángulo",
         "mosaico": "Mosaico", "lupa": "Lupa", "foco": "Foco", "laser": "Puntero láser", "cota": "Cota",
-        "escalar": "Calibrar la escala", "escala-grafica": "Escala gráfica", "marco": "Marco",
+        "escalar": "Calibrar la escala", "escala-grafica": "Escala gráfica", "marco": "Marco", "vinculo": "Vínculo entre dos zonas",
         "imagen": "Imagen", "borrador": "Goma", "figuras": "Figuras", "compartir": "Compartir",
         "imprimir": "Imprimir",
     ]

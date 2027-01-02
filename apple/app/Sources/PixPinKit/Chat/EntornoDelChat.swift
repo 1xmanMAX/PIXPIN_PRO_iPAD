@@ -43,10 +43,11 @@ struct EntornoDelChat: View {
         if apariencia.nueva {
             ZStack {
                 VistaChat(almacen: almacen, chat: chat, alVolver: alVolver, conIa: false,
-                          aLaIa: hayIa ? irALaIa : nil)
+                          aLaIa: hayIa ? irALaIa : nil, aTareas: { lado = .tareas })
                     .modifier(LadoALaVista(si: lado == .chat))
                 if conLaIa || lado == .ia {
-                    VistaChat(almacen: almacen, chat: chat, alVolver: alVolver, conIa: true, activo: lado == .ia, irEnLaIa: $irEnLaIa)
+                    VistaChat(almacen: almacen, chat: chat, alVolver: alVolver, conIa: true, activo: lado == .ia, irEnLaIa: $irEnLaIa,
+                              aTareas: { lado = .tareas })
                         .modifier(LadoALaVista(si: lado == .ia))
                 }
                 if lado == .tareas {
@@ -82,9 +83,12 @@ struct EntornoDelChat: View {
         IconoDeAbajo(id: l.rawValue, icono: simbolo, nombre: nombre, puesto: lado == l) { lado = l }
     }
 
-    /// Las capturas (`-PixPinLado ia`, `-PixPinCharla YES`).
+    /// Las capturas (`-PixPinLado ia`, `-PixPinCharla barra` o `plegada`).
     private func paraLasCapturas() {
-        if UserDefaults.standard.bool(forKey: "PixPinCharla") { AgenteGlobal.compartido.conversar(deMuestra: true) }
+        if let c = UserDefaults.standard.string(forKey: "PixPinCharla") {
+            AgenteGlobal.compartido.conversar(deMuestra: true, plegada: c == "plegada")
+            if c == "escribir" { ConversacionEnVivo.compartida.escribirEnVezDeHablar() }
+        }
         guard let l = UserDefaults.standard.string(forKey: "PixPinLado").flatMap(LadoDelChat.init) else { return }
         lado = l
         // Un cuaderno, para ver la lista.
@@ -160,11 +164,12 @@ struct ConIconosAbajo: ViewModifier {
     /// Lo de debajo no trae su propio degradado.
     var conFondo = false
     @State private var escribiendo = false
+    @ObservedObject private var charla = CharlaALaVista.compartida
 
     func body(content: Content) -> some View {
         content
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !escribiendo {
+                if !escribiendo, !charla.si {
                     CuatroIconos(iconos: iconos)
                         .padding(.top, 2)
                         .padding(.bottom, 4)

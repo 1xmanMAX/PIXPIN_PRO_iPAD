@@ -101,6 +101,23 @@ final class MarcadoresDeVista: ObservableObject {
         }
     }
 
+    /// Le pone nombre al `i` (vacio, se lo quita): va con su emoticono.
+    func nombrar(_ i: Int, _ nombre: String, del3d: Bool) {
+        if del3d {
+            guard var l = resto["modelo"] as? [[String: Any]], self.del3d.indices.contains(i) else { return }
+            let id = self.del3d[i].id
+            for k in l.indices where l[k]["id"] as? String == id {
+                l[k]["nombre"] = NombreDeMarca.poner(nombre, a: l[k]["nombre"] as? String ?? "")
+            }
+            resto["modelo"] = l
+            objectWillChange.send()
+        } else {
+            guard lista.indices.contains(i) else { return }
+            lista[i].nombre = NombreDeMarca.poner(nombre, a: lista[i].nombre)
+        }
+        guardar()
+    }
+
     // MARK: Modelos 3D (`Marcador3d` con su `Estado3d`)
 
     /// Los de un modelo: id, nombre (su emoticono) y su `Estado3d` tal cual.

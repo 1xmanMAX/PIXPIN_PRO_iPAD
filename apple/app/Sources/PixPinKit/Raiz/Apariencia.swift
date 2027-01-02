@@ -179,36 +179,140 @@ struct MenuDeApariencia: View {
 
 // MARK: - Piezas de las nuevas
 
-/// **El degradado de los bordes**: lo que pasa por detras de las barras se
-/// difumina y se va, sin que se note donde empieza. Son dos desenfoques (uno
-/// corto y otro mas largo y suave) y el color del papel en una curva, no en
-/// linea recta.
+/// **El degradado de los bordes**: lo que pasa por detras de las barras se va
+/// desenfocando poco a poco hacia el borde y se tine apenas del papel, por
+/// igual de un extremo al otro. Se sigue viendo lo que hay: no lo tapa (el
+/// usuario, 1-ene-2027: «más suave y uniforme, como en Claude»).
 struct FundidoDelBorde: View {
     let borde: VerticalEdge
     let papel: Color
     /// Lo que asoma mas alla de la barra.
-    var asoma: CGFloat = 46
+    var asoma: CGFloat = 30
 
-    /// Una curva suave: casi entero junto al borde y nada al final.
-    private static let curva: [(sitio: Double, cuanto: Double)] = [
-        (0, 1), (0.22, 0.97), (0.38, 0.86), (0.52, 0.66), (0.65, 0.42), (0.78, 0.2), (0.9, 0.06), (1, 0),
-    ]
+    /// Cuanto tine junto al borde.
+    private static let tinte = 0.82
 
-    private func degradado(_ color: Color, _ fuerza: Double, hasta: Double = 1) -> LinearGradient {
-        LinearGradient(stops: Self.curva.map { .init(color: color.opacity($0.cuanto * fuerza), location: $0.sitio * hasta) },
-                       startPoint: borde == .top ? .top : .bottom, endPoint: borde == .top ? .bottom : .top)
+    /// De 1 en el borde a 0 al final, sin codos.
+    private static func curva(_ t: Double) -> Double {
+        let x = min(1, max(0, t))
+        return 1 - x * x * (3 - 2 * x)
+    }
+
+    @Environment(\.colorScheme) private var esquema
+
+    /// El papel ya resuelto: de noche, siempre el de noche.
+    private var papelDeAhora: Color {
+        Color(uiColor: UIColor(papel).resolvedColor(with: UITraitCollection(userInterfaceStyle: esquema == .dark ? .dark : .light)))
+    }
+
+    private var color: LinearGradient {
+        let papel = papelDeAhora
+        return LinearGradient(stops: (0 ... 10).map { k in
+            let t = Double(k) / 10
+            return Gradient.Stop(color: papel.opacity(Self.curva(t) * Self.tinte), location: t)
+        }, startPoint: borde == .top ? .top : .bottom, endPoint: borde == .top ? .bottom : .top)
     }
 
     var body: some View {
         ZStack {
-            Rectangle().fill(.ultraThinMaterial).mask { degradado(.black, 0.85) }
-            Rectangle().fill(.thinMaterial).mask { degradado(.black, 0.7, hasta: 0.62) }
-            degradado(papel, 0.95)
+            // De noche, sin desenfoque: el del sistema aclara y dejaba una franja
+            // blanca junto a la hora (el usuario, 2-ene-2027).
+            if esquema == .light { DesenfoqueProgresivo(arriba: borde == .top) }
+            color
         }
         .padding(borde == .top ? .bottom : .top, -asoma)
         .ignoresSafeArea(.container, edges: borde == .top ? .top : .bottom)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// **Un desenfoque que crece hacia el borde**: tres, cada uno mas fuerte y mas
+/// pegado a el, que se funden entre si.
+struct DesenfoqueProgresivo: UIViewRepresentable {
+    let arriba: Bool
+    func makeUIView(context: Context) -> VistaDesenfoque { VistaDesenfoque(arriba: arriba) }
+    func updateUIView(_ v: VistaDesenfoque, context: Context) {}
+    static func dismantleUIView(_ v: VistaDesenfoque, coordinator: ()) { v.soltar() }
+}
+
+final class VistaDesenfoque: UIView {
+    private struct Capa {
+        let vista: UIVisualEffectView
+        let mascara: Degradado
+        var animador: UIViewPropertyAnimator?
+    }
+
+    private final class Degradado: UIView {
+        override class var layerClass: AnyClass { CAGradientLayer.self }
+        var capa: CAGradientLayer { layer as! CAGradientLayer }
+    }
+
+    /// Cuanto desenfoca cada una, y desde donde (entera) hasta donde (nada),
+    /// contado desde el borde.
+    private static let pasos: [(fuerza: CGFloat, entera: Double, nada: Double)] = [(0.06, 0.62, 1), (0.1, 0.34, 0.76), (0.18, 0.06, 0.5)]
+
+    private var capas: [Capa] = []
+
+    init(arriba: Bool) {
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        for p in Self.pasos {
+            let m = Degradado()
+            m.capa.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
+            m.capa.locations = [0, NSNumber(value: p.entera), NSNumber(value: p.nada)]
+            m.capa.startPoint = CGPoint(x: 0.5, y: arriba ? 0 : 1)
+            m.capa.endPoint = CGPoint(x: 0.5, y: arriba ? 1 : 0)
+            let v = UIVisualEffectView(effect: nil)
+            v.mask = m
+            addSubview(v)
+            capas.append(Capa(vista: v, mascara: m))
+        }
+        // iOS lo pone entero al volver a la app.
+        NotificationCenter.default.addObserver(self, selector: #selector(poner), name: UIApplication.willEnterForegroundNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(poner), name: UIApplication.didBecomeActiveNotification, object: nil)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (v: VistaDesenfoque, _: UITraitCollection) in v.poner() }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("no se usa") }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { soltar() } else { poner() }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        for c in capas {
+            c.vista.frame = bounds
+            c.mascara.frame = c.vista.bounds
+        }
+    }
+
+    /// Un desenfoque a medias: la animacion hasta el entero, parada donde toca.
+    @objc private func poner() {
+        soltar()
+        guard window != nil, !UIAccessibility.isReduceTransparencyEnabled else { return }
+        for i in capas.indices {
+            let v = capas[i].vista
+            let a = UIViewPropertyAnimator(duration: 1, curve: .linear) { v.effect = UIBlurEffect(style: .light) }
+            a.pausesOnCompletion = true
+            a.fractionComplete = Self.pasos[i].fuerza
+            capas[i].animador = a
+        }
+    }
+
+    func soltar() {
+        for i in capas.indices {
+            // Una animacion a medias no se puede dejar suelta: hay que pararla.
+            if let a = capas[i].animador {
+                a.pausesOnCompletion = false
+                a.stopAnimation(true)
+            }
+            capas[i].animador = nil
+            capas[i].vista.effect = nil
+        }
     }
 }
 

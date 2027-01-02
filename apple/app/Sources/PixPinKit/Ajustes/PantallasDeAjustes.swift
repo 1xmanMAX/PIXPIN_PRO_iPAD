@@ -142,6 +142,7 @@ enum PantallaAjustes: String, CaseIterable, Identifiable, Hashable {
             ]
         case .asistente: [
                 .init("Quién contesta", ["asistente-motor", "asistente-claves", "estado-ia"]),
+                .init("Tu compañero", ["asistente-companero"], aparte: "cursorarrow.rays"),
                 .init("Cómo trabaja", ["asistente-pensar", "asistente-docs", "asistente-revisar", "asistente-borrar-locales"],
                       aparte: "brain"),
                 .init("Conexiones y conectores", ["conexion-*", "conectores"], aparte: "link"),

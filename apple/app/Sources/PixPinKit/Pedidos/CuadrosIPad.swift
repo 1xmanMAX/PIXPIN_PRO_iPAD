@@ -56,8 +56,14 @@ public enum CuadrosIPad {
         }
         a.addAction(no)
         a.preferredAction = no
+        pregunta = a
         arriba.present(a, animated: true)
     }
+
+    private static weak var pregunta: UIAlertController?
+
+    /// Quita el «¿Hacerlo?» que este puesto: ya no hace falta contestarlo.
+    static func quitarPregunta() { pregunta?.dismiss(animated: true) }
 
     /// Una caja para escribir (lo que hacer con unos ficheros). `nil`:
     /// cancelado o vacio.

@@ -23,11 +23,18 @@ struct VozEnAjustes: View {
             if conPokka {
                 estado
                 if HablaDePokka.faltan.isEmpty { lasVoces }
+                // Siempre a la vista; si falta la voz de PinDesk, se baja al copiar.
+                Button { copiando = true } label: {
+                    Label("Agregar mi voz…", systemImage: "waveform.badge.plus").frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                }
             }
             Text("Con ella habla la IA, lee tus documentos, tus mensajes y las llamadas.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 4)
+        // Es una sola fila del formulario: sin esto, tocar uno de sus botones
+        // los pulsaba todos («Copiar» abria a la vez «Borrar», y ninguna salia).
+        .buttonStyle(.borderless)
         .onChange(of: quien) { _, _ in
             altavoz.stopSpeaking(at: .immediate)
             if conPokka { Task { try? await pokka.asegurar() } }
@@ -101,7 +108,6 @@ struct VozEnAjustes: View {
                 unaVoz(v.id, v.nombre)
                     .contextMenu { Button("Quitar", systemImage: "trash", role: .destructive) { quitar(v) } }
             }
-            Button { copiando = true } label: { Label("Copiar una voz…", systemImage: "waveform.badge.plus").frame(minHeight: 40) }
         }
     }
 
@@ -155,6 +161,9 @@ private struct CopiarVoz: View {
     @State private var eligiendo = false
     @State private var trabajando = false
     @State private var aviso: String?
+    /// Para al llegar a lo que hace falta.
+    @State private var tope: Task<Void, Never>?
+    @ObservedObject private var pokka = HablaDePokka.compartida
     @Environment(\.dismiss) private var cerrar
 
     private static let grabado = FileManager.default.temporaryDirectory.appendingPathComponent("pindesk-mi-voz.m4a")
@@ -176,6 +185,9 @@ private struct CopiarVoz: View {
                     }
                     Button("Elegir un audio…") { eligiendo = true }.disabled(grabadora != nil)
                     if audio != nil, grabadora == nil { Label("Audio listo", systemImage: "checkmark").foregroundStyle(.green) }
+                    if let p = pokka.bajando {
+                        ProgressView(value: p) { Text("Bajando la voz de PinDesk, solo esta vez… \(Int(p * 100)) %").font(.caption) }
+                    }
                     if let aviso { Text(aviso).foregroundStyle(.orange) }
                 } footer: {
                     Text("De 5 a 10 segundos, una sola persona y sin ruido. Habla como quieres que suene: también copia el ritmo y el tono.")
@@ -187,19 +199,20 @@ private struct CopiarVoz: View {
                     Text("Se hace en el \(esteAparato) y de aquí no sale.")
                 }
             }
-            .navigationTitle("Copiar una voz")
+            .navigationTitle("Agregar mi voz")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { cerrar() } }
                 ToolbarItem(placement: .confirmationAction) {
                     if trabajando { ProgressView() } else {
-                        Button("Copiar", action: copiar).disabled(audio == nil || grabadora != nil || !permiso)
+                        Button("Agregar", action: copiar).disabled(audio == nil || grabadora != nil)
                     }
                 }
             }
         }
         .interactiveDismissDisabled(trabajando)
         .onDisappear {
+            tope?.cancel()
             grabadora?.stop()
             try? FileManager.default.removeItem(at: Self.grabado)
         }
@@ -217,7 +230,8 @@ private struct CopiarVoz: View {
 
     private func alternar() {
         if let g = grabadora {
-            let duro = g.currentTime
+            let duro = desde.map { Date().timeIntervalSince($0) } ?? g.currentTime
+            tope?.cancel()
             g.stop()
             (grabadora, desde) = (nil, nil)
             aviso = duro < 5 ? "Muy corta: graba al menos 5 segundos." : nil
@@ -225,6 +239,7 @@ private struct CopiarVoz: View {
             return
         }
         aviso = nil
+        audio = nil
         Task {
             guard await GrabadoraVoz.permisoMicrofono() else { aviso = "Falta el permiso del micrófono."; return }
             let s = AVAudioSession.sharedInstance()
@@ -232,22 +247,36 @@ private struct CopiarVoz: View {
             try? s.setActive(true)
             let g = try? AVAudioRecorder(url: Self.grabado, settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000,
                                                                        AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 128_000])
-            guard let g, g.record(forDuration: 30) else { aviso = "No se pudo abrir el micrófono."; return }
+            guard let g, g.record() else { aviso = "No se pudo abrir el micrófono."; return }
             (grabadora, desde) = (g, Date())
+            // Con doce segundos sobra.
+            tope = Task {
+                try? await Task.sleep(for: .seconds(12))
+                if !Task.isCancelled, grabadora != nil { alternar() }
+            }
         }
     }
 
     private func copiar() {
         guard let audio else { return }
+        guard permiso else { aviso = "Marca abajo que es tu voz o que tienes permiso."; return }
         trabajando = true
         aviso = nil
         let n = nombre.trimmingCharacters(in: .whitespacesAndNewlines)
         Task {
             do {
+                try await HablaDePokka.compartida.asegurar()
+            } catch {
+                aviso = HablaDePokka.compartida.fallo ?? "No se bajó la voz de PinDesk: hace falta para copiar la tuya."
+                trabajando = false
+                return
+            }
+            do {
                 try await HablaDePokka.compartida.copiar(audio, nombre: n.isEmpty ? "Mi voz" : n)
                 cerrar()
             } catch {
-                aviso = "No se pudo copiar: hacen falta al menos 5 segundos de voz clara."
+                NSLog("PinDesk: no se pudo copiar la voz: %@", "\(error)")
+                aviso = "No se te oye bien en ese audio: hacen falta al menos 5 segundos hablando claro y cerca."
             }
             trabajando = false
         }

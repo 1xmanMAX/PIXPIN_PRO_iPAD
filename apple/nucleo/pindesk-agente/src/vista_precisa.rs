@@ -1275,7 +1275,7 @@ impl Agente {
         let f = forma(cadena(args, "forma"))?;
         let o = self.vistas.origen(cadena(args, "desde"))?;
         if o.captura.encajes.is_empty() {
-            return Err("cuando miraste no había delante ningún documento con capa de anotaciones (un PDF, un Word): ábrelo y vuelve a mirar con ver_pantalla".into());
+            return Err("en lo que miraste no se ve ninguna hoja: si hay un documento o un lienzo delante usa dibujar (con «caja» en fracciones de lo que se ve) o anotar_documento con el texto".into());
         }
         let mut p = pedida(args);
         p.aumento = None;

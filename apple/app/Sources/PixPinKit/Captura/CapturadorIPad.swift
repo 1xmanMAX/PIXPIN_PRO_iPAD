@@ -206,7 +206,8 @@ public final class CapturadorIPad: ObservableObject {
 
     /// La foto de la ventana de PixPin tal como se ve (nil sin ventana).
     public func fotoDeLaApp(despuesDePintar: Bool = false) -> UIImage? {
-        guard let ventana = ArribaUIKit.ventana() else { return nil }
+        // La de la app: con la barra del agente abierta, la de encima es la suya.
+        guard let ventana = ManejarLaApp.ventana() ?? ArribaUIKit.ventana() else { return nil }
         let formato = UIGraphicsImageRendererFormat()
         formato.scale = ventana.screen.scale
         formato.opaque = true
@@ -233,7 +234,7 @@ public final class CapturadorIPad: ObservableObject {
         }
         guard bien else { return nil }
         let titulo = Navegacion.compartida.visor.map(VigiaDeVentanas.titulo) ?? "PinDesk"
-        return FotoDeLaApp(rgba: Data(rgba), ancho: UInt32(w), alto: UInt32(h), titulo: titulo)
+        return FotoDeLaApp(rgba: Data(rgba), ancho: UInt32(w), alto: UInt32(h), titulo: titulo, hojas: ManejarLaApp.hojasALaVista())
     }
 
     /// Abre el editor con una foto de UIKit.

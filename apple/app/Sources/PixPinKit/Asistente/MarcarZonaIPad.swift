@@ -9,15 +9,15 @@ import UIKit
 enum MarcarZonaIPad {
     private static var ventana: UIWindow?
 
-    /// Pide la zona sobre `foto`; `nil` si se cancela.
-    static func pedir(sobre foto: UIImage, elegida: @escaping @MainActor (CGImage?) -> Void) {
+    /// Pide la zona sobre `foto`: su recorte y donde esta; `nil` si se cancela.
+    static func pedir(sobre foto: UIImage, elegida: @escaping @MainActor ((imagen: CGImage, sitio: CGRect)?) -> Void) {
         guard ventana == nil, let escena = ArribaUIKit.escena(), let entera = foto.cgImage else { return elegida(nil) }
         let v = UIWindow(windowScene: escena)
         v.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.alert.rawValue + 1)
         v.rootViewController = UIHostingController(rootView: VistaMarcarZona(foto: foto) { r in
             ventana?.isHidden = true
             ventana = nil
-            elegida(r.flatMap { recortar(entera, $0, escala: foto.scale) })
+            elegida(r.flatMap { z in recortar(entera, z, escala: foto.scale).map { (imagen: $0, sitio: z) } })
         })
         ventana = v
         v.makeKeyAndVisible()

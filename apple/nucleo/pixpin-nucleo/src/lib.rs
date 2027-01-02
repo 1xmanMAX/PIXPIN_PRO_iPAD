@@ -186,6 +186,7 @@ pub mod quitar_aparatos;
 pub mod revit;
 pub mod variantes;
 // Clip → «Página de un proyecto» (Windows, `ventana_chat/paginas.rs`).
+pub mod agente_delante;
 pub mod agente_mac;
 /// `carpeta` en Buscar: las carpetas de todos los chats (Windows 22c3ce2).
 pub mod carpetas_flow;
@@ -248,6 +249,7 @@ pub mod ventanas_del_mac;
 pub mod version;
 /// Las vistas de Tareas (Tarjetas, Kanban, Horario) y las chapitas de la
 /// semana (Windows 5dab99a, 25-oct).
+pub mod vinculos;
 pub mod vista_tareas;
 pub mod voz;
 pub mod habla;

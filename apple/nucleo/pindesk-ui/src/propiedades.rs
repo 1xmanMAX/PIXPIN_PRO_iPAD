@@ -164,6 +164,7 @@ pub fn de_herramienta(h: Herramienta) -> &'static [Propiedad] {
         | Herramienta::CopiarEstilo
         // La zona saca una foto y el laser no deja nada: sin estilo.
         | Herramienta::Zona
+        | Herramienta::Vinculo
         | Herramienta::Laser
         // Soldar clava lo que ya hay: el clavo no tiene estilo.
         | Herramienta::Nudo

@@ -45,6 +45,18 @@ pub(crate) struct ManoHerramientas {
     /// La caja `(x0, y0, x1, y1)` de la zona que se solto, a la espera de
     /// que Swift saque su foto.
     pub(crate) zona_pedida: Option<(f32, f32, f32, f32)>,
+    /// La zona que se marco para vincular.
+    pub(crate) vinculo_pedido: Option<VinculoPedido>,
+}
+
+/// Lo que se marco con la herramienta Vinculo.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct VinculoPedido {
+    pub caja: (f32, f32, f32, f32),
+    /// Lo que se toco, si no se arrastro.
+    pub elemento: Option<u64>,
+    /// El vinculo que ya habia ahi.
+    pub puesto: Option<String>,
 }
 
 /// Lo que paso con un aviso que era de estas herramientas.
@@ -327,6 +339,49 @@ impl ManoHerramientas {
                     Some((a, b)) => {
                         if pindesk_motor2d::zona::cuenta(a, b, zoom) {
                             self.zona_pedida = Some(pindesk_motor2d::zona::caja(a, b));
+                        }
+                        Atendido::si(true)
+                    }
+                    None => Atendido::si(false),
+                },
+                FasePuntero::Cancelar => Atendido::si(gesto.zona.take().is_some()),
+            },
+
+            // **El vinculo**: arrastrar marca una zona; un toque, el
+            // elemento que haya (o la zona ya puesta). Las junta Swift.
+            Herramienta::Vinculo => match fase {
+                FasePuntero::Pulsar => {
+                    gesto.seleccion.limpiar();
+                    gesto.zona = Some((p, p));
+                    Atendido::si(true)
+                }
+                FasePuntero::Mover => match gesto.zona {
+                    Some((a, _)) => {
+                        gesto.zona = Some((a, p));
+                        Atendido::si(true)
+                    }
+                    None => Atendido::si(false),
+                },
+                FasePuntero::Soltar => match gesto.zona.take() {
+                    Some((a, b)) => {
+                        // Una tira fina (un renglon) tambien es una zona.
+                        let z = zoom.max(0.0001);
+                        let (w, h) = ((a.x - b.x).abs() * z, (a.y - b.y).abs() * z);
+                        if w >= 10.0 && h >= 10.0 && w.max(h) >= 20.0 {
+                            self.vinculo_pedido = Some(VinculoPedido {
+                                caja: pindesk_motor2d::zona::caja(a, b),
+                                elemento: None,
+                                puesto: None,
+                            });
+                        } else {
+                            let puesta = pindesk_motor2d::vinculo::bajo(escena, a, false);
+                            let toca = pindesk_motor2d::vinculo::elemento_bajo(escena, a);
+                            let caja = toca.map(|t| t.1).or(puesta.as_ref().map(|z| z.caja));
+                            self.vinculo_pedido = caja.map(|caja| VinculoPedido {
+                                caja,
+                                elemento: toca.map(|t| t.0),
+                                puesto: puesta.map(|z| z.vinculo.par),
+                            });
                         }
                         Atendido::si(true)
                     }

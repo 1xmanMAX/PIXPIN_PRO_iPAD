@@ -698,6 +698,32 @@ fn deepseek_razona_llama_y_devuelve_el_razonamiento() {
     assert_eq!(rec[1].cuerpo["messages"][3]["role"], "tool");
 }
 
+/// El usuario, 2-ene-2027: la llamada le salio escrita en la respuesta.
+#[test]
+fn deepseek_si_escribe_la_llamada_se_hace_y_no_se_ve() {
+    let m = |t: &str| d_trozo(json!({"content": t}), None);
+    let s = servidor(
+        "/chat/completions",
+        vec![
+            guion_deepseek(vec![
+                m("Voy. <｜｜DS"),
+                m("ML｜｜ calls>\n<｜｜DSML｜｜ invoke name=\"dibujar_en_lienzo\">\n<｜｜DSML｜｜ parameter name=\"elementos\" string=\"false\">"),
+                m("[{\"tipo\":\"rectangulo\",\"x\":5,\"y\":5,\"color\":\"azul\"}]</｜｜DSML｜｜ parameter>\n</｜｜DSML｜｜ invoke>\n"),
+                d_trozo(json!({"content": "</｜｜DSML｜｜ calls>"}), Some("stop")),
+            ]),
+            guion_deepseek(vec![d_trozo(json!({"content": "Dibujado."}), Some("stop"))]),
+        ],
+    );
+    let (r, ej, _, _) = turno(&deepseek(&s.url), "un rectangulo azul");
+    let f = r.unwrap();
+    assert!(!f.texto.contains("DSML") && f.texto.contains("Dibujado."), "{}", f.texto);
+    assert_eq!(ej.0.len(), 1, "se hizo");
+    let rec = s.recibidas.lock().unwrap();
+    let asis = &rec[1].cuerpo["messages"][2];
+    assert_eq!(asis["tool_calls"][0]["function"]["name"], "dibujar_en_lienzo");
+    assert!(!asis.to_string().contains("DSML"));
+}
+
 #[test]
 fn deepseek_400_por_razonamiento_sigue_sin_pensar() {
     let s = servidor(
@@ -1358,7 +1384,10 @@ fn deepseek_razona_planea_y_actua_con_la_hoja() {
     assert_eq!(plan.entiendo, "Dibujar un rectangulo azul.");
     assert_eq!(listos, 1);
     let rec = s.recibidas.lock().unwrap();
-    let sistema = rec[1].cuerpo["messages"][0]["content"].to_string();
+    let m = rec[1].cuerpo["messages"].as_array().unwrap();
+    // La hoja va detras de lo hablado: delante, habria que leerlo todo otra vez.
+    assert!(!m[0]["content"].to_string().contains("Hacer el logo de Ana"));
+    let sistema = m.last().unwrap()["content"].to_string();
     assert!(
         sistema.contains("Hacer el logo de Ana") && sistema.contains("Peticion mejorada"),
         "{sistema}"
@@ -1398,6 +1427,59 @@ fn un_turno_simple_no_piensa_en_la_nube() {
             assert_ne!(c["output_config"]["effort"], "low");
         }
     }
+}
+
+/// **DeepSeek en modo estricto**: va con `strict`, lo vacio se quita y, si la API
+/// no lo admite, se repite sin el y no se vuelve a probar.
+#[test]
+fn deepseek_estricto_y_si_no_lo_admite_sigue_sin_el() {
+    let h = crate::herramientas::Herramienta {
+        nombre: "abrir".into(),
+        descripcion: "abre".into(),
+        parametros: json!({"type": "object", "properties": {"nombre": {"type": "string"}, "pagina": {"type": "integer"}}, "required": ["nombre"]}),
+    };
+    let mut p = crate::motor::Peticion::nueva(vec![Mensaje::sistema("s"), Mensaje::usuario("abre el plano")]);
+    p.herramientas = vec![h];
+    let llama = |args: &str| {
+        let d = json!({"choices": [{"index": 0, "delta": {"tool_calls": [{"index": 0, "id": "c1", "type": "function",
+            "function": {"name": "abrir", "arguments": args}}]}, "finish_reason": "tool_calls"}]});
+        crudo(200, &format!("data: {d}\n\ndata: [DONE]\n\n"))
+    };
+    let s = servidor("/x", vec![
+        llama(r#"{"nombre":"plano","pagina":""}"#),
+        crudo(400, r#"{"error":{"message":"schema not supported"}}"#),
+        llama(r#"{"nombre":"plano"}"#),
+    ]);
+    let m = deepseek(&s.url).ligero().estricto();
+    let piensa = deepseek(&s.url).pensando(true).estricto().cuerpo(&p);
+    assert_eq!((&piensa["thinking"]["type"], &piensa["reasoning_effort"]), (&json!("enabled"), &json!("low")));
+    let r = m.completar(&p, &mut |_| Seguir::Si).unwrap();
+    assert_eq!(r.llamadas[0].argumentos, r#"{"nombre":"plano"}"#);
+    let r = m.completar(&p, &mut |_| Seguir::Si).unwrap();
+    assert_eq!(r.llamadas[0].nombre, "abrir");
+    let v = s.recibidas.lock().unwrap();
+    let va = |i: usize| v[i].cuerpo.pointer("/tools/0/function/strict").is_some();
+    assert!(va(0) && va(1) && !va(2));
+}
+
+/// **Preparar la conversacion**: lo mismo fijo que mandara la primera pregunta
+/// (modelo, esfuerzo, herramientas e instrucciones, con su punto de memoria) y
+/// sin pedir respuesta.
+#[test]
+fn calentar_manda_lo_fijo_y_no_pide_respuesta() {
+    let s = servidor("/v1/messages", vec![crudo(200, "{}"), crudo(200, "{}")]);
+    let m = claude(&s.url).ligero().con_modelo(super::calidad::HAIKU);
+    let con = |t: &str| crate::motor::Peticion::nueva(vec![Mensaje::sistema("Eres el agente."), Mensaje::usuario(t)]);
+    m.calentar(&con("Hola."));
+    let c = s.recibidas.lock().unwrap()[0].cuerpo.clone();
+    let real = m.cuerpo(&con("¿Que pagina es?"));
+    for k in ["model", "system", "tools", "thinking", "output_config"] {
+        assert_eq!(c[k], real[k], "{k}");
+    }
+    assert_eq!(c["max_tokens"], json!(0));
+    assert!(c.get("stream").is_none(), "con max_tokens 0 no se admite");
+    assert!(c["messages"][0]["content"][0].get("cache_control").is_none());
+    assert_eq!(c["system"][0]["cache_control"]["type"], "ephemeral");
 }
 
 /// **La web en vivo** (20-oct-2026): con la clave guardada por la app

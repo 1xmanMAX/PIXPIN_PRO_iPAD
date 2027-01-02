@@ -102,7 +102,7 @@ enum BajarModelos {
     @MainActor
     static func ofrecer() {
         let d = UserDefaults.standard
-        let deCaptura = d.string(forKey: "PixPinSeccion") != nil || d.string(forKey: "PixPinAbrir") != nil || d.bool(forKey: "PixPinCharla")
+        let deCaptura = d.string(forKey: "PixPinSeccion") != nil || d.string(forKey: "PixPinAbrir") != nil || d.string(forKey: "PixPinCharla") != nil
         guard !preguntando, !Lengua.enPruebas, !deCaptura else { return }
         let oir = MotorDeVoz.puesto == .tinyasr ? TinyAsr.faltan(IdiomasDeVoz.ahora) ?? [] : []
         let hablar = VozDeLaApp.puesta == .pokka ? HablaDePokka.faltan : []
@@ -309,10 +309,17 @@ final class HablaDePokka: ObservableObject, @unchecked Sendable {
         return a
     }
 
-    /// Lo abre ya, para que la primera palabra no espere.
-    func precargar() {
+    /// Lo abre ya, para que la primera palabra no espere. `caliente`: y dice
+    /// algo sin que suene (la primera vez siempre tarda mas).
+    func precargar(caliente: Bool = false) {
         guard Self.lista else { return }
-        cola.async { _ = try? self.abrir() }
+        cola.async {
+            let nueva = self.abierta == nil
+            guard let h = try? self.abrir(), caliente, nueva else { return }
+            let idioma = Self.idiomas.contains(IdiomasDeVoz.primero) ? IdiomasDeVoz.primero : "es"
+            let (voz, copiada) = Self.laVoz(idioma)
+            try? h.decir(texto: "Sí.", idioma: idioma, voz: voz, copiada: copiada, oyente: Oyente { _, _ in true })
+        }
     }
 
     /// Dice `texto`: el audio y sus palabras, segun salen, por `dar` (en la cola;

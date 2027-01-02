@@ -96,6 +96,8 @@ public struct VistaChat: View {
     /// Hay un lado de la IA: lo suyo no sale en la conversacion, y se va alli
     /// (a un mensaje, si se dice).
     private let aLaIa: ((String?) -> Void)?
+    /// A las tareas de este chat, si tiene su lado.
+    private let aTareas: (() -> Void)?
     /// Al que hay que ir en el lado de la IA.
     @Binding private var irEnLaIa: String?
     /// Desde cuando se esta en el (lo puesto desde entonces es de la IA).
@@ -107,10 +109,12 @@ public struct VistaChat: View {
     }
 
     init(almacen: Almacen, chat: String, alVolver: (() -> Void)?, conIa: Bool, activo: Bool = true,
-         aLaIa: ((String?) -> Void)? = nil, irEnLaIa: Binding<String?> = .constant(nil)) {
+         aLaIa: ((String?) -> Void)? = nil, irEnLaIa: Binding<String?> = .constant(nil),
+         aTareas: (() -> Void)? = nil) {
         self.conIa = conIa
         self.activo = activo
         self.aLaIa = aLaIa
+        self.aTareas = aTareas
         _irEnLaIa = irEnLaIa
         self.almacen = almacen
         self.chat = chat
@@ -238,10 +242,18 @@ public struct VistaChat: View {
 
     private var idsCargados: [String] { cargados.map(\.id) }
 
+    /// Sin los lados del chat (la clasica), las de todos.
+    private static func aLasTareas() {
+        guard Disponible.puede(Disponible.tareas) else { return Disponible.ofrecerPro(Disponible.tareas) }
+        let nav = Navegacion.compartida, antes = nav.enFunciones
+        nav.abrirFuncion(.tareas)
+        nav.enFunciones = antes
+    }
+
     /// La cabecera (aparte: junta en `body` es demasiado para el compilador).
     private var cabecera: some View {
         let biblioteca: (() -> Void)? = ficha?.esGuardados == true ? { [almacen] in BibliotecaAudio.abrir(almacen: almacen) } : nil
-        return CabeceraChat(ficha: ficha, deLaIa: conIa, personas: chapas.personas[chat], alVolver: alVolver,
+        return CabeceraChat(almacen: almacen, ficha: ficha, deLaIa: conIa, personas: chapas.personas[chat], alVolver: alVolver,
                      buscar: { buscador.abrir() }, elegir: { empezarAElegir() },
                      escala: $escala, avisar: { menu.avisar($0) },
                      biblioteca: biblioteca,
@@ -254,10 +266,12 @@ public struct VistaChat: View {
                              menu.escritura = .renombrar(c)
                          }
                      },
-                     figuras: { [almacen, chat] in VistaFiguras.abrir(almacen: almacen, chat: chat) })
+                     figuras: { [almacen, chat] in VistaFiguras.abrir(almacen: almacen, chat: chat) },
+                     aTareas: aTareas ?? { Self.aLasTareas() })
     }
 
     @ObservedObject private var panelLateral = PanelLateralDelChat.compartido
+    @ObservedObject private var charla = CharlaALaVista.compartida
 
     public var body: some View {
         HStack(spacing: 0) {
@@ -274,7 +288,7 @@ public struct VistaChat: View {
 
     /// **Lo de arriba y lo de abajo flotan** (el usuario, 24-dic, como
     /// Telegram): la conversacion ocupa toda la pantalla y pasa por detras,
-    /// difuminada en el color del papel (`BrumaDelPapel`).
+    /// difuminada en el color del papel (`FundidoDelBorde`).
     /// (En dos trozos: junto con sus hojas y dialogos, el compilador no
     /// puede con ello.)
     private var conversacionAlDia: some View {
@@ -284,8 +298,13 @@ public struct VistaChat: View {
                     .background { bordeDelPapel(.top) }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(spacing: 0) { abajo }
-                    .background { bordeDelPapel(.bottom) }
+                if charla.si {
+                    // La barra de conversar trae su caja.
+                    Color.clear.frame(height: CharlaALaVista.alto)
+                } else {
+                    VStack(spacing: 0) { abajo }
+                        .background { bordeDelPapel(.bottom) }
+                }
             }
         .background(PapelChat().ignoresSafeArea())
         .task {
@@ -336,12 +355,8 @@ public struct VistaChat: View {
         .onAppear(perform: alAparecer)
     }
 
-    @ViewBuilder private func bordeDelPapel(_ borde: VerticalEdge) -> some View {
-        if apariencia.nueva {
-            FundidoDelBorde(borde: borde, papel: borde == .top ? Paleta.proyectos.papelArriba : Paleta.proyectos.papelAbajo)
-        } else {
-            BrumaDelPapel(borde: borde)
-        }
+    private func bordeDelPapel(_ borde: VerticalEdge) -> some View {
+        FundidoDelBorde(borde: borde, papel: borde == .top ? Paleta.proyectos.papelArriba : Paleta.proyectos.papelAbajo)
     }
 
     private func alAparecer() {
@@ -719,8 +734,12 @@ public struct VistaChat: View {
                        },
                        adjuntar: adjuntar,
                        pista: conIa ? "Pregunta sobre este chat" : apariencia.nueva && ficha?.esAsistente == true ? "Pregunta algo" : nil,
-                       hablar: apariencia.nueva && ficha?.esAsistente == true
-                           ? { AgenteGlobal.compartido.conversar() } : nil)
+                       // (En un chat compartido, lo hablado no es de los demas
+                       // salvo que se hable desde el lado de la IA.)
+                       hablar: apariencia.nueva && Disponible.ve(Disponible.asistente)
+                           ? { [chat, deOtros = chapas.personas[chat] != nil && !conIa] in
+                               AgenteGlobal.compartido.conversar(chat: deOtros ? nil : chat)
+                           } : nil)
             .environment(\.escalaChat, f)
     }
 
@@ -1379,6 +1398,7 @@ public struct VistaChat: View {
 /// (iPhone), en medio la pastilla del chat (el disco de la carpeta, el
 /// nombre y cuantas hojas) y a la derecha la de la lupa y el menu.
 struct CabeceraChat: View {
+    let almacen: Almacen
     let ficha: FichaChat?
     /// El lado de la IA del chat: se dice en un globito, en la esquina del nombre.
     var deLaIa = false
@@ -1400,6 +1420,8 @@ struct CabeceraChat: View {
     /// 26-oct; `Chat/CarpetasChat.swift`, `Chat/FigurasChat.swift`).
     var nuevaCarpeta: (() -> Void)?
     var figuras: (() -> Void)?
+    /// A las tareas de este chat (el anillo con las que quedan).
+    var aTareas: (() -> Void)?
 
     /// Compartirlo con otras personas por iCloud, o ver quien esta.
     @ViewBuilder private var compartirPorICloud: some View {
@@ -1420,54 +1442,39 @@ struct CabeceraChat: View {
                 // La flecha de volver: un boton redondo de cristal.
                 BotonDeCristal("chevron.left", ayuda: "Volver a los chats", tamano: 44, accion: alVolver)
             }
-            Spacer(minLength: 0)
+            // El nombre, suelto sobre el degradado (como en Claude).
             HStack(spacing: 8) {
-                Image(systemName: ficha?.esAsistente == true ? "sparkles"
-                      : ficha?.esGuardados == true ? "bookmark.fill" : "folder.fill")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Paleta.chat.carpetaIcono)
-                    .frame(width: 30, height: 30)
-                    .background(Paleta.chat.carpeta, in: Circle())
-                    .overlay(alignment: .bottomTrailing) {
-                        if personas != nil { ChapaCompartido(avatar: 30, aro: Color(.systemBackground)) }
-                    }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(ficha?.nombre ?? "")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Color.primary)
                     if !subtitulo.isEmpty {
                         Text(subtitulo)
-                            .font(.system(size: 11))
+                            .font(.system(size: 11.5))
                             .foregroundStyle(Color.secondary)
                     }
                 }
                 .lineLimit(1)
-            }
-            .padding(.leading, 6)
-            .padding(.trailing, 14)
-            .frame(height: 44)
-            // La pastilla del chat, de cristal (Liquid Glass en iOS 26).
-            .cristal(interactivo: informacion != nil)
-            .overlay(alignment: .topTrailing) {
+                .shadow(color: Paleta.proyectos.papelArriba.opacity(0.9), radius: 5)
                 if deLaIa {
                     Label("IA", systemImage: "sparkles").labelStyle(.titleAndIcon)
                         .font(.system(size: 11, weight: .bold)).imageScale(.small)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 7).frame(height: 20)
                         .background(Paleta.v2.azulLleno, in: Capsule())
-                        .overlay { Capsule().strokeBorder(Paleta.proyectos.papelArriba, lineWidth: 2).padding(-2) }
-                        .offset(x: 9, y: -7)
-                        .allowsHitTesting(false)
+                        .fixedSize()
                 }
             }
+            .padding(.leading, alVolver == nil ? 8 : 2)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             // Tocar el nombre abre la ficha del chat (como el Mac y Telegram:
             // proyectos, fotos, videos, archivos y enlaces).
-            .contentShape(Capsule())
+            .contentShape(Rectangle())
             .onTapGesture { informacion?() }
             .hoverEffect(.highlight)
+            .accessibilityElement(children: .combine)
             .accessibilityAddTraits(informacion != nil ? .isButton : [])
             .accessibilityHint(informacion != nil ? "Fotos, vídeos, archivos y enlaces del chat" : "")
-            Spacer(minLength: 0)
             HStack(spacing: 2) {
                 // El panel lateral del chat (Windows 6de38053), con el ancho del iPad.
                 if claseCabecera != .compact {
@@ -1478,10 +1485,10 @@ struct CabeceraChat: View {
                     }
                     .accessibilityLabel(Lengua.t("panel-lateral-titulo"))
                 }
-                Button(action: buscar) {
-                    Image(systemName: "magnifyingglass").frame(width: 40, height: 40).contentShape(Rectangle())
+                // Buscar va en «⋯» (y con ⌘F).
+                if let aTareas, Disponible.ve(Disponible.tareas) {
+                    AnilloDeTareas(almacen: almacen, chat: ficha?.id ?? "", abrir: aTareas)
                 }
-                .accessibilityLabel("Buscar en el chat")
                 Menu {
                     Button(action: buscar) { Label("Buscar en el chat", systemImage: "magnifyingglass") }
                     Button(action: elegir) { Label("Elegir varios", systemImage: "checkmark.circle") }
@@ -1531,6 +1538,64 @@ struct CabeceraChat: View {
         guard let pedida = EscalaChat.pedida(tecla: tecla, actual: escala) else { return }
         escala = pedida
         avisar(EscalaChat.aviso(pedida))
+    }
+}
+
+/// **Las tareas que quedan en el chat**: cuantas, dentro de un anillo que se
+/// llena con las hechas. Sin ninguna tarea no sale.
+struct AnilloDeTareas: View {
+    let almacen: Almacen
+    let chat: String
+    let abrir: () -> Void
+    @State private var cuenta: (quedan: Int, todas: Int) = (0, 0)
+    @State private var contando: Task<Void, Never>?
+
+    private func contar() {
+        contando?.cancel()
+        contando = Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            if Task.isCancelled { return }
+            let (nucleo, chat, desfase) = (almacen.nucleo, self.chat, desfaseLocalMs())
+            let c = await Task.detached(priority: .utility) { () -> (Int, Int) in
+                let suyas = ((try? nucleo.tareas(desfaseMs: desfase)) ?? []).filter { $0.chat == chat }
+                return (suyas.reduce(0) { $0 + Int($1.pendientes) }, suyas.reduce(0) { $0 + $1.tareas.count })
+            }.value
+            if Task.isCancelled { return }
+            withAnimation(.easeOut(duration: 0.3)) { cuenta = c }
+        }
+    }
+
+    var body: some View {
+        Group {
+            if cuenta.todas > 0 {
+                Button(action: abrir) {
+                    ZStack {
+                        Circle().stroke(Color.primary.opacity(0.14), lineWidth: 2.6)
+                        Circle()
+                            .trim(from: 0, to: CGFloat(cuenta.todas - min(cuenta.quedan, cuenta.todas)) / CGFloat(cuenta.todas))
+                            .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                        if cuenta.quedan == 0 {
+                            Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.accentColor)
+                        } else {
+                            Text(cuenta.quedan > 99 ? "99+" : "\(cuenta.quedan)")
+                                .font(.system(size: cuenta.quedan > 99 ? 9 : 12, weight: .semibold).monospacedDigit())
+                                .contentTransition(.numericText())
+                        }
+                    }
+                    .frame(width: 29, height: 29)
+                    .frame(width: 42, height: 42)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel(cuenta.quedan == 1 ? "1 tarea pendiente" : "\(cuenta.quedan) tareas pendientes")
+                .transition(.opacity)
+            } else {
+                Color.clear.frame(width: 0, height: 0)
+            }
+        }
+        .onAppear(perform: contar)
+        .onReceive(almacen.objectWillChange) { _ in contar() }
+        .onReceive(NotificationCenter.default.publisher(for: .pixpinTareasCambiadas)) { _ in contar() }
     }
 }
 
@@ -1595,38 +1660,6 @@ struct PapelChat: View {
     var body: some View {
         LinearGradient(colors: [Paleta.proyectos.papelArriba, Paleta.proyectos.papelAbajo],
                        startPoint: .top, endPoint: .bottom)
-    }
-}
-
-/// **La bruma de los bordes del chat**: lo que pasa por detras de las barras
-/// se difumina y se funde con el papel (de dia aclara, de noche oscurece),
-/// mas cuanto mas cerca del borde; donde acaba no hay raya.
-struct BrumaDelPapel: View {
-    let borde: VerticalEdge
-    @Environment(\.colorScheme) private var esquema
-
-    /// Lo que asoma mas alla de la barra, hasta quedar en nada.
-    private static let asoma: CGFloat = 22
-
-    private var papel: Color { borde == .top ? Paleta.proyectos.papelArriba : Paleta.proyectos.papelAbajo }
-
-    private func degradado(_ colores: [Color]) -> LinearGradient {
-        LinearGradient(colors: colores, startPoint: borde == .top ? .top : .bottom,
-                       endPoint: borde == .top ? .bottom : .top)
-    }
-
-    var body: some View {
-        let noche = esquema == .dark
-        ZStack {
-            Rectangle().fill(.ultraThinMaterial)
-                .mask { degradado([.black, .black, .black.opacity(0.7), .clear]) }
-            degradado([papel.opacity(0.9), papel.opacity(0.7), papel.opacity(0.35), papel.opacity(0)])
-            degradado([(noche ? Color.black : .white).opacity(noche ? 0.3 : 0.28), .clear])
-        }
-        .padding(borde == .top ? .bottom : .top, -Self.asoma)
-        .ignoresSafeArea(.container, edges: borde == .top ? .top : .bottom)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 

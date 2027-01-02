@@ -330,6 +330,15 @@ pub trait App {
     fn esquema(&self, herramienta: &str) -> Option<Value>;
     /// La hora local de ahora.
     fn ahora(&self) -> Momento;
+    /// Como lo llama el usuario («Pepe»).
+    fn nombre_del_agente(&self) -> Option<String> {
+        None
+    }
+    /// **Lo que recuerda del usuario** de otras conversaciones, para las
+    /// instrucciones. El mismo texto toda la conversacion.
+    fn recuerdo(&self) -> String {
+        String::new()
+    }
     /// **Hace** lo pedido.
     fn hacer(&mut self, p: Peticion) -> Result<String, String>;
     /// **Fotografia la ventana de delante** reducida a lo que aprovecha el

@@ -428,6 +428,18 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, EscribeSinCampo, U
             let e = m.emoji as NSString
             let t = e.size(withAttributes: letra)
             e.draw(at: CGPoint(x: c.x - t.width / 2, y: c.y - t.height / 2), withAttributes: letra)
+            guard !m.nombre.isEmpty else { continue }
+            // Su nombre, al lado.
+            let corte = NSMutableParagraphStyle()
+            corte.lineBreakMode = .byTruncatingTail
+            let a: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 12, weight: .semibold),
+                                                    .foregroundColor: UIColor.white, .paragraphStyle: corte]
+            let n = m.nombre as NSString
+            let tn = n.size(withAttributes: a), ancho = min(tn.width + 1, 150)
+            let fondo = CGRect(x: caja.maxX + 4, y: c.y - 11, width: ancho + 16, height: 22)
+            ctx.addPath(CGPath(roundedRect: fondo, cornerWidth: 11, cornerHeight: 11, transform: nil))
+            ctx.fillPath()
+            n.draw(in: CGRect(x: fondo.minX + 8, y: c.y - tn.height / 2, width: ancho, height: tn.height + 1), withAttributes: a)
         }
     }
 
@@ -441,6 +453,50 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, EscribeSinCampo, U
         origen = CGPoint(x: CGFloat(c.x), y: CGFloat(c.y))
         zoom = CGFloat(c.zoom)
         moverDibujo()
+    }
+
+    // MARK: Los vinculos entre zonas
+
+    /// Las zonas y adonde se llego, encima del dibujo.
+    private func pintarVinculos(_ ctx: CGContext) {
+        let h = modelo.editando ? modelo.herramienta : nil
+        ctx.saveGState()
+        ctx.scaleBy(x: zoom, y: zoom)
+        ctx.translateBy(x: -origen.x, y: -origen.y)
+        modelo.vinculos.pintar(h.map { ModeloVinculos.seVen(con: $0) } == true ? editor.vinculos() : [], hoja: 0, herramienta: h, en: ctx, u: 1 / zoom)
+        ctx.restoreGState()
+    }
+
+    private var viajeAZona: Task<Void, Never>?
+
+    /// **Lleva la vista a una zona**, con ella en el medio: sin acercar mas
+    /// de la cuenta ni dejarla como una mota.
+    func ir(aZona caja: CGRect) {
+        guard bounds.width > 1, bounds.height > 1, caja.width > 0, caja.height > 0 else { return }
+        let (z0, o0) = (zoom, origen)
+        let z1 = CuentasDeVinculo.zoom(caja: caja, vista: bounds.size, ahora: zoom,
+                                       entre: VistaEditorLienzoIPad.zoomMinimo ... VistaEditorLienzoIPad.zoomMaximo)
+        let o1 = CGPoint(x: caja.midX - bounds.width / z1 / 2, y: caja.midY - bounds.height / z1 / 2)
+        modelo.marcasDelLienzo?.parar()
+        viajeAZona?.cancel()
+        viajeAZona = Task { @MainActor [weak self] in
+            let empezo = CACurrentMediaTime()
+            while let self, !Task.isCancelled, self.toque == nil {
+                let t = CGFloat(min((CACurrentMediaTime() - empezo) / 0.35, 1))
+                let s = t * t * (3 - 2 * t)
+                // El aumento, por igual de cerca que de lejos; el sitio, el
+                // centro de lo que se ve.
+                let z = z0 * pow(z1 / z0, s)
+                let c = CGPoint(x: (o0.x + self.bounds.width / z0 / 2) * (1 - s) + caja.midX * s,
+                                y: (o0.y + self.bounds.height / z0 / 2) * (1 - s) + caja.midY * s)
+                self.zoom = t >= 1 ? z1 : z
+                self.origen = t >= 1 ? o1 : CGPoint(x: c.x - self.bounds.width / z / 2, y: c.y - self.bounds.height / z / 2)
+                self.moverDibujo()
+                if t >= 1 { break }
+                try? await Task.sleep(for: .milliseconds(8))
+            }
+            self?.setNeedsDisplay()
+        }
     }
 
     // MARK: Pintar
@@ -609,6 +665,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, EscribeSinCampo, U
         }
         ctx.restoreGState()
         pintarEnlaces(ctx, visible: visible)
+        pintarVinculos(ctx)
         pintarMarcas(ctx)
         pintarMarcado(ctx)
         pintarPrediccion(ctx)
@@ -784,12 +841,14 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, EscribeSinCampo, U
     /// Tras soltar con una herramienta de medir: el cajetin que pida; con
     /// la zona, su foto.
     private func atenderPeticion() {
-        guard ["escalar", "cota", "zona"].contains(modelo.herramienta),
+        guard ["escalar", "cota", "zona", "vinculo"].contains(modelo.herramienta),
               let peticion = editor.tomarPeticion() else { return }
         let editor = self.editor
         switch peticion {
         case let .zona(x0, y0, x1, y1):
             sacarZona(CGRect(x: CGFloat(x0), y: CGFloat(y0), width: CGFloat(x1 - x0), height: CGFloat(y1 - y0)))
+        case .vinculo:
+            modelo.vinculos.marcar(peticion, en: editor, hoja: 0)
         case let .calibrar(largoPx):
             CajetinesLienzo.calibrar(unidades: editor.unidadesDeMedida(), desde: self) { [weak self] valor, unidad in
                 if editor.calibrar(largoPx: largoPx, valor: valor, unidad: unidad) { self?.trasCambio() }
@@ -971,6 +1030,8 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, EscribeSinCampo, U
         let m = alMundo(p)
         if let enlace = editor.enlaceEn(x: Float(m.x), y: Float(m.y), zoom: Float(zoom)) {
             modelo.seguirEnlace(enlace)
+        } else if let z = editor.vinculoEn(x: Float(m.x), y: Float(m.y)), modelo.vinculos.seguir(z) {
+            return
         } else if editor.cuantosElegidos() > 0 {
             modelo.soltarLoElegido()
         }
@@ -1063,6 +1124,7 @@ public final class VistaEditorLienzoIPad: UIView, UIKeyInput, EscribeSinCampo, U
     // MARK: Mover y acercar la vista
 
     private func desplazar(dx: CGFloat, dy: CGFloat) {
+        viajeAZona?.cancel()
         modelo.quietud.movido()
         modelo.marcasDelLienzo?.parar()
         origen.x -= dx / zoom

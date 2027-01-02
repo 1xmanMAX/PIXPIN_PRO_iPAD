@@ -108,6 +108,7 @@ pub mod tiradores;
 pub mod transformar;
 pub mod vector;
 pub mod vector_android;
+pub mod vinculo;
 pub mod zona;
 
 pub use aligerar::aligerar;

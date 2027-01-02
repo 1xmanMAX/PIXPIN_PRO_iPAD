@@ -463,6 +463,7 @@ pub fn grabacion_hojas(g: GrabacionParaCompartir) -> HojasDeGrabacion {
         .map(|h| {
             let (x0, y0, x1, y1) = h.caja;
             HojaDeDibujo {
+                vinculos: Vec::new(),
                 nombre: String::new(),
                 es_marco: false,
                 x0,

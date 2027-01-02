@@ -1101,6 +1101,7 @@ herramientas-relleno = Farbeimer
 herramientas-recortar = Stutzen
 herramientas-extender = Dehnen
 herramientas-copiar-estilo = Stil kopieren
+herramientas-vinculo = Verknüpfung zweier Bereiche
 
 ## D10: a PowerPoint in the chat (diapositivas.rs)
 diapositivas-titulo = Präsentation

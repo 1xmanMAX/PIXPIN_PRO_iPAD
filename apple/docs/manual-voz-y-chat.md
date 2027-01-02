@@ -290,7 +290,39 @@ El flujo **`voz.yml`** del repositorio del iPad hace los puntos 1 y 2 en un Mac 
 
 ---
 
-## 11. Créditos obligatorios
+## 11. Conversar deprisa (build 101)
+
+Lo que hace que la charla conteste enseguida, por orden de lo que ahorra:
+
+1. **El modelo**: hablando contesta el rápido del proveedor elegido (Haiku en Claude, Flash en DeepSeek), sin pensar y
+   con esfuerzo bajo. «Piénsalo bien» usa el de siempre. (`agente_mac.rs`: `motor_del_agente`, `motor_rapido`.)
+2. **La conexión no se cierra** entre preguntas, y al empezar la charla se manda lo fijo (instrucciones y herramientas)
+   con `max_tokens: 0`: la nube lo deja leído y no cobra respuesta. Por eso, hablando, **las herramientas y las
+   instrucciones son siempre las mismas** (`registro::hablando`, `planificador::HABLANDO`): si cambiaran de un turno a
+   otro habría que leerlas de nuevo. Lo que cambia (dónde está, la página) va con la pregunta.
+3. **Cerrar la frase según lo que dijo**: a los 200 ms de silencio se pasa a texto lo dicho (`EventoDeOreja::Pausa`) y se
+   devuelve con `entendido(id, texto)`. Si suena acabada, se cierra a unos 420 ms; si acaba en «el», «de», «y»…, se le
+   esperan 1.600. Sin texto, 700 como antes. Y aprende: si sigue justo después, espera algo más la próxima vez.
+4. **Seguir hablando antes de que conteste** no pierde la primera mitad: se corta lo pedido y se juntan las dos.
+5. **Sin foto si hay texto**: con la página escrita no se manda la captura, salvo que pregunte por una figura.
+6. **La voz** arranca con las primeras seis palabras (o la primera coma).
+
+**Dónde está**: cada turno lleva la pantalla, el documento, su página y el chat (`PildoraMac::donde`). El texto de la
+página va si pregunta por ello o si en Ajustes se permiten los documentos en la nube; con «no», nunca.
+
+**Manejar la app**: «siguiente página», «baja», «acerca», «vuelve», «modo oscuro»… se hacen sin modelo
+(`manejo_dicho`, frase entera o nada); dicho de otra manera, el modelo usa `manejar_app`.
+
+**La barra de conversar** (`BarraDeCharla.swift`): abajo y encima de todo, vaya donde vaya. La caja para escribirle (con
+un botón para enseñarle una zona de la pantalla) y, debajo, ajustes de la voz, micrófono, altavoz (contestar solo por
+escrito) y ✕. Los botones van sueltos, flotando. Con la
+flecha se pliega: queda un redondel que se mueve, y la charla sigue. En un chat ocupa el sitio de su caja de escribir.
+**Pulsar para hablar** (en los ajustes de la barra): solo oye con el micrófono pulsado, así no se oye a sí misma. En manos
+libres, lo oído que se parece a lo que acaba de decir se descarta (`es_eco`). Lo hablado se guarda
+en el chat desde el que se empezó (o en el del Asistente) con `ia_guardar_hablado`: dos notas del lado de la IA. Las
+órdenes hechas al instante no se guardan.
+
+## 12. Créditos obligatorios
 
 En «Licencias» de cada app:
 
@@ -304,9 +336,78 @@ se tratan en el aparato.
 
 ---
 
-## 12. Sin decidir
+## 13. Sin decidir
 
 - Si las voces copiadas se sincronizan entre aparatos.
 - La versión grande de Pokka (497 MB): suena mejor según sus autores, pero no se ha probado aquí.
 - Usar la tarjeta gráfica en iPhone. No se ha probado; con el procesador ya sobra velocidad en lo medido.
 - Qué hacer en los Android de 32 bits: por ahora, la voz del sistema.
+
+### Arreglos del 2-ene-2027 (versión 102)
+
+- **DeepSeek escribe a veces la llamada en vez de hacerla** (`<｜｜DSML｜｜ invoke name="…">`). No se enseña ni se lee, y se
+  convierte en la llamada que quería ser: `pindesk-ia/src/nube/dsml.rs`. También se quita del historial, o la imita.
+- **Plegada**: los toques del redondel se medían donde nació, no donde se arrastró. La zona va **antes** del desplazamiento.
+- **Un turno cortado que espera a la red** no bloquea el siguiente: a los 2,5 s se sigue con otro agente.
+- **El micrófono** se vigila cada 2 s y se vuelve a encender si el sistema lo paró.
+- **Pulsar para hablar**: se mantiene, o se toca una vez para hablar y otra para enviar.
+- **Lo que contesta** va en una tarjeta opaca, se queda mientras se sigue hablando (también plegada) y se esconde con el ojo.
+- **De noche, el degradado de arriba va sin desenfoque**, solo con el color del papel.
+
+## 14. El compañero: señala, dibuja, recuerda y gasta poco (versión 102)
+
+Pedido del usuario (2-ene-2027): un compañero que sabe más que tú y te ayuda a
+estudiar, con su nombre y su puntero.
+
+### Señala mientras habla
+
+- El modelo mete marcas en lo que dice, delante de la frase que habla de eso:
+  `{{caja x,y,ancho,alto}}`, `{{circulo …}}`, `{{resalta …}}`, `{{subraya …}}`,
+  `{{punto x,y}}` (píxeles de la última imagen que le llegó), o un texto exacto:
+  `{{subraya "plazo de doce meses"}}`. `{{nada}}` aparta el puntero. Las saca
+  `pindesk_agente::senales` según llega el texto, aunque vengan partidas.
+- No es una acción aparte: así no hay una vuelta más a la nube y va a la vez que
+  la voz. Cada marca deja en el texto una letra invisible (`U+E000`…); al
+  empezar a decir esa frase se mueve el puntero.
+- `LoMirado` recuerda qué trozo de la pantalla era la imagen (entera, acercada o
+  la zona que marcó el usuario) y qué hojas se veían. En un PDF el puntero se
+  agarra a la hoja: sigue en su sitio al desplazarse y, si no se ve, se va a ella.
+- Es temporal: se va al callar. Lo que pide dejar marcado va a la capa de tinta.
+- Se llama «Pepe»; se cambia en Ajustes › Asistente o diciéndole «te llamas…».
+
+### Edita aunque solo se esté leyendo
+
+- La app dice qué hojas se ven (`HojaEnPantalla`), y con eso `marcar_en_imagen`
+  ya sabe en qué página cae lo señalado. Antes contestaba que el documento no
+  tenía capa de anotaciones.
+- `dibujar`: un SVG que se convierte en figuras editables, en la página que ve, el
+  lienzo abierto, el plano o, si no hay dónde, un lienzo nuevo
+  (`agente_delante.rs`). Dibujando se usa el modelo bueno y pensando, con 9000
+  tokens de sitio.
+- El lector abierto tiene que volver a mirar qué hojas tienen tinta al recibir
+  `PixPinDocumentoAnotado`: una hoja que no tenía no se veía hasta reabrir.
+
+### Recuerda
+
+- Es la memoria de siempre (`pindesk_ia::memoria`, ficheros del chat
+  «Asistente»): ahora también la lee y la escribe el agente que habla.
+- Al abrir saluda por el nombre y con lo que estaban estudiando; al acabar, una
+  sola pregunta corta al modelo rápido guarda lo que dura.
+- El texto de la memoria se lee al empezar y **no cambia durante la charla**.
+
+### Gasta poco
+
+DeepSeek y Claude no guardan la conversación: cada petición lleva todo, y lo que
+empieza **exactamente igual** que la anterior se cobra a una fracción. Por eso:
+
+1. El documento va entero **una sola vez** por conversación (hasta 120 000 letras),
+   en su propio mensaje; después solo se dice en qué página está.
+2. Lo ya mandado no se toca. Nada de quedarse con «los últimos 12 mensajes»: se
+   guarda hasta 600 000 letras con DeepSeek (300 000 con Claude), y al llenarse se
+   suelta la mitad de golpe.
+3. Siempre las mismas herramientas y las mismas instrucciones. Lo que cambia en
+   cada pregunta (la hoja de trabajo del chat) va **al final**, no delante.
+4. Las imágenes viejas se quitan de tres en tres.
+
+La prueba `el_documento_va_una_vez_y_lo_de_antes_no_se_toca` comprueba que cada
+petición empieza igual que la anterior.

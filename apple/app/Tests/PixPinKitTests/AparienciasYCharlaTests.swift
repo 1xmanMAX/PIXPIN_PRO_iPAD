@@ -116,6 +116,62 @@ final class AparienciasYCharlaTests: XCTestCase {
         XCTAssertEqual(f.acabar(), "¿Algo más?")
     }
 
+    func testElAgenteManejaSoloLoSuyo() {
+        // Lo que no es de aqui sigue su camino.
+        XCTAssertNil(ManejarLaApp.atender(#"{"pindesk":1,"accion":"ventana","cual":"tareas"}"#))
+        XCTAssertNil(ManejarLaApp.atender("no es json"))
+        // Un documento que ya no esta abierto, y algo que no existe: lo dice.
+        for json in [#"{"accion":"manejar_app","que":"cerrar","ventana":9}"#, #"{"accion":"manejar_app","que":"volar"}"#] {
+            guard case let .some(motivo) = ManejarLaApp.atender(json) else { XCTFail(json); continue }
+            XCTAssertFalse((motivo ?? "").isEmpty, json)
+        }
+    }
+
+    func testSabeDondeEsta() {
+        let nav = Navegacion.compartida
+        let (v, s, c, f) = (nav.visor, nav.seccion, nav.chatAbierto, nav.enFunciones)
+        defer { (nav.visor, nav.seccion, nav.chatAbierto, nav.enFunciones) = (v, s, c, f) }
+        (nav.visor, nav.chatAbierto, nav.enFunciones) = (nil, nil, false)
+        nav.seccion = .tareas
+        XCTAssertEqual(ManejarLaApp.donde(nil).sitio, "la pantalla Tareas")
+        nav.seccion = .proyectos
+        XCTAssertEqual(ManejarLaApp.donde(nil).sitio, "la lista de chats")
+        nav.visor = .plano(url: URL(fileURLWithPath: "/x/casa.dwg"), titulo: "casa.dwg")
+        XCTAssertEqual(ManejarLaApp.donde(nil).sitio, "el plano «casa.dwg»")
+    }
+
+    func testElDesenfoqueSePoneYSeQuitaSinRomperse() {
+        // Una animacion a medias que se suelta sin pararla tumba la app.
+        for _ in 0 ..< 3 {
+            let w = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 200))
+            let d = VistaDesenfoque(arriba: true)
+            d.frame = w.bounds
+            w.addSubview(d)
+            w.isHidden = false
+            d.layoutIfNeeded()
+            NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+            d.removeFromSuperview()
+        }
+    }
+
+    func testPulsandoParaHablarSoloSeGuardaLoDelBoton() {
+        let p = LoPulsado()
+        // Manos libres: no se queda con nada.
+        XCTAssertFalse(p.oir([1, 2]))
+        p.poner(true)
+        XCTAssertTrue(p.oir([9, 9, 9]))
+        _ = p.empezar()
+        XCTAssertTrue(p.oir([1, -2]))
+        XCTAssertTrue(p.oir([3]))
+        let d = p.acabar() ?? Data()
+        XCTAssertEqual(d.count, 44 + 6)
+        XCTAssertEqual(String(decoding: d.prefix(4), as: UTF8.self), "RIFF")
+        XCTAssertEqual(Array(d.suffix(6)), [1, 0, 254, 255, 3, 0])
+        // Soltado, otra vez nada.
+        XCTAssertTrue(p.oir([7]))
+        XCTAssertEqual(p.acabar()?.count, 44)
+    }
+
     func testLosMotoresDePinDeskSonLosDePorDefecto() {
         let d = UserDefaults.standard
         let (a, b) = (d.string(forKey: MotorDeVoz.clave), d.string(forKey: VozDeLaApp.clave))
@@ -146,6 +202,47 @@ final class AparienciasYCharlaTests: XCTestCase {
         mira.cancel()
         XCTAssertEqual(s.posicion, 4_800)
         s.callar()
+    }
+
+    func testLoQueSenalaNoSeLeeYVaConSuFrase() {
+        let m = MarcasDelAgente.sacar("Mira.\u{E000} Es esta de acá.")
+        XCTAssertEqual(m.texto, "Mira. Es esta de acá.")
+        XCTAssertEqual(m.marcas.map(\.marca), [0xE000])
+        XCTAssertEqual(m.marcas[0].a, 5.0 / 21.0, accuracy: 0.001)
+        XCTAssertEqual(MarcasDelAgente.sin("\u{E001}Hola 👋"), "Hola 👋")
+        // Partido en frases, la marca sigue con la suya.
+        var f = FrasesParaDecir()
+        let dichas = f.dar("Son tres partes. \u{E002}Esta es la zapata. ") + [f.acabar()]
+        XCTAssertEqual(dichas.filter { !MarcasDelAgente.sacar($0).marcas.isEmpty }.map { MarcasDelAgente.sin($0) }, ["Esta es la zapata."])
+    }
+
+    func testEncuentraLoQueSenalaEntreLoLeido() {
+        let p = ["El", "cuadrado", "a²", "+", "b²", "=", "c²", "de", "Pitágoras"].enumerated().map { i, t in
+            PalabraLeida(texto: t, x: Float(i * 50), y: 10, ancho: 40, alto: 20, renglon: 0)
+        }
+        XCTAssertEqual(BuscarEnLoLeido.sitio(de: "a² + b² = c²", en: p), CGRect(x: 100, y: 10, width: 240, height: 20))
+        XCTAssertEqual(BuscarEnLoLeido.sitio(de: "PITAGORAS", en: p)?.minX, 400)
+        XCTAssertNil(BuscarEnLoLeido.sitio(de: "momento flector", en: p))
+        XCTAssertNil(BuscarEnLoLeido.sitio(de: "", en: p))
+    }
+
+    func testElPunteroNoSeSaleNiTapaLoQueSenala() {
+        let t = CGSize(width: 375, height: 667)
+        let r = CGRect(x: 100, y: 200, width: 120, height: 40)
+        let q = PunteroEnPantalla.punta(r, .caja, en: t)
+        XCTAssertFalse(r.contains(q))
+        XCTAssertTrue(PunteroEnPantalla.marco(r, .caja).contains(r))
+        let esquina = PunteroEnPantalla.punta(CGRect(x: 360, y: 660, width: 40, height: 40), .caja, en: t)
+        XCTAssertLessThan(esquina.x, 360)
+        XCTAssertLessThan(esquina.y, 620)
+        // Un punto suelto tambien se ve.
+        XCTAssertGreaterThanOrEqual(PunteroEnPantalla.marco(CGRect(x: 10, y: 10, width: 0, height: 0), .circulo).width, 24)
+    }
+
+    func testLaPestanaNoLlegaALasBarras() {
+        XCTAssertEqual(PestanaDeCharla.altura(0), 0.16)
+        XCTAssertEqual(PestanaDeCharla.altura(1), 0.74)
+        XCTAssertEqual(PestanaDeCharla.altura(0.6), 0.6)
     }
 
     func testLasOrdenesDeLaCharla() {

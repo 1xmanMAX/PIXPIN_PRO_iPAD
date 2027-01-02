@@ -407,6 +407,13 @@ struct EditorLienzoVistaIPad: View {
                     .padding(.horizontal, 16)
                     .padding(clase == .compact ? .bottom : .top, juntoALaBarra)
                     .frame(maxHeight: .infinity, alignment: clase == .compact ? .bottom : .top)
+                // Vinculando: que toca y la modalidad, en el sitio de la pista.
+                if modelo.editando {
+                    BarraDeVinculosSiToca(modelo: modelo, vinculos: modelo.vinculos)
+                        .padding(clase == .compact ? .bottom : .top, juntoALaBarra)
+                        .frame(maxHeight: .infinity, alignment: clase == .compact ? .bottom : .top)
+                        .zIndex(2)
+                }
                 // **El punto del estilo**, a la izquierda: su color y su
                 // grosor, y desplegado sus propiedades.
                 if modelo.editando, modelo.hayElegidos || !HerramientaLienzo.sinEstilo.contains(modelo.herramienta) {

@@ -179,7 +179,7 @@ struct IslaDeEscribir: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Hablar con el asistente")
+        .accessibilityLabel("Conversar con la IA")
     }
 
     private func chico(_ simbolo: String, _ nombre: String, _ hacer: @escaping () -> Void) -> some View {

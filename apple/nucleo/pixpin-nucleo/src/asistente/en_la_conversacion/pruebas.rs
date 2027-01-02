@@ -513,6 +513,20 @@ fn lo_hablado_con_la_ia_se_distingue_de_lo_del_chat() {
 }
 
 #[test]
+fn lo_hablado_de_viva_voz_queda_en_su_lado() {
+    let (n, d) = nucleo("hablado");
+    let chat = n.crear_chat("obra".into()).unwrap().id;
+    n.ia_guardar_hablado(chat.clone(), "¿Cuánto mide la viga?".into(), "Cuatro metros.".into()).unwrap();
+    let v = n.mensajes(chat, 0, 50).unwrap().mensajes;
+    assert_eq!(v.len(), 2);
+    assert!(v.iter().all(|m| m.con_la_ia), "{v:?}");
+    let (p, r) = (v.iter().find(|m| m.texto.contains('¿')).unwrap(), v.iter().find(|m| m.texto.contains("Cuatro")).unwrap());
+    assert_eq!(r.responde_a.as_deref(), Some(p.id.as_str()));
+    assert!(n.ia_guardar_hablado("../x".into(), "a".into(), "b".into()).is_err());
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn la_lista_de_arroba_y_la_consulta() {
     let (n, d) = nucleo("arroba");
     let chat = n.chat_asistente().unwrap().id;

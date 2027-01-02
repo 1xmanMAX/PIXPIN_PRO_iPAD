@@ -201,6 +201,15 @@ pub struct Opciones {
     /// texto en la nota): se recuerda igual para guardarla con lo que se
     /// guarde.
     pub imagen_sin_ver: Option<(Vec<u8>, String)>,
+    /// **Una conversacion larga que la nube recuerda** (el usuario,
+    /// 2-ene-2027: «que siempre mantenga un contexto»): lo ya mandado no se
+    /// toca ni se vuelve a escribir, porque DeepSeek y Claude cobran mucho
+    /// menos lo que empieza igual que la vez anterior. Cuantas letras caben
+    /// antes de soltar la mitad mas vieja; `None`, los ultimos `memoria`.
+    pub larga: Option<usize>,
+    /// El texto de un documento que aun no tiene: va en su propio mensaje,
+    /// delante del pedido, y se queda.
+    pub documento: Option<String>,
 }
 
 impl Default for Opciones {
@@ -211,6 +220,8 @@ impl Default for Opciones {
             nota: None,
             adjunto: None,
             memoria: 12,
+            larga: None,
+            documento: None,
             ve_imagenes: false,
             presupuesto: crate::vista_precisa::CLAUDE,
             captura: None,
@@ -229,13 +240,50 @@ pub const MAX_TOKENS: u32 = 1024;
 /// …y tras hacer algo que se ve, cuando solo queda decir «Listo.».
 pub const MAX_TOKENS_TRAS_ACTUAR: u32 = 400;
 
+/// Hablando: dos o tres frases y, si pide que se lo expliquen, unas pocas mas.
+pub const MAX_TOKENS_HABLANDO: u32 = 900;
+/// Dibujando: el dibujo entero va escrito en la llamada.
+pub const MAX_TOKENS_DIBUJANDO: u32 = 9_000;
+
+/// «Dibuja un pingüino», «hazme un esquema», «draw a cat».
+pub fn pide_dibujo(pedido: &str) -> bool {
+    let q = format!(" {} ", crate::texto::llano(pedido));
+    [
+        " dibuj", " pinta ", " pintame", " pinta me ", " ilustra", " esboz", " haz un esquema", " hazme un esquema", " hazme un diagrama",
+        " haz un diagrama", " draw ", " sketch", " doodle",
+    ]
+    .iter()
+    .any(|x| q.contains(x))
+        // «¿Qué significa este dibujo?» no lo pide.
+        && ![" este dibujo", " ese dibujo", " el dibujo", " del dibujo", " los dibujos", " this drawing"].iter().any(|x| q.contains(x))
+}
+
+/// **Las instrucciones de la conversacion hablada**, detras de las de siempre
+/// (son fijas: la nube las recuerda de un turno a otro y contesta antes).
+pub const HABLANDO: &str = "Ahora estáis hablando en voz alta, como dos compañeros que estudian juntos y uno sabe más: cercano, paciente, sin sermones. Esto manda sobre lo de arriba:\n\
+- Ve directo: la primera frase ya es la respuesta, corta (menos de diez palabras si se puede). En total, una o dos frases; unas pocas más solo si pide que se lo expliques o que sigas. Nada de repetir la pregunta, de presentarte ni de «¿algo más?».\n\
+- Habla como se habla: sin listas, títulos, símbolos, rutas ni enlaces; las fórmulas y las unidades, dichas con palabras. Lo largo, lo esencial primero y ofrece seguir en media frase.\n\
+- Con cada cosa que dice va una nota con dónde está en la app (la pantalla, el documento y su página). «Esto», «aquí», «esta página» es eso: contesta con lo que trae la nota. Si trae lo que hace falta, no uses ninguna acción para mirarlo otra vez. Solo si de verdad hay que ver una figura o algo que no viene escrito, ver_pantalla.\n\
+- No leas la nota en voz alta ni digas que existe.\n\
+- Moverse y manejar la app es con manejar_app, abrir_documento, abrir_chat, abrir_pantalla, ir_a_pagina y cerrar_ventana: hazlo y di como mucho «Listo».\n\
+- Te llega lo que entendió el micrófono: si algo suena raro, piensa qué quiso decir. Si de verdad no se entiende, pregunta en cinco palabras.\n";
+
 /// Lo que se le dice al modelo cuando ya no debe hacer nada mas.
 pub const SOLO_HABLAR: &str = "No hagas nada más en este turno: algo falló, falta un dato o el usuario dijo que no. Cuéntale en una frase corta qué pasó o pregúntale lo que falta; no lo intentes otra vez por tu cuenta.";
 
+/// Que edita de verdad, este como este el documento.
+const EDITAR: &str = "- Puedes escribir encima de lo que tiene delante (un PDF, un Word, un plano, un lienzo) aunque NO esté en modo de edición: nunca digas que le falta una capa de edición. Un texto: anotar_documento con «texto». Algo que se ve y no es texto (un punto de un gráfico, una parte de una figura): míralo y señálalo con marcar_en_imagen. Dibujar cualquier cosa: dibujar. Quitar lo que pusiste: anotar_documento con tipo borrar_mio.\n\
+- «El punto más importante», «lo que hay que recordar»: decídelo tú, márcalo y di en una frase por qué es ese.\n";
+
+/// Que se acuerde de el.
+const CONOCERLE: &str = "- Conócelo: cuando te diga algo suyo que dura (cómo se llama, qué estudia o en qué trabaja, cómo le gusta que le expliques, qué está preparando), guárdalo en el momento con memoria (lo suyo, en PERFIL.md; lo que estudiáis, en un tema con por dónde vais) sin anunciarlo y sin dejar de contestar. Usa lo que recuerdas con naturalidad: su nombre de vez en cuando, y «como vimos con…» cuando venga a cuento.\n\
+- El texto de un documento te llega una sola vez y vale para toda la conversación: búscalo más arriba antes de volver a pedirlo.\n";
+
 /// **Las instrucciones** del agente para el modelo.
 pub fn sistema(app: &dyn App) -> String {
-    let mut s = String::from(
-        "Eres el agente de PinDesk en Windows: la píldora que está encima de todas las ventanas. Haces lo que pide el usuario con tus acciones, que pasan de verdad en su app (abren ventanas, crean tareas, mandan mensajes).\n\
+    let mut s = app.nombre_del_agente().map(|n| format!("Te llamas {n}. ")).unwrap_or_default();
+    s.push_str(
+        "Eres el agente de PinDesk, encima de todo lo que el usuario tiene abierto en la app. Haces lo que pide el usuario con tus acciones, que pasan de verdad en su app (abren ventanas, crean tareas, mandan mensajes).\n\
 Reglas:\n\
 - Contesta corto: una o dos frases que se puedan decir en voz alta, en el idioma del usuario y sin Markdown (nada de asteriscos, almohadillas, listas, tablas ni enlaces; sin emojis).\n\
 - Al actuar: nada de preámbulo («claro, lo voy a hacer»): llama a la acción y ya. Si lo hecho se ve en pantalla (abrir, apuntar, tachar, marcar, cambiar algo), contesta SOLO «Listo.» o «Ya lo puse.» (en su idioma, 2 a 6 palabras) y NO cuentes ni repitas lo que hiciste. Da detalle solo si algo falló, si tiene que elegir o si lo hecho no se ve (lo que encontraste, lo abierto por su nombre).\n\
@@ -250,8 +298,18 @@ Reglas:\n\
 - Un recordatorio con «que me llame», «llámame» o «avísame antes»: anadir_tarea con su nivel de aviso (llamada o escalonado).\n\
 - Si una acción falla o el usuario dice que no, no lo intentes otra vez: di qué pasó en una frase.\n\
 - Si falta algo que cambia el resultado (el destino, la fecha, a quién), pregúntalo antes de hacer nada.\n\
-- Lo largo o pesado (un informe, comparar o resumir varios documentos, dibujar en un lienzo, investigar) va con delegar_al_chat.\n",
+- Lo largo o pesado (un informe, comparar varios documentos, investigar) va con delegar_al_chat.\n",
     );
+    if app.esquema(registro::DIBUJAR).is_some() {
+        s.push_str(EDITAR);
+    }
+    if app.esquema(registro::MEMORIA).is_some() {
+        s.push_str(CONOCERLE);
+    }
+    let recuerdo = app.recuerdo();
+    if !recuerdo.trim().is_empty() {
+        s.push_str(&format!("\n{}\n\n", recuerdo.trim()));
+    }
     // **Con conectores, el aviso de que lo suyo son datos** (Android
     // `conAvisoDeConectores`): solo si hay alguno (sin ellos, las
     // instrucciones son las de siempre).
@@ -283,6 +341,22 @@ Reglas:\n\
         }
     }
     s
+}
+
+/// **Lo que va igual en todos los turnos hablados**: las instrucciones y las
+/// acciones. Para mandarlo antes de que hable ([`Modelo`] lo tendra leido).
+pub fn lo_fijo_hablando(app: &dyn App, ve_imagenes: bool) -> (String, Vec<Herramienta>) {
+    let mut s = sistema(app);
+    if ve_imagenes {
+        s.push_str(crate::vista_precisa::REGLAS);
+    }
+    s.push_str(HABLANDO);
+    s.push_str(crate::senales::REGLAS);
+    let h = registro::hablando(app, false)
+        .into_iter()
+        .filter(|h| ve_imagenes || !registro::DE_LA_VISTA.contains(&h.nombre.as_str()))
+        .collect();
+    (s, h)
 }
 
 /// Los argumentos de una llamada: el JSON (o vacio); `None` si esta roto.
@@ -369,7 +443,7 @@ pub fn turno(
             "(hecho al instante con {}: {})",
             orden.accion, h.para_el_modelo
         )));
-        recortar(historial, o.memoria);
+        soltar_lo_viejo(historial, o);
         let detalle = vec![hecha(orden.accion, &orden.args, &h)];
         // **Corto** (Android `RespuestaCorta.deLoLocal`): lo que dice la
         // accion si ya es corto; las tareas pendientes, cuales.
@@ -405,18 +479,14 @@ pub fn turno(
     let antes = historial.len();
     agente.presupuesto = o.presupuesto;
     // Lo de antes ya no va con sus imagenes: pesan y el modelo ya las vio.
-    for m in historial.iter_mut() {
-        if !m.imagenes.is_empty() {
-            m.imagenes.clear();
-            m.texto.push_str(" (la imagen de entonces ya no va)");
-        }
-    }
+    quitar_imagenes(historial, o.larga.is_some());
     let mut texto = match &o.nota {
         Some(n) if !n.trim().is_empty() => format!("{pedido}\n\n{n}"),
         _ => pedido.to_string(),
     };
     // **Estudio**: el tema que dijo de este documento, recordado.
-    let estudio = !o.entera && agente.estudio.activo_en(clase_delante);
+    // Hablando no: sus instrucciones son otras (y fijas).
+    let estudio = !o.entera && !o.de_voz && agente.estudio.activo_en(clase_delante);
     let mas = estudio && crate::estudio::pide_mas(pedido);
     if estudio {
         agente.estudio.oir(clave.as_deref(), pedido);
@@ -426,7 +496,9 @@ pub fn turno(
     }
     // **Lo hecho en la sesion**, resumido (Android `BitacoraDelAgente`):
     // para contestar la verdad a «¿ya lo hiciste?».
-    if let Some(b) = agente.bitacora.para_el_modelo(app.ahora()) {
+    if (o.larga.is_none() || historial.is_empty())
+        && let Some(b) = agente.bitacora.para_el_modelo(app.ahora())
+    {
         texto.push_str(&format!("\n\n({b})"));
     }
     // La captura de delante: apuntada, para acercar y marcar sobre ella.
@@ -436,6 +508,9 @@ pub fn turno(
             "\n\n({})",
             crate::vista_precisa::texto_de_la_captura(&c)
         ));
+    }
+    if let Some(d) = &o.documento {
+        historial.push(Mensaje::usuario(d.clone()));
     }
     let mut u = Mensaje::usuario(texto);
     u.adjunto = o.adjunto.clone();
@@ -470,7 +545,16 @@ pub fn turno(
             crate::estudio::pide_repaso(pedido),
         ));
     }
-    let tope_normal = if estudio {
+    if o.de_voz {
+        base.push_str(HABLANDO);
+        base.push_str(crate::senales::REGLAS);
+    }
+    let dibuja = pide_dibujo(pedido);
+    let mut tope_normal = if dibuja {
+        MAX_TOKENS_DIBUJANDO
+    } else if o.de_voz {
+        MAX_TOKENS_HABLANDO
+    } else if estudio {
         crate::estudio::max_tokens(mas)
     } else {
         MAX_TOKENS
@@ -484,7 +568,9 @@ pub fn turno(
         let herramientas = if solo_hablar {
             Vec::new()
         } else {
-            registro::de_la_vuelta(app, pedido, todas)
+            // En una conversacion larga, siempre las mismas: van las primeras, y
+            // si cambiaran habria que leerlo todo otra vez.
+            if o.de_voz || o.larga.is_some() { registro::hablando(app, todas) } else { registro::de_la_vuelta(app, pedido, todas) }
                 .into_iter()
                 .filter(|h| o.ve_imagenes || !registro::DE_LA_VISTA.contains(&h.nombre.as_str()))
                 .collect()
@@ -535,7 +621,9 @@ pub fn turno(
                 con_detalle || solo_hablar || o.entera,
                 pedido,
             );
+            // Con sus marcas de señalar: asi sigue señalando.
             historial.push(Mensaje::asistente(fin.texto.clone()));
+            fin.texto = crate::senales::sin_senales(&fin.texto);
             fin.motivo = Motivo::Listo;
             // Lo contestado, para «guárdalo» o «mándale esto a…» (Android
             // `LoUltimoDelAgente`); no lo de un fallo ni un «Listo.».
@@ -577,6 +665,8 @@ pub fn turno(
             }
             let Some(args) = argumentos(&l.argumentos) else {
                 json_rotos += 1;
+                // Se corto a medias por largo: con sitio la segunda vez.
+                tope_normal = MAX_TOKENS_DIBUJANDO;
                 if json_rotos > 1 {
                     solo_hablar = true;
                 }
@@ -639,7 +729,7 @@ pub fn turno(
         // Lo de este turno se olvida: no paso.
         historial.truncate(antes);
     }
-    recortar(historial, o.memoria);
+    soltar_lo_viejo(historial, o);
     fin
 }
 
@@ -739,6 +829,53 @@ fn corto_de_lo_local(d: Dicho, accion: &str, ok: bool, pedido: &str) -> Dicho {
         crate::respuesta_corta::de_lo_local(t, !registro::no_se_ve(accion), pedido)
     };
     Dicho::con("agente-texto", &[("texto", &c)])
+}
+
+/// Lo que pesa un mensaje, en letras (una imagen, unos mil tokens).
+fn letras(m: &Mensaje) -> usize {
+    m.texto.len()
+        + m.llamadas.iter().map(|l| l.argumentos.len() + 40).sum::<usize>()
+        + (m.imagenes.len() + m.adjunto.is_some() as usize) * 4_000
+}
+
+/// Lo que ya no cabe. En una conversacion larga no se suelta nada hasta
+/// llenarse, y entonces la mitad de golpe: cada vez que se quita lo de
+/// delante, la nube tiene que leerlo todo otra vez.
+fn soltar_lo_viejo(h: &mut Vec<Mensaje>, o: &Opciones) {
+    let Some(tope) = o.larga else { return recortar(h, o.memoria) };
+    let mut total: usize = h.iter().map(letras).sum();
+    if total <= tope {
+        return;
+    }
+    let mut desde = 0;
+    while desde < h.len() && (total > tope / 2 || h[desde].rol != Rol::Usuario) {
+        total -= letras(&h[desde]);
+        desde += 1;
+    }
+    h.drain(..desde);
+}
+
+/// Imagenes de antes que se dejan en una conversacion larga.
+const IMAGENES_QUE_QUEDAN: usize = 3;
+
+/// Lo de antes ya no va con sus imagenes: pesan y el modelo ya las vio. En
+/// una conversacion larga se quitan de tres en tres, no una cada vez.
+fn quitar_imagenes(h: &mut [Mensaje], larga: bool) {
+    let es_imagen = |m: &Mensaje| m.adjunto.as_ref().is_some_and(|(_, t)| t.starts_with("image/"));
+    if larga && h.iter().filter(|m| !m.imagenes.is_empty() || es_imagen(m)).count() <= IMAGENES_QUE_QUEDAN {
+        return;
+    }
+    for m in h.iter_mut() {
+        let de_adjunto = larga && es_imagen(m);
+        if m.imagenes.is_empty() && !de_adjunto {
+            continue;
+        }
+        m.imagenes.clear();
+        if de_adjunto {
+            m.adjunto = None;
+        }
+        m.texto.push_str(" (la imagen de entonces ya no va)");
+    }
 }
 
 /// Se queda con lo ultimo del historial, empezando por un mensaje del

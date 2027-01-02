@@ -91,6 +91,17 @@ pub enum PeticionLienzo {
     /// que se acaba de arrastrar con `zona`. Swift pinta lo que hay dentro
     /// y la devuelve con [`EditorLienzo::poner_copia_de_zona`].
     Zona { x0: f32, y0: f32, x1: f32, y1: f32 },
+    /// **Una zona para vincular** (`vinculo`): la caja arrastrada, o la del
+    /// `elemento` que se toco. `puesto`: el vinculo que ya habia donde se
+    /// toco. Swift junta dos y las pone con [`EditorLienzo::poner_vinculo`].
+    Vinculo {
+        x0: f32,
+        y0: f32,
+        x1: f32,
+        y1: f32,
+        elemento: Option<u64>,
+        puesto: Option<String>,
+    },
 }
 
 /// Lo que se mueve el cursor sin dejar de estar «quieto» para el gesto de
@@ -166,6 +177,7 @@ fn herramienta_de(nombre: &str) -> Option<Herramienta> {
         "laser" => Herramienta::Laser,
         "marco" => Herramienta::Marco,
         "zona" => Herramienta::Zona,
+        "vinculo" => Herramienta::Vinculo,
         "bolita" => Herramienta::Bolita,
         "nudo" => Herramienta::Nudo,
         "copiar_estilo" => Herramienta::CopiarEstilo,
@@ -205,6 +217,7 @@ fn nombre_de(h: Herramienta) -> &'static str {
         Herramienta::Laser => "laser",
         Herramienta::Marco => "marco",
         Herramienta::Zona => "zona",
+        Herramienta::Vinculo => "vinculo",
         Herramienta::Bolita => "bolita",
         Herramienta::Nudo => "nudo",
         Herramienta::CopiarEstilo => "copiar_estilo",
@@ -901,6 +914,7 @@ impl EditorLienzo {
         st.gesto.zona = None;
         st.pide = None;
         st.mano.zona_pedida = None;
+        st.mano.vinculo_pedido = None;
         // El cuentagotas empieza de nuevo cada vez que se coge: lo tomado
         // antes ya no es lo que se quiere copiar.
         st.gesto.estilo_tomado = None;
@@ -1384,6 +1398,17 @@ impl EditorLienzo {
         let mut st = self.tomar();
         if let Some((x0, y0, x1, y1)) = st.mano.zona_pedida.take() {
             return Some(PeticionLienzo::Zona { x0, y0, x1, y1 });
+        }
+        if let Some(v) = st.mano.vinculo_pedido.take() {
+            let (x0, y0, x1, y1) = v.caja;
+            return Some(PeticionLienzo::Vinculo {
+                x0,
+                y0,
+                x1,
+                y1,
+                elemento: v.elemento,
+                puesto: v.puesto,
+            });
         }
         let pide = st.pide.take()?;
         Self::peticion_para_swift(&st.escena, pide)

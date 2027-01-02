@@ -38,7 +38,7 @@ public enum GrupoHerramientaLienzo: String, CaseIterable {
         case .elegir: return "Elegir de otra forma"
         case .trazar: return "Trazar a mano"
         case .formas: return "Formas"
-        case .flechas: return "Flechas y líneas"
+        case .flechas: return "Flechas, líneas y vínculos"
         case .arreglar: return "Arreglar lo trazado"
         case .nombrar: return "Texto y nombres"
         case .tapar: return "Tapar y señalar"
@@ -113,6 +113,8 @@ public struct HerramientaLienzo: Identifiable, Equatable {
         .init("flecha_libre", "Flecha a pulso", .roundArrow, grupo: .flechas),
         .init("linea", "Línea", .line, grupo: .flechas),
         .init("flecha_codos", "Flecha de codos", .elbowArrow, grupo: .flechas),
+        // Dos zonas que no se ven y llevan la una a la otra (`VinculosIPad`).
+        .init("vinculo", "Vínculo", .vinculo, grupo: .flechas),
         .init("recortar", "Recortar", .cut, tecla: "x", grupo: .arreglar),
         // Sin letra, como en Windows: la «W» es del angulo.
         .init("extender", "Extender", .arrowRight, grupo: .arreglar),
@@ -187,7 +189,7 @@ public struct HerramientaLienzo: Identifiable, Equatable {
     /// Las que no dibujan nada nuevo: con ellas puestas y nada elegido, el
     /// panel de estilo sobra (Excalidraw lo esconde igual).
     static let sinEstilo: Set<String> = ["seleccion", "lazo", "bolita", "zona", "borrador", "escalar",
-                                         "recortar", "extender", "nudo", "copiar_estilo", "laser"]
+                                         "recortar", "extender", "nudo", "copiar_estilo", "laser", "vinculo"]
 }
 
 /// Lo que se ve en la barra: herramientas sueltas, grupos y acciones.

@@ -82,6 +82,9 @@ final class ModeloLectorIPad: ObservableObject {
     var espacioIzq: CGFloat { espacios & 1 != 0 ? anchoIzq : 0 }
     var espacioDer: CGFloat { espacios & 2 != 0 ? anchoDer : 0 }
     @Published var marcas: [MarcaDocumento] = []
+    /// La que se toco en la hoja: su nombre, o quitarla.
+    @Published var marcaTocada: MarcaDocumento?
+    @Published var nombreDeMarca = ""
     @Published var pagina = 0
     @Published var paginas = 0
     @Published var maquetando = false
@@ -295,6 +298,11 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
 
     /// La barra de herramientas del lienzo y su panel, para todas las hojas.
     private(set) lazy var tinta = HerramientasDeTinta(nucleo: nucleo)
+    /// Las zonas vinculadas, entre todas las hojas.
+    let vinculos = ModeloVinculos()
+    /// Las de las hojas que no estan abiertas.
+    private var vinculosDelDisco: [ZonaVinculada] = []
+    private var habiaMarcas = false
     /// Si las hojas se estan moviendo (entonces, a pantalla completa).
     let quietud = QuietudDelVisor()
     /// Buscar, en la barra del nombre.
@@ -368,6 +376,15 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
             guard let self else { return true }
             return self.modelo.anotando || self.marcos.activo
         }
+        // Los marcadores van al lado de su hoja, en la misma capa.
+        modelo.$marcas.map { _ in () }.merge(with: modelo.$aLaVista.removeDuplicates().map { _ in () })
+            .dropFirst(2).receive(on: RunLoop.main).sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, !self.modelo.marcas.isEmpty || self.habiaMarcas else { return }
+                    self.habiaMarcas = !self.modelo.marcas.isEmpty
+                    self.repintarHojas()
+                }
+            }.store(in: &suscripciones)
         // Los marcos se pintan en la capa de cada hoja.
         marcos.$lista.dropFirst().receive(on: RunLoop.main).sink { [weak self] _ in
             MainActor.assumeIsolated { self?.repintarHojas() }
@@ -404,7 +421,10 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         vigias.append(centro.addObserver(forName: .pixpinDocumentoAnotado, object: nil, queue: .main) { [weak self] n in
             let ruta = n.object as? String
             MainActor.assumeIsolated {
-                if let self, ruta == self.url.path { self.mirarElDisco() }
+                if let self, ruta == self.url.path {
+                    self.mirarElDisco()
+                    self.mirarHojasConTinta()
+                }
             }
         })
         // Al irse la app al fondo se guarda ya (iOS puede cerrarla luego).
@@ -428,6 +448,138 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         tinta.repintar = { [weak self] in self?.repintarHojas() }
         tinta.alCambiar = { [weak self] in self?.alCambiarTinta() }
         tinta.desplazador = { [weak self] in self?.vistaPDF.hojas }
+        tinta.vinculos = vinculos
+        tinta.hojaDe = { [weak self] ed in self?.editores.first { $0.value === ed }?.key ?? 0 }
+        vinculos.todas = { [weak self] in self?.zonasVinculadas ?? [] }
+        vinculos.editor = { [weak self] i in
+            guard let self, let p = self.vistaPDF.document?.page(at: i) else { return nil }
+            return self.editor(i, pagina: p)
+        }
+        vinculos.repintar = { [weak self] in self?.repintarHojas() }
+        vinculos.alCambiar = { [weak self] hojas in
+            guard let self else { return }
+            self.conTinta.formUnion(hojas)
+            if let i = hojas.last {
+                self.ultimaAnotada = i
+                self.ultimasMarcadas = hojas
+                self.modelo.puedeDeshacer = true
+            }
+            self.repintarHojas()
+            self.programarGuardado()
+        }
+        vinculos.irA = { [weak self] z in self?.ir(aZona: z) }
+    }
+
+    // MARK: Los vinculos entre zonas
+
+    /// Las de las hojas abiertas, como estan ahora, y las de las demas.
+    private var zonasVinculadas: [ZonaVinculada] {
+        vinculosDelDisco.filter { editores[Int($0.hoja)] == nil } + editores.sorted { $0.key < $1.key }.flatMap { zonas(de: $0.value, $0.key) }
+    }
+
+    private func zonas(de ed: EditorLienzo, _ i: Int) -> [ZonaVinculada] {
+        ed.vinculos().map { z in
+            var z = z
+            z.hoja = UInt32(i)
+            return z
+        }
+    }
+
+    /// Lee las de todas las hojas con tinta (fuera del hilo principal).
+    private func cargarVinculos() {
+        guard !conTinta.isEmpty else { return }
+        let ruta = url.path, nucleo = self.nucleo, altos = self.altos()
+        Task {
+            let v = await Task.detached(priority: .utility) { nucleo.vinculosDelDocumento(documento: ruta, altos: altos) }.value
+            self.vinculosDelDisco = v
+        }
+    }
+
+    /// La zona bajo un punto de la vista que lleva a otra.
+    private func vinculoBajo(_ p: CGPoint) -> ZonaVinculada? {
+        guard let pag = vistaPDF.page(for: p, nearest: false) else { return nil }
+        let i = indice(pag)
+        guard let ed = editores[i] else { return nil }
+        let q = geometria(pag).aHoja(p)
+        guard var z = ed.vinculoEn(x: Float(q.x), y: Float(q.y)) else { return nil }
+        z.hoja = UInt32(i)
+        return z
+    }
+
+    /// Lleva la vista a una zona: su hoja, con ella hacia el medio.
+    private func ir(aZona z: ZonaVinculada) {
+        guard let p = vistaPDF.document?.page(at: Int(z.hoja)) else { return }
+        let b = p.bounds(for: vistaPDF.displayBox)
+        let f = z.caja.midY / max(CGFloat(alto(p)), 1)
+        let medio = vistaPDF.bounds.height / max(vistaPDF.scaleFactor, 0.1) / 2
+        // Girada, a la hoja y ya: su alto es otro eje.
+        guard p.rotation % 360 == 0 else { return vistaPDF.go(to: p) }
+        let arriba = b.maxY - f * b.height + medio * 0.8
+        let x = b.minX + z.caja.minX / GeometriaHoja.ancho * b.width
+        vistaPDF.go(to: CGRect(x: max(b.minX, x - 20), y: arriba - 20, width: 1, height: 20), on: p)
+    }
+
+    // MARK: Los marcadores, al lado de su hoja
+
+    /// Las pestanas de los marcadores de la hoja `i`: su caja en la capa (la
+    /// hoja es `pagina`) a `u` por punto de pantalla. Con sitio a la
+    /// izquierda (el espacio para anotar) van fuera de la hoja; si no,
+    /// pegadas a su borde, y el nombre solo con los mandos a la vista.
+    private func pestanas(_ i: Int, pagina: CGRect, u: CGFloat) -> [(m: MarcaDocumento, caja: CGRect, emoji: String, nombre: String)] {
+        let g = GeometriaHoja(rect: pagina)
+        let fuera = modelo.espacioIzq * pagina.width > 60 * u
+        return modelo.marcas.compactMap { m in
+            guard let p = g.punto(de: m, pagina: i) else { return nil }
+            var (emoji, nombre) = NombreDeMarca.partes(m.emoji)
+            if !fuera, !modelo.aLaVista { nombre = "" }
+            let letra = nombre.isEmpty ? 0 : min((nombre as NSString).size(withAttributes: Self.letraDePestana(1)).width + 8, 130)
+            let w = (28 + letra) * u, h = 26 * u
+            let x = fuera ? pagina.minX - w - 4 * u : pagina.minX + 12 * u
+            let y = min(max(p.y, pagina.minY + 2 * u), max(pagina.minY + 2 * u, pagina.maxY - h - 2 * u))
+            return (m, CGRect(x: x, y: y, width: w, height: h), emoji, nombre)
+        }
+    }
+
+    private static func letraDePestana(_ u: CGFloat) -> [NSAttributedString.Key: Any] {
+        let corte = NSMutableParagraphStyle()
+        corte.lineBreakMode = .byTruncatingTail
+        return [.font: UIFont.systemFont(ofSize: 12 * u, weight: .semibold), .foregroundColor: UIColor.white, .paragraphStyle: corte]
+    }
+
+    private func pintarPestanas(_ i: Int, en ctx: CGContext, pagina: CGRect) {
+        let u = 1 / max(vistaPDF.scaleFactor, 0.2)
+        for t in pestanas(i, pagina: pagina, u: u) {
+            ctx.setFillColor(UIColor(red: 0x14 / 255, green: 0x18 / 255, blue: 0x2B / 255, alpha: 0.86).cgColor)
+            ctx.addPath(CGPath(roundedRect: t.caja, cornerWidth: 8 * u, cornerHeight: 8 * u, transform: nil))
+            ctx.fillPath()
+            UIGraphicsPushContext(ctx)
+            let e = t.emoji as NSString, letra: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 15 * u)]
+            let d = e.size(withAttributes: letra)
+            e.draw(at: CGPoint(x: t.caja.minX + 14 * u - d.width / 2, y: t.caja.midY - d.height / 2), withAttributes: letra)
+            if !t.nombre.isEmpty {
+                let a = Self.letraDePestana(u), alto = (t.nombre as NSString).size(withAttributes: a).height
+                (t.nombre as NSString).draw(in: CGRect(x: t.caja.minX + 28 * u, y: t.caja.midY - alto / 2,
+                                                       width: t.caja.width - 34 * u, height: alto + 1), withAttributes: a)
+            }
+            UIGraphicsPopContext()
+        }
+    }
+
+    /// El marcador cuya pestana esta bajo un punto de la vista (con un poco
+    /// de holgura).
+    private func pestanaBajo(_ p: CGPoint) -> MarcaDocumento? {
+        for pag in vistaPDF.visiblePages {
+            if let t = pestanas(indice(pag), pagina: geometria(pag).rect, u: 1).last(where: { $0.caja.insetBy(dx: -7, dy: -7).contains(p) }) {
+                return t.m
+            }
+        }
+        return nil
+    }
+
+    func nombrarMarca(_ m: MarcaDocumento, _ nombre: String) {
+        guard let i = modelo.marcas.firstIndex(where: { $0.id == m.id }) else { return }
+        modelo.marcas[i].emoji = NombreDeMarca.poner(nombre, a: m.emoji)
+        guardarLectura()
     }
 
     /// Lo elegido cambio de estilo, o se escribio una letra: a guardar.
@@ -595,6 +747,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
             }.value
             self.conTinta = Set(hojas.map { Int($0) })
             self.cargarVisibles()
+            self.cargarVinculos()
         }
         // Por donde se iba y a que aumento, con la vista ya colocada.
         DispatchQueue.main.async { [weak self] in
@@ -602,6 +755,31 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
                 self?.irA(lectura)
                 self?.atenderPeticion()
             }
+        }
+    }
+
+    /// `-PixPinModo marcadores` y `vinculo`: la foto de los marcadores con su
+    /// nombre y la de dos zonas vinculadas.
+    private func paraLasCapturas() {
+        switch UserDefaults.standard.string(forKey: "PixPinModo") {
+        case "marcadores":
+            for (e, n, y) in [("⭐", "Introducción", 0.12), ("📌", "Fórmulas del examen", 0.4), ("🔖", "", 1.2)] {
+                modelo.marcas = conMarca(modelo.marcas, x: 0.5, y: y, emoji: NombreDeMarca.poner(n, a: e), ahora: Int64(y * 1000))
+            }
+            modelo.poniendoMarca = true
+        case "vinculo":
+            guard let p = vistaPDF.document?.page(at: 0), let ed = editor(0, pagina: p) else { return }
+            elegir("vinculo")
+            vinculos.marcar(.vinculo(x0: 180, y0: 200, x1: 900, y1: 290, elemento: nil, puesto: nil), en: ed, hoja: 0)
+            vinculos.marcar(.vinculo(x0: 180, y0: 620, x1: 760, y1: 860, elemento: nil, puesto: nil), en: ed, hoja: 0)
+            vinculos.marcar(.vinculo(x0: 180, y0: 200, x1: 900, y1: 290, elemento: nil, puesto: ed.vinculos().first?.par), en: ed, hoja: 0)
+        case "puntero":
+            // El agente, señalando en la hoja mientras habla.
+            AgenteGlobal.compartido.conversar(deMuestra: true, plegada: true)
+            let nada = TrozoDePantalla(x: 0, y: 0, ancho: 0, alto: 0)
+            PunteroDelAgente.compartido.mostrar(SenalDelAgente(gesto: .caja, texto: "Documento PDF", enPantalla: nada, hoja: nil, enHoja: nada))
+        default:
+            break
         }
     }
 
@@ -615,6 +793,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         }
         // `tintas`: la foto de la barra de anotar.
         if ["tintas", "estilo"].contains(UserDefaults.standard.string(forKey: "PixPinModo") ?? "") { elegir("lapiz") }
+        paraLasCapturas()
         guard let doc = vistaPDF.document else { return }
         vistaPDF.layoutIfNeeded()
         if lectura.zoom.isFinite, abs(lectura.zoom - 1) > 0.01 {
@@ -677,6 +856,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
                 }.value
                 self.conTinta = Set(hojas.map { Int($0) })
                 self.cargarVisibles()
+                self.cargarVinculos()
             } else if let self, !self.cerrado {
                 self.modelo.aviso = "Este documento no tiene hojas."
             }
@@ -767,6 +947,21 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
         }
     }
 
+    /// Una hoja que no tenia tinta y ahora si (la escribio el agente o llego de
+    /// otro aparato): sin esto no se veia hasta volver a abrir.
+    private func mirarHojasConTinta() {
+        guard !cerrado, let n = vistaPDF.document.map({ UInt32($0.pageCount) }) else { return }
+        let ruta = url.path, nucleo = self.nucleo
+        Task {
+            let con = await Task.detached(priority: .userInitiated) { nucleo.hojasConTinta(documento: ruta, paginas: n) }.value
+            let nuevas = Set(con.map { Int($0) }).subtracting(self.conTinta)
+            guard !self.cerrado, !nuevas.isEmpty else { return }
+            self.conTinta.formUnion(nuevas)
+            self.cargarVisibles()
+            self.cargarVinculos()
+        }
+    }
+
     private func guardarEditor(_ ed: EditorLienzo, en i: Int) {
         editores[i] = ed
         aplicarHerramienta(ed)
@@ -784,6 +979,7 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
               let vieja = usadas.first(where: { !visibles.contains($0) && $0 != hojaDelTrazo }) {
             usadas.removeAll { $0 == vieja }
             if let ed = editores.removeValue(forKey: vieja) {
+                vinculosDelDisco = vinculosDelDisco.filter { Int($0.hoja) != vieja } + zonas(de: ed, vieja)
                 let alDia = self.alDia
                 colaGuardar.async { _ = try? alDia.guardar(vieja, ed) }
             }
@@ -819,7 +1015,10 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
                                    fondo: UIColor(red: 0.985, green: 0.985, blue: 0.965, alpha: 1).cgColor,
                                    u: 1 / max(vistaPDF.scaleFactor, 0.2), en: ctx, sucio: sucio)
         }
-        defer { pintarMarcos(i, en: ctx, pagina: pagina, sucio: sucio) }
+        defer {
+            pintarMarcos(i, en: ctx, pagina: pagina, sucio: sucio)
+            pintarPestanas(i, en: ctx, pagina: pagina)
+        }
         guard let ed = editores[i] else { return }
         let v = ed.version()
         let z: CGFloat? = HerramientasDeTinta.conTiradores(modelo.herramienta) ? geometriaALaVista(i, si: g).escala : nil
@@ -830,14 +1029,18 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
                 conTiradores[i] = z
             }
         }
-        guard let l = leidos[i]?.lienzo, !l.figuras.isEmpty else { return }
         ctx.saveGState()
+        defer { ctx.restoreGState() }
         ctx.concatenate(g.transformacion)
         let k = max(g.escala, 0.0001)
+        defer {
+            vinculos.pintar(zonas(de: ed, i), hoja: i, herramienta: modelo.anotando ? modelo.herramienta : nil, en: ctx,
+                            u: 1 / max(k * vistaPDF.scaleFactor, 0.0001))
+        }
+        guard let l = leidos[i]?.lienzo, !l.figuras.isEmpty else { return }
         let visible = CGRect(x: (sucio.minX - g.rect.minX) / k, y: (sucio.minY - g.rect.minY) / k,
                              width: sucio.width / k, height: sucio.height / k)
         PintorTintaHoja(lienzo: l).pintar(en: ctx, limites: visible)
-        ctx.restoreGState()
     }
 
     /// La hoja tal como se ve en pantalla (los tiradores miden siempre lo
@@ -1147,12 +1350,20 @@ final class ControladorLectorIPad: NSObject, ObservableObject {
     /// elegida (un toque fuera la suelta).
     private func toqueLeyendo(_ p: CGPoint) -> Bool {
         guard !modelo.anotando, !marcos.activo else { return false }
-        return marcar.deMarca != nil || marcaBajo(p) != nil
+        return marcar.deMarca != nil || pestanaBajo(p) != nil || vinculoBajo(p) != nil || marcaBajo(p) != nil
     }
 
     /// **Un toque leyendo**: sobre una marca la elige entera (con su texto,
     /// para cambiarla); fuera, suelta la marca elegida.
     private func tocarLeyendo(_ p: CGPoint) {
+        if marcar.deMarca == nil {
+            if let m = pestanaBajo(p) {
+                modelo.nombreDeMarca = NombreDeMarca.partes(m.emoji).nombre
+                modelo.marcaTocada = m
+                return
+            }
+            if let z = vinculoBajo(p), vinculos.seguir(z) { return }
+        }
         guard let grupo = marcaBajo(p)?.1 else {
             if marcar.deMarca != nil {
                 marcar.deMarca = nil
@@ -1632,7 +1843,8 @@ extension ControladorLectorIPad {
     /// **El PDF con la tinta quemada** (en una carpeta temporal).
     func pdfConTinta() -> URL? {
         guard let doc = vistaPDF.document else { return nil }
-        return SalidaDocumentoIPad.pdfConTinta(doc, nombre: url.deletingPathExtension().lastPathComponent) { i, _ in
+        return SalidaDocumentoIPad.pdfConTinta(doc, nombre: url.deletingPathExtension().lastPathComponent,
+                                               vinculos: zonasVinculadas) { i, _ in
             self.tintaDeLaHoja(i)
         }
     }
@@ -1993,18 +2205,20 @@ private struct CuerpoLectorIPad: View {
                 if modelo.poniendoMarca {
                     PanelDeMarcadores(
                         filas: modelo.marcas.map { m in
-                            FilaDeVisor(id: "\(m.id)", insignia: m.emoji, titulo: "Página \(Int(m.y.rounded(.down)) + 1)" + (m.emoji == VozAlta.emojiDeVoz ? " · leer desde aquí" : ""))
+                            FilaDeVisor.marcador("\(m.id)", m.emoji, sitio: "Página \(Int(m.y.rounded(.down)) + 1)" + (m.emoji == VozAlta.emojiDeVoz ? " · leer desde aquí" : ""))
                         },
                         ir: { i in if modelo.marcas.indices.contains(i) { c.ir(a: modelo.marcas[i]) } },
                         quitar: { i in
                             if modelo.marcas.indices.contains(i) { c.quitarMarca(modelo.marcas[i]) }
                             return nil
                         },
+                        nombrar: { i, n in if modelo.marcas.indices.contains(i) { c.nombrarMarca(modelo.marcas[i], n) } },
                         poner: { c.ponerMarca(emoji: $0) }, conVerde: true)
                 }
                 if voz.vivo {
                     BarraVozIPad(voz: voz)
                 }
+                if modelo.anotando, modelo.herramienta == "vinculo" { BarraDeVinculos(vinculos: c.vinculos) }
                 if let aviso = modelo.aviso {
                     Text(aviso).font(.callout).padding(.horizontal, 12).padding(.vertical, 6)
                         .background(Paleta.v2.rojo.opacity(0.25), in: Capsule())
@@ -2046,6 +2260,7 @@ private struct CuerpoLectorIPad: View {
         .sheet(isPresented: $modelo.miniaturas) {
             if let doc = c.vistaPDF.document {
                 HojasDelDocumento(documento: c.url, doc: doc, actual: modelo.pagina, tinta: { c.tintaDeLaHoja($0) },
+                                  marcas: modelo.marcas,
                                   ir: { c.irAPagina("\($0 + 1)") }, guardar: { await c.guardarReorganizado($0, chat: chat) })
             }
         }
@@ -2076,6 +2291,7 @@ private struct CuerpoLectorIPad: View {
         // Escondido no se desplaza solo.
         .onReceive(NotificationCenter.default.publisher(for: .pindeskVisorSeEsconde)) { _ in c.avance.activo = false }
         .onChange(of: noche.tono) { _, _ in c.aplicarNoche() }
+        .modifier(NombreDelMarcadorTocado(modelo: modelo, c: c))
         .alert("Ir a la página", isPresented: $modelo.pidiendoPagina) {
             TextField("Página (1–\(max(modelo.paginas, 1)))", text: $modelo.paginaPedida)
                 .keyboardType(.numberPad)
@@ -2279,6 +2495,24 @@ private struct BarraVozIPad: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .cristal()
+    }
+}
+
+/// Tocar la pestana de un marcador en su hoja: su nombre, o quitarlo.
+private struct NombreDelMarcadorTocado: ViewModifier {
+    @ObservedObject var modelo: ModeloLectorIPad
+    let c: ControladorLectorIPad
+
+    func body(content: Content) -> some View {
+        let tocada = Binding(get: { modelo.marcaTocada != nil }, set: { if !$0 { modelo.marcaTocada = nil } })
+        content.alert("Marcador", isPresented: tocada, presenting: modelo.marcaTocada) { m in
+            if m.emoji != VozAlta.emojiDeVoz {
+                TextField("Nombre", text: $modelo.nombreDeMarca)
+                Button("Guardar") { c.nombrarMarca(m, modelo.nombreDeMarca) }
+            }
+            Button("Quitar", role: .destructive) { c.quitarMarca(m) }
+            Button("Cancelar", role: .cancel) {}
+        }
     }
 }
 

@@ -352,7 +352,7 @@ json.dump(dict(type="excalidraw", version=2, source="muestra", elements=v, appSt
 FIN
         # Un PDF a media lectura (sin barras), anotando, y un levantamiento con sus simbolos.
         python3 "$APPLE/herramientas/levantamiento-de-muestra.py" > "$datos/Documents/levantamiento.csv"
-        for foto in "muestra.pdf leyendo" "muestra.pdf tintas" "muestra.pdf estilo" "muestra.ifc paseo" "muestra.xlsx leyendo-xlsx" "muestra.md elegido" "muestra.pdf hojas" "muestra.pdf limpio" "muestra.pdf dejado" "muestra.pdf limpio-cerrado" "letras-cad.dxf limpio-dwg" "muestra.pdf compartir" "muestra.pdf buscar" "girado.dxf buscar-dwg" "girado.excalidraw girado" "terreno.xyz nube" "terreno.xyz nube-altura" "caja.glb glb" "lienzo-web.html web" "lienzo-web.html limpio-web" "muestra.html limpio-html" "muestra.docx espacios" "muestra.epub leyendo-epub" "levantamiento.csv puntos" "levantamiento.csv puntos-lista" "levantamiento.csv puntos-limpio" "letras-cad.dxf letras" "muestra.xer cronograma" "muestra.xer solo-barras"; do
+        for foto in "muestra.pdf leyendo" "muestra.pdf tintas" "muestra.pdf estilo" "muestra.ifc paseo" "muestra.xlsx leyendo-xlsx" "muestra.md elegido" "muestra.pdf hojas" "muestra.pdf limpio" "muestra.pdf dejado" "muestra.pdf limpio-cerrado" "letras-cad.dxf limpio-dwg" "muestra.pdf compartir" "muestra.pdf buscar" "girado.dxf buscar-dwg" "girado.excalidraw girado" "terreno.xyz nube" "terreno.xyz nube-altura" "caja.glb glb" "lienzo-web.html web" "lienzo-web.html limpio-web" "muestra.html limpio-html" "muestra.docx espacios" "muestra.epub leyendo-epub" "levantamiento.csv puntos" "levantamiento.csv puntos-lista" "levantamiento.csv puntos-limpio" "letras-cad.dxf letras" "muestra.xer cronograma" "muestra.xer solo-barras" "muestra.pdf marcadores" "muestra.pdf vinculo" "muestra.pdf puntero"; do
             read -r nombre modo <<< "$foto"
             # Un cronograma con sus partes escondidas.
             mas=(); [[ "$modo" == solo-barras ]] && mas=(-pinDesk.cronograma.escondido '("sin-actividades","sin-fechas","sin-resumen")')
@@ -423,14 +423,16 @@ FIN
         # Las apariencias nuevas: la lista, Funciones y los cuatro lados de un
         # chat; de noche, la lista y el chat.
         for piel in limpia sencilla; do
-            for toma in lista funciones chat ia tareas-chat funciones-chat charla lista-noche chat-noche; do
+            for toma in lista funciones chat ia tareas-chat funciones-chat charla charla-escribir charla-plegada charla-noche lista-noche chat-noche; do
                 case "$toma" in
                     lista*) que=(-PixPinSeccion proyectos) ;;
                     funciones) que=(-PixPinSeccion funciones) ;;
                     chat*) que=(-PixPinSeccion chat -PixPinModo fotos) ;;
                     *) que=(-PixPinSeccion chat -PixPinModo fotos -PixPinLado "${toma%-chat}") ;;
                 esac
-                [[ "$toma" == charla ]] && que=(-PixPinSeccion chat -PixPinModo fotos -PixPinCharla YES)
+                [[ "$toma" == charla* ]] && que=(-PixPinSeccion chat -PixPinModo fotos -PixPinCharla barra)
+                [[ "$toma" == charla-escribir ]] && que=(-PixPinSeccion chat -PixPinModo fotos -PixPinCharla escribir)
+                [[ "$toma" == charla-plegada ]] && que=(-PixPinSeccion chat -PixPinModo fotos -PixPinCharla plegada)
                 aspecto=light; [[ "$toma" == *-noche ]] && aspecto=dark
                 xcrun simctl ui "$udid" appearance $aspecto || true
                 xcrun simctl terminate "$udid" $ID 2>/dev/null || true

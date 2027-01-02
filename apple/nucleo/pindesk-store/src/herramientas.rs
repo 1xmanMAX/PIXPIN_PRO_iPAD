@@ -55,6 +55,8 @@ pub const NOMBRES: &[&str] = &[
     "escalar",
     "escala-grafica",
     "zona",
+    // Dos zonas del dibujo que llevan la una a la otra (1-ene-2027).
+    "vinculo",
     "relleno",
     "recortar",
     "extender",

@@ -51,6 +51,8 @@ pub struct HojaDeDibujo {
     pub svg: String,
     /// El papel, `#rrggbb` (lo que la pagina web pone detras).
     pub fondo: String,
+    /// Las zonas vinculadas del dibujo, para el PDF (las mismas en todas).
+    pub vinculos: Vec<crate::vinculos::ZonaVinculada>,
 }
 
 /// Una hoja de la pagina web, ya en SVG: la hace Swift (una foto, una
@@ -126,15 +128,17 @@ pub(crate) fn hojas_de_escena(escena: &Escena, fotos: &HashMap<u64, PathBuf>) ->
         })
     };
     let svg_de = |h: &ex::Hoja| {
-        exportar_svg::svg(
+        let svg = exportar_svg::svg(
             h,
             OpcionesSvg {
                 fondo: Some(escena.fondo),
                 marcos: false,
             },
             &incrustada,
-        )
+        );
+        pindesk_motor2d::vinculo::con_enlaces(svg, escena, h.caja)
     };
+    let vinculos = crate::vinculos::de_la_escena(escena);
     let fondo = ex::hex(escena.fondo);
     let Some(entera) = ex::hojas(escena, Alcance::Todo, &[], None)
         .into_iter()
@@ -172,6 +176,7 @@ pub(crate) fn hojas_de_escena(escena: &Escena, fotos: &HashMap<u64, PathBuf>) ->
         plano: ordenes_entera.plano,
         svg: svg_de(&entera),
         fondo: fondo.clone(),
+        vinculos: vinculos.clone(),
     }];
     for (h, o) in marcos.iter().zip(ordenes_marcos) {
         v.push(HojaDeDibujo {
@@ -184,6 +189,7 @@ pub(crate) fn hojas_de_escena(escena: &Escena, fotos: &HashMap<u64, PathBuf>) ->
             plano: o.plano,
             svg: svg_de(h),
             fondo: fondo.clone(),
+            vinculos: vinculos.clone(),
         });
     }
     v

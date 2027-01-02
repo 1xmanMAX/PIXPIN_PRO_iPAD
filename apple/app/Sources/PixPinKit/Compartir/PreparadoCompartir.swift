@@ -59,6 +59,9 @@ struct PiezaCompartir {
     var pintar: @MainActor (CGContext, CGRect) -> Void
     /// La pagina como documento SVG.
     var svg: @MainActor () -> String?
+    /// Las zonas vinculadas que caen en ella, en puntos con la Y hacia
+    /// abajo: en el PDF salen como enlaces.
+    var vinculos: [(zona: ZonaVinculada, caja: CGRect)] = []
 }
 
 /// Lo que va entero.
@@ -313,9 +316,11 @@ final class PreparadoCompartir {
         let datos = NSMutableData()
         guard !piezas.isEmpty, let consumidor = CGDataConsumer(data: datos as CFMutableData),
               let ctx = CGContext(consumer: consumidor, mediaBox: nil, nil) else { return nil }
-        for p in piezas {
+        let enlaces = EnlacesDelPdf(hojas: piezas.map(\.vinculos))
+        for (i, p) in piezas.enumerated() {
             var caja = CGRect(origin: .zero, size: p.tamano)
             ctx.beginPage(mediaBox: &caja)
+            enlaces.poner(en: ctx, hoja: i, alto: caja.height)
             ctx.saveGState()
             ctx.translateBy(x: 0, y: caja.height)
             ctx.scaleBy(x: 1, y: -1)
@@ -411,7 +416,7 @@ enum PiezasCompartir {
                 PintorDeHojas.pintar(h.plano, caja: caja, en: ctx, destino: destino, transparente: false,
                                      tapados: nil, version: 0, fotos: { fotos.imagen($0) })
             },
-            svg: { svg })
+            svg: { svg }, vinculos: EnlacesDelPdf.deLaHoja(h.vinculos, caja: caja))
     }
 
     /// **Una pagina de un PDF**, vectorial en el PDF y como imagen en el SVG

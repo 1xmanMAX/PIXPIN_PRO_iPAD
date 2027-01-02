@@ -55,6 +55,7 @@ final class AgenteGlobal: ObservableObject {
             ventana = v
         }
         estado = Lengua.t("agente-invitacion")
+        ponerTono()
         ventana?.isHidden = false
         ventana?.makeKeyAndVisible()
         abierta = true
@@ -183,13 +184,16 @@ final class AgenteGlobal: ObservableObject {
     // MARK: Conversar
 
     /// **Conversar de viva voz** por encima de cualquier pantalla
-    /// (`ConversacionEnVivo`).
-    func conversar(deMuestra: Bool = false) {
+    /// (`ConversacionEnVivo`), con su barra abajo (`BarraDeCharla`). Lo hablado
+    /// queda en `chat` (sin el, en el del Asistente).
+    func conversar(chat: String? = nil, deMuestra: Bool = false, plegada: Bool = false) {
+        // El teclado, fuera.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         abrir()
         guard abierta else { return }
         voz.stopSpeaking(at: .immediate)
         dictado.parar()
-        if deMuestra { ConversacionEnVivo.compartida.ensenar() } else { ConversacionEnVivo.compartida.empezar() }
+        if deMuestra { ConversacionEnVivo.compartida.ensenar(plegada: plegada) } else { ConversacionEnVivo.compartida.empezar(chat: chat) }
     }
 
     func acabarDeConversar() {
@@ -198,22 +202,78 @@ final class AgenteGlobal: ObservableObject {
     }
 
     /// Lo dicho en la charla; `alPaso`, lo que va contestando.
-    func pedirHablando(_ pedido: String, corte: CorteDeCharla, alPaso: @escaping @MainActor (String) -> Void) async -> FinalDelAgente? {
+    func pedirHablando(_ pedido: String, corte: CorteDeCharla, alPaso: @escaping @MainActor (String) -> Void,
+                       alMirar: @escaping @MainActor () -> Void,
+                       alSenalar: @escaping @MainActor (UInt32, SenalDelAgente) -> Void) async -> FinalDelAgente? {
         guard let almacen = HacerPedidos.compartidos.almacenDeLaApp else { return nil }
-        let agente = elAgente(almacen.nucleo)
         let (ajustes, desfase) = Self.ajustesDelTurno(almacen.nucleo)
-        let barra = BarraDelAgente(agente: self, corte: corte, alPaso: alPaso)
-        // Un turno cortado acaba antes de empezar el siguiente: el agente es uno.
-        let anterior = ultimoTurno
+        let barra = BarraDelAgente(agente: self, corte: corte, alPaso: alPaso, alMirar: alMirar, alSenalar: alSenalar)
+        // Lo marcado en la pantalla va con esta pregunta.
+        let laZona = zona
+        zona = nil
+        // Un turno cortado acaba antes de empezar el siguiente: el agente es
+        // uno. Pero si se quedo esperando a la red, no se le espera: otro.
+        if let anterior = ultimoTurno, !(await Self.acaba(anterior, en: 2.5)) {
+            self.agente = nil
+            ultimoTurno = nil
+        }
+        let agente = elAgente(almacen.nucleo)
+        guard !corte.parado else { return nil }
         let t = Task.detached(priority: .userInitiated) { () -> FinalDelAgente in
-            _ = await anterior?.value
-            return agente.pedirHablando(pedido: pedido, ajustes: ajustes, desfaseMs: desfase, pildora: barra)
+            return agente.pedirHablando(pedido: pedido, ajustes: ajustes, desfaseMs: desfase, pildora: barra, zona: laZona)
         }
         ultimoTurno = t
         return await t.value
     }
 
+    /// **Como empieza**: lo saluda por su nombre y recuerda por donde iban.
+    func saludar() async -> String {
+        guard let almacen = HacerPedidos.compartidos.almacenDeLaApp else { return "" }
+        let agente = elAgente(almacen.nucleo)
+        let (ajustes, desfase) = Self.ajustesDelTurno(almacen.nucleo)
+        let barra = BarraDelAgente(agente: self)
+        return await Task.detached(priority: .userInitiated) { agente.saludar(ajustes: ajustes, desfaseMs: desfase, pildora: barra) }.value
+    }
+
+    /// Al acabar la charla, lo que importa a su memoria.
+    func despedirse() {
+        guard let almacen = HacerPedidos.compartidos.almacenDeLaApp, let agente else { return }
+        let (ajustes, desfase) = Self.ajustesDelTurno(almacen.nucleo)
+        Task.detached(priority: .utility) { agente.despedirse(ajustes: ajustes, desfaseMs: desfase) }
+    }
+
+    /// Como se llama el agente, para su puntero.
+    func ponerNombre() {
+        if let n = HacerPedidos.compartidos.almacenDeLaApp?.nucleo { PunteroDelAgente.compartido.ponerNombre(n.nombreDelAgente()) }
+    }
+
     private var ultimoTurno: Task<FinalDelAgente, Never>?
+
+    /// Si `t` acaba en `s` segundos.
+    private static func acaba(_ t: Task<FinalDelAgente, Never>, en s: Double) async -> Bool {
+        let hecho = CorteDeCharla()
+        Task { _ = await t.value; hecho.parado = true }
+        let hasta = Date().addingTimeInterval(s)
+        while !hecho.parado, Date() < hasta { try? await Task.sleep(for: .milliseconds(20)) }
+        return hecho.parado
+    }
+
+    /// **El tono de la barra, el de lo que hay debajo**: el de la app, o de
+    /// noche si el visor abierto va de noche.
+    func ponerTono() {
+        let oscuro = Navegacion.compartida.visor.flatMap { VistaDelVisor.tono($0, noche: ModoNoche.compartido.activo) } == .dark
+        ventana?.overrideUserInterfaceStyle = oscuro ? .dark : Tema.guardado().estilo
+    }
+
+    /// Deja la conexion abierta y las instrucciones leidas, para que la primera
+    /// respuesta de la charla no tarde mas que las demas.
+    func calentar() {
+        guard let almacen = HacerPedidos.compartidos.almacenDeLaApp else { return }
+        let agente = elAgente(almacen.nucleo)
+        let (ajustes, _) = Self.ajustesDelTurno(almacen.nucleo)
+        let barra = BarraDelAgente(agente: self)
+        Task.detached(priority: .userInitiated) { agente.calentar(ajustes: ajustes, pildora: barra) }
+    }
 
     /// **El boton «Marcar zona»**: sin zona, la pide; con ella, la quita.
     func tocarZona() {
@@ -232,6 +292,8 @@ final class AgenteGlobal: ObservableObject {
         ventana?.isHidden = true
         abierta = false
         ArribaUIKit.escena()?.windows.first { !($0 is VentanaQueDejaPasar) && !$0.isHidden }?.makeKey()
+        let hojas = ManejarLaApp.hojasALaVista()
+        PunteroDelAgente.compartido.quitar()
         guard let foto = CapturadorIPad.compartido.fotoDeLaApp() else {
             abrir()
             estado = "⚠ " + Lengua.t("agente-zona-no-se-pudo")
@@ -240,14 +302,15 @@ final class AgenteGlobal: ObservableObject {
         MarcarZonaIPad.pedir(sobre: foto) { [weak self] recorte in
             guard let self else { return }
             self.abrir()
-            guard let recorte else { return }
+            guard let (recorte, sitio) = recorte else { return }
+            let trozo = ManejarLaApp.trozo(sitio, de: foto.size)
             Task {
                 let leido = await Task.detached(priority: .userInitiated) { ManosDelAsistente.ocr(recorte) }.value
                 guard let jpeg = MarcarZonaIPad.jpeg(recorte) else {
                     self.estado = "⚠ " + Lengua.t("agente-zona-no-se-pudo")
                     return
                 }
-                self.zona = ZonaMarcada(jpeg: jpeg.datos, ancho: jpeg.ancho, alto: jpeg.alto, leido: leido)
+                self.zona = ZonaMarcada(jpeg: jpeg.datos, ancho: jpeg.ancho, alto: jpeg.alto, leido: leido, trozo: trozo, hojas: hojas)
                 self.estado = Lengua.t("agente-zona-marcada")
             }
         }
@@ -265,6 +328,7 @@ final class AgenteGlobal: ObservableObject {
 
     /// Lo que va escribiendo el modelo, en la barra.
     func paso(_ t: String) {
+        let t = MarcasDelAgente.sin(t)
         respuesta += t
         if enVozAlta, !pararPedido { frases.dar(t).forEach(decir) }
     }
@@ -289,10 +353,33 @@ final class BarraDelAgente: PildoraMac, @unchecked Sendable {
     /// Hablando: su corte y a donde va lo que contesta.
     private let corte: CorteDeCharla?
     private let alPaso: (@MainActor (String) -> Void)?
-    init(agente: AgenteGlobal, corte: CorteDeCharla? = nil, alPaso: (@MainActor (String) -> Void)? = nil) {
+    private let alMirar: (@MainActor () -> Void)?
+    private let alSenalar: (@MainActor (UInt32, SenalDelAgente) -> Void)?
+    init(agente: AgenteGlobal, corte: CorteDeCharla? = nil, alPaso: (@MainActor (String) -> Void)? = nil,
+         alMirar: (@MainActor () -> Void)? = nil, alSenalar: (@MainActor (UInt32, SenalDelAgente) -> Void)? = nil) {
         self.agente = agente
         self.corte = corte
         self.alPaso = alPaso
+        self.alMirar = alMirar
+        self.alSenalar = alSenalar
+    }
+
+    func senalar(marca: UInt32, senal: SenalDelAgente) {
+        guard let alSenalar else { return }
+        DispatchQueue.main.async { MainActor.assumeIsolated { alSenalar(marca, senal) } }
+    }
+
+    /// La pantalla, el documento y su pagina.
+    func donde() -> SitioDelUsuario {
+        func mirar() -> SitioDelUsuario {
+            MainActor.assumeIsolated { ManejarLaApp.donde(HacerPedidos.compartidos.almacenDeLaApp) }
+        }
+        return Thread.isMainThread ? mirar() : DispatchQueue.main.sync(execute: mirar)
+    }
+
+    func mirando() {
+        guard let alMirar else { return }
+        DispatchQueue.main.async { MainActor.assumeIsolated { alMirar() } }
     }
 
     /// La app como se ve ahora, sin la barra.
@@ -318,7 +405,12 @@ final class BarraDelAgente: PildoraMac, @unchecked Sendable {
                 }
             }
         }
-        listo.wait()
+        // Si se corta el turno, no se queda esperando la respuesta para siempre.
+        while listo.wait(timeout: .now() + 0.2) == .timedOut {
+            guard parado() else { continue }
+            DispatchQueue.main.async { MainActor.assumeIsolated { CuadrosIPad.quitarPregunta() } }
+            return false
+        }
         return caja.si
     }
 
@@ -338,6 +430,8 @@ struct VistaAgenteGlobal: View {
     @ObservedObject var a: AgenteGlobal
     @ObservedObject private var dictado: DictadoAsistente
     @ObservedObject private var charla = ConversacionEnVivo.compartida
+    @ObservedObject private var nav = Navegacion.compartida
+    @ObservedObject private var noche = ModoNoche.compartido
 
     init(a: AgenteGlobal) {
         self.a = a
@@ -347,22 +441,42 @@ struct VistaAgenteGlobal: View {
     @Environment(\.horizontalSizeClass) private var clase
 
     var body: some View {
+        ZStack {
+            PunteroEnPantalla()
+            if charla.enMarcha {
+                VStack(alignment: .trailing, spacing: 0) {
+                    Spacer(minLength: 0)
+                    if charla.plegada {
+                        PlegadaConMensaje(c: charla, a: a)
+                            .transition(.opacity)
+                    } else {
+                        BarraDeCharla(c: charla, a: a, cerrar: a.acabarDeConversar)
+                            .seQuedaLosToques()
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            } else {
+                flotante
+            }
+        }
+        .onChange(of: nav.visor?.id) { _, _ in a.ponerTono() }
+        .onChange(of: noche.activo) { _, _ in a.ponerTono() }
+        .onChange(of: charla.enMarcha) { _, si in if !si, a.abierta { a.cerrar() } }
+    }
+
+    private var flotante: some View {
         VStack {
             Spacer()
             HStack {
-                Group {
-                    if charla.enMarcha { PildoraDeCharla(c: charla, cerrar: a.acabarDeConversar) } else { barra }
-                }
+                barra
                     .frame(maxWidth: clase == .compact ? .infinity : 560)
                     .seQuedaLosToques()
                 Spacer(minLength: 0)
             }
         }
         .padding(.horizontal, clase == .compact ? 10 : 24)
-        // Hablando, por encima de la caja de escribir, de la barra de abajo y de
-        // la ✕ de los visores.
-        .padding(.bottom, charla.enMarcha ? 132 : 24)
-        .onChange(of: charla.enMarcha) { _, si in if !si, a.abierta { a.cerrar() } }
+        .padding(.bottom, 24)
     }
 
     private var barra: some View {

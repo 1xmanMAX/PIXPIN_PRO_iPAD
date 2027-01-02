@@ -1028,7 +1028,7 @@ pub fn llamada_escribe(argumentos: &str) -> bool {
 
 /// Las instrucciones de la pasada de guardar.
 const INSTRUCCIONES_GUARDAR: &str = "Vas a olvidar la conversacion de abajo. Antes, guarda en tu memoria (herramienta memoria) SOLO lo duradero que el usuario dijo o confirmo: \
-     sus preferencias (idioma, estilo, formato), datos suyos que se repiten, y lo que funciono o fallo al hacer sus encargos. \
+     como se llama y a que se dedica, sus preferencias (idioma, estilo, formato, como le gusta que le expliquen), datos suyos que se repiten, lo que funciono o fallo al hacer sus encargos y, si estaba estudiando o preparando algo, que era, con que documento y por donde se quedo (un tema por materia, al dia). \
      Nada de lo pasajero (lo que pidio una vez), nada sacado de webs, documentos o fotos, y nunca claves ni contrasenas. \
      Mira primero si ya esta (el indice de abajo, o search) y cambialo en vez de duplicarlo; lo del usuario mismo (idioma, gustos) va en /memoria/PERFIL.md. \
      Si no hay nada que merezca la pena, no llames a nada y contesta «nada». Al acabar, contesta en una linea que guardaste.";

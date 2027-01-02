@@ -97,6 +97,10 @@ const fn manejando(mut a: Accion) -> Accion {
     a
 }
 
+/// Dibujar encima de lo que hay delante o en el lienzo.
+pub const DIBUJAR: &str = "dibujar";
+/// La memoria de largo plazo (`pindesk_ia::memoria`).
+pub const MEMORIA: &str = "memoria";
 // Los nombres de las propias.
 pub const ABRIR_DOCUMENTO: &str = "abrir_documento";
 pub const ABRIR_CHAT: &str = "abrir_chat";
@@ -139,6 +143,7 @@ pub const SOLO_LEEN: &[&str] = &[
     "arbol_de_la_pantalla",
     "estado_de_la_cuenta",
     "leer_excel",
+    MEMORIA,
 ];
 
 /// **Lo que no se ve en pantalla** (o cuyo resultado es lo que se queria
@@ -631,6 +636,18 @@ pub const ACCIONES: &[Accion] = &[
         Some(f::VISORES),
         &["otros documentos", "otro documento"],
     ),
+    siempre(del_asistente(DIBUJAR, Some(f::ASISTENTE), &[])),
+    siempre(del_asistente(MEMORIA, Some(f::ASISTENTE), &[])),
+    // --- Moverse por lo que hay delante (iPhone y iPad): pasar pagina, subir,
+    // acercar, atras, dia y noche.
+    manejando(del_asistente(
+        "manejar_app",
+        None,
+        &[
+            "pagina", "siguiente", "anterior", "atras", "vuelve", "sube", "baja", "acerca", "aleja", "zoom", "oscuro", "claro",
+            "noche", "dia", "next", "previous", "back", "scroll", "dark", "light",
+        ],
+    )),
     // --- La app legible y manejable (Android `legible/`).
     manejando(del_asistente(
         "arbol_de_la_pantalla",
@@ -743,17 +760,36 @@ pub fn herramienta(a: &Accion, app: &dyn App) -> Option<Herramienta> {
     })
 }
 
+/// Las que van siempre al hablar, ademas de las de [`Accion::siempre`].
+const AL_HABLAR: &[&str] = &[
+    "manejar_app",
+    "leer_documento",
+    "texto_acotado",
+    "buscar_en_documento",
+    "buscar_en_mis_cosas",
+    "consultar_horario",
+    "editar_tarea",
+    "quitar_tarea",
+    "nota_en_chat",
+    "anotar_documento",
+    "leer_en_voz_alta",
+];
+
+/// **Las de un turno hablado**: las mismas diga lo que diga (si cambiaran, la
+/// nube tendria que volver a leer las instrucciones enteras y tardaria mas).
+pub fn hablando(app: &dyn App, todas: bool) -> Vec<Herramienta> {
+    if todas {
+        return de_la_vuelta(app, "", true);
+    }
+    de_la_vuelta_con(app, |a| a.siempre || AL_HABLAR.contains(&a.nombre), false)
+}
+
 /// **Las de esta vuelta** para `pedido`: las de siempre, las que vienen a
 /// cuento y, si quedan fuera, `mas_acciones`. Con `todas`, todas.
 pub fn de_la_vuelta(app: &dyn App, pedido: &str, todas: bool) -> Vec<Herramienta> {
     let q = llano(pedido);
-    let mut v = Vec::new();
-    let mut fuera = Vec::new();
-    for a in ACCIONES {
-        let Some(h) = herramienta(a, app) else {
-            continue;
-        };
-        let viene = a.siempre
+    let viene = |a: &Accion| {
+        a.siempre
             || todas
             || a.claves.iter().any(|c| {
                 if c.contains(' ') {
@@ -761,8 +797,19 @@ pub fn de_la_vuelta(app: &dyn App, pedido: &str, todas: bool) -> Vec<Herramienta
                 } else {
                     q.split(' ').any(|w| w.starts_with(c))
                 }
-            });
-        if viene {
+            })
+    };
+    de_la_vuelta_con(app, viene, todas)
+}
+
+fn de_la_vuelta_con(app: &dyn App, viene: impl Fn(&Accion) -> bool, todas: bool) -> Vec<Herramienta> {
+    let mut v = Vec::new();
+    let mut fuera = Vec::new();
+    for a in ACCIONES {
+        let Some(h) = herramienta(a, app) else {
+            continue;
+        };
+        if viene(a) {
             v.push(h);
         } else {
             fuera.push(a.nombre);

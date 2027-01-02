@@ -34,6 +34,8 @@ struct MotorDeVozEnAjustes: View {
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 4)
+        // Una sola fila: que cada boton se pulse solo (ver `VozEnAjustes`).
+        .buttonStyle(.borderless)
         .onChange(of: primero) { _, v in
             IdiomasDeVoz.primero = v
             if segundo == v { segundo = "" }

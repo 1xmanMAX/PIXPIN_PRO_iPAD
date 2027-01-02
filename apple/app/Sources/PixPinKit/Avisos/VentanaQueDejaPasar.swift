@@ -19,6 +19,9 @@ final class VentanaQueDejaPasar: UIWindow {
         let raiz = UIHostingController(rootView: vista.environment(\.zonasTocables, zonas))
         raiz.view.backgroundColor = .clear
         rootViewController = raiz
+        // Nace con el tema de la app, no con el del aparato: con la app de
+        // noche en un iPhone de dia, salia blanca.
+        overrideUserInterfaceStyle = Tema.guardado().estilo
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
