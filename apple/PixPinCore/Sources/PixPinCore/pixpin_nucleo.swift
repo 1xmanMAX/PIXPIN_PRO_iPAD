@@ -67733,6 +67733,63 @@ public func FfiConverterTypePuntoCogoMac_lower(_ value: PuntoCogoMac) -> RustBuf
 
 
 /**
+ * Un punto en fracciones de la pantalla o de una hoja.
+ */
+public struct PuntoDePantalla: Equatable, Hashable {
+    public var x: Double
+    public var y: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(x: Double, y: Double) {
+        self.x = x
+        self.y = y
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PuntoDePantalla: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePuntoDePantalla: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PuntoDePantalla {
+        return
+            try PuntoDePantalla(
+                x: FfiConverterDouble.read(from: &buf), 
+                y: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PuntoDePantalla, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.x, into: &buf)
+        FfiConverterDouble.write(value.y, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePuntoDePantalla_lift(_ buf: RustBuffer) throws -> PuntoDePantalla {
+    return try FfiConverterTypePuntoDePantalla.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePuntoDePantalla_lower(_ value: PuntoDePantalla) -> RustBuffer {
+    return FfiConverterTypePuntoDePantalla.lower(value)
+}
+
+
+/**
  * Un punto de la lista: del diseño (el fichero) o tomado en campo.
  */
 public struct PuntoDeReplanteo: Equatable, Hashable {
@@ -72671,24 +72728,26 @@ public func FfiConverterTypeSenalDeClase_lower(_ value: SenalDeClase) -> RustBuf
 
 /**
  * **Lo que señala mientras habla**: un texto que hay que buscar, o un trozo
- * de la pantalla (y de que hoja es, para que siga ahi al desplazarse).
+ * de la pantalla (y de que hoja es, para que siga ahi al desplazarse). Un trozo
+ * son sus cuatro esquinas, desde la de arriba a la izquierda y como las agujas
+ * (puede ir girado); una linea, sus dos puntas; un punto, el solo.
  */
 public struct SenalDelAgente: Equatable, Hashable {
     public var gesto: GestoDelAgente
     public var texto: String?
-    public var enPantalla: TrozoDePantalla
+    public var enPantalla: [PuntoDePantalla]
     public var hoja: HojaEnPantalla?
     /**
-     * En la hoja, si es de una.
+     * Los mismos en la hoja, si es de una.
      */
-    public var enHoja: TrozoDePantalla
+    public var enHoja: [PuntoDePantalla]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(gesto: GestoDelAgente, texto: String?, enPantalla: TrozoDePantalla, hoja: HojaEnPantalla?, 
+    public init(gesto: GestoDelAgente, texto: String?, enPantalla: [PuntoDePantalla], hoja: HojaEnPantalla?, 
         /**
-         * En la hoja, si es de una.
-         */enHoja: TrozoDePantalla) {
+         * Los mismos en la hoja, si es de una.
+         */enHoja: [PuntoDePantalla]) {
         self.gesto = gesto
         self.texto = texto
         self.enPantalla = enPantalla
@@ -72714,18 +72773,18 @@ public struct FfiConverterTypeSenalDelAgente: FfiConverterRustBuffer {
             try SenalDelAgente(
                 gesto: FfiConverterTypeGestoDelAgente.read(from: &buf), 
                 texto: FfiConverterOptionString.read(from: &buf), 
-                enPantalla: FfiConverterTypeTrozoDePantalla.read(from: &buf), 
+                enPantalla: FfiConverterSequenceTypePuntoDePantalla.read(from: &buf), 
                 hoja: FfiConverterOptionTypeHojaEnPantalla.read(from: &buf), 
-                enHoja: FfiConverterTypeTrozoDePantalla.read(from: &buf)
+                enHoja: FfiConverterSequenceTypePuntoDePantalla.read(from: &buf)
         )
     }
 
     public static func write(_ value: SenalDelAgente, into buf: inout [UInt8]) {
         FfiConverterTypeGestoDelAgente.write(value.gesto, into: &buf)
         FfiConverterOptionString.write(value.texto, into: &buf)
-        FfiConverterTypeTrozoDePantalla.write(value.enPantalla, into: &buf)
+        FfiConverterSequenceTypePuntoDePantalla.write(value.enPantalla, into: &buf)
         FfiConverterOptionTypeHojaEnPantalla.write(value.hoja, into: &buf)
-        FfiConverterTypeTrozoDePantalla.write(value.enHoja, into: &buf)
+        FfiConverterSequenceTypePuntoDePantalla.write(value.enHoja, into: &buf)
     }
 }
 
@@ -84574,6 +84633,11 @@ public enum GestoDelAgente: Equatable, Hashable {
     case circulo
     case resalta
     case subraya
+    case linea
+    case flecha
+    case llave
+    case foco
+    case numero
     case nada
 
 
@@ -84606,7 +84670,17 @@ public struct FfiConverterTypeGestoDelAgente: FfiConverterRustBuffer {
         
         case 5: return .subraya
         
-        case 6: return .nada
+        case 6: return .linea
+        
+        case 7: return .flecha
+        
+        case 8: return .llave
+        
+        case 9: return .foco
+        
+        case 10: return .numero
+        
+        case 11: return .nada
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -84636,8 +84710,28 @@ public struct FfiConverterTypeGestoDelAgente: FfiConverterRustBuffer {
             writeInt(&buf, Int32(5))
         
         
-        case .nada:
+        case .linea:
             writeInt(&buf, Int32(6))
+        
+        
+        case .flecha:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .llave:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .foco:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .numero:
+            writeInt(&buf, Int32(10))
+        
+        
+        case .nada:
+            writeInt(&buf, Int32(11))
         
         }
     }
@@ -99083,6 +99177,31 @@ fileprivate struct FfiConverterSequenceTypePuntoCogoMac: FfiConverterRustBuffer 
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypePuntoCogoMac.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePuntoDePantalla: FfiConverterRustBuffer {
+    typealias SwiftType = [PuntoDePantalla]
+
+    public static func write(_ value: [PuntoDePantalla], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePuntoDePantalla.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PuntoDePantalla] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PuntoDePantalla]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePuntoDePantalla.read(from: &buf))
         }
         return seq
     }

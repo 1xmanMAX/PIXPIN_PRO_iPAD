@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use pindesk_agente::app::Clase;
+use pindesk_codec::ImagenRgba;
 use pindesk_agente::senales::{Donde, Gesto, Senal};
 use pindesk_agente::vista_precisa::{Caja, Encaje, MapaAfin};
 use pindesk_motor2d::elemento::Elemento;
@@ -79,19 +80,33 @@ pub enum GestoDelAgente {
     Circulo,
     Resalta,
     Subraya,
+    Linea,
+    Flecha,
+    Llave,
+    Foco,
+    Numero,
     Nada,
 }
 
+/// Un punto en fracciones de la pantalla o de una hoja.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct PuntoDePantalla {
+    pub x: f64,
+    pub y: f64,
+}
+
 /// **Lo que señala mientras habla**: un texto que hay que buscar, o un trozo
-/// de la pantalla (y de que hoja es, para que siga ahi al desplazarse).
+/// de la pantalla (y de que hoja es, para que siga ahi al desplazarse). Un trozo
+/// son sus cuatro esquinas, desde la de arriba a la izquierda y como las agujas
+/// (puede ir girado); una linea, sus dos puntas; un punto, el solo.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct SenalDelAgente {
     pub gesto: GestoDelAgente,
     pub texto: Option<String>,
-    pub en_pantalla: TrozoDePantalla,
+    pub en_pantalla: Vec<PuntoDePantalla>,
     pub hoja: Option<HojaEnPantalla>,
-    /// En la hoja, si es de una.
-    pub en_hoja: TrozoDePantalla,
+    /// Los mismos en la hoja, si es de una.
+    pub en_hoja: Vec<PuntoDePantalla>,
 }
 
 /// **La ultima imagen que le llego al modelo**: sus pixeles, que trozo de la
@@ -102,6 +117,8 @@ pub struct LoMirado {
     pub alto: u32,
     pub trozo: TrozoDePantalla,
     pub hojas: Vec<HojaEnPantalla>,
+    /// La foto con todos sus pixeles, y que trozo de la pantalla es.
+    pub foto: Option<(Arc<ImagenRgba>, TrozoDePantalla)>,
 }
 
 /// Lo que señala `s`, en la pantalla de `m`.
@@ -112,28 +129,81 @@ pub fn senal_de(s: &Senal, m: Option<&LoMirado>) -> Option<SenalDelAgente> {
         Gesto::Circulo => GestoDelAgente::Circulo,
         Gesto::Resalta => GestoDelAgente::Resalta,
         Gesto::Subraya => GestoDelAgente::Subraya,
+        Gesto::Linea => GestoDelAgente::Linea,
+        Gesto::Flecha => GestoDelAgente::Flecha,
+        Gesto::Llave => GestoDelAgente::Llave,
+        Gesto::Foco => GestoDelAgente::Foco,
+        Gesto::Numero => GestoDelAgente::Numero,
         Gesto::Nada => GestoDelAgente::Nada,
     };
-    let vacio = TrozoDePantalla { x: 0.0, y: 0.0, ancho: 0.0, alto: 0.0 };
-    let suelta = |texto| SenalDelAgente { gesto, texto, en_pantalla: vacio, hoja: None, en_hoja: vacio };
+    let suelta = |texto| SenalDelAgente { gesto, texto, en_pantalla: Vec::new(), hoja: None, en_hoja: Vec::new() };
+    // De la imagen que mira a la pantalla; y de la pantalla a la foto entera.
+    let a_pantalla = |m: &LoMirado, (x, y): (f64, f64)| {
+        m.trozo.dentro(TrozoDePantalla { x: x / m.ancho.max(1) as f64, y: y / m.alto.max(1) as f64, ancho: 0.0, alto: 0.0 })
+    };
+    let fuera = |m: &LoMirado, x: f64, y: f64| {
+        let (an, al) = (m.ancho.max(1) as f64, m.alto.max(1) as f64);
+        x > an * 1.02 || y > al * 1.02 || x < -an * 0.02 || y < -al * 0.02
+    };
+    let con_hoja = |m: &LoMirado, v: Vec<PuntoDePantalla>| {
+        let n = v.len().max(1) as f64;
+        let (cx, cy) = (v.iter().map(|p| p.x).sum::<f64>() / n, v.iter().map(|p| p.y).sum::<f64>() / n);
+        let hoja = m.hojas.iter().find(|h| h.sitio.contiene(cx, cy)).cloned();
+        let en_hoja = hoja.iter().flat_map(|h| {
+            v.iter().map(|p| {
+                let t = h.sitio.respecto(TrozoDePantalla { x: p.x, y: p.y, ancho: 0.0, alto: 0.0 });
+                PuntoDePantalla { x: t.x, y: t.y }
+            })
+        }).collect();
+        SenalDelAgente { gesto, texto: None, en_pantalla: v, hoja, en_hoja }
+    };
     match &s.donde {
         Donde::Nada => Some(suelta(None)),
         Donde::Texto(t) => Some(suelta(Some(t.clone()))),
         Donde::Caja([x, y, w, h]) => {
             let m = m?;
-            let (an, al) = (m.ancho.max(1) as f64, m.alto.max(1) as f64);
             // Lo que se sale de la imagen no es de ahi.
-            if *x > an * 1.02 || *y > al * 1.02 || *x < -an * 0.02 || *y < -al * 0.02 {
+            if fuera(m, *x, *y) {
                 return None;
             }
-            let t = TrozoDePantalla { x: x / an, y: y / al, ancho: (w / an).min(1.0), alto: (h / al).min(1.0) };
-            let en_pantalla = m.trozo.dentro(t);
-            let (cx, cy) = (en_pantalla.x + en_pantalla.ancho / 2.0, en_pantalla.y + en_pantalla.alto / 2.0);
-            let hoja = m.hojas.iter().find(|h| h.sitio.contiene(cx, cy)).cloned();
-            let en_hoja = hoja.as_ref().map_or(vacio, |h| h.sitio.respecto(en_pantalla));
-            Some(SenalDelAgente { gesto, texto: None, en_pantalla, hoja, en_hoja })
+            let (a, b) = (a_pantalla(m, (*x, *y)), a_pantalla(m, (x + w, y + h)));
+            if *w <= 0.0 || *h <= 0.0 {
+                return Some(con_hoja(m, vec![PuntoDePantalla { x: a.x, y: a.y }]));
+            }
+            // Un grupo o una figura entera se quedan como los dijo.
+            let busca = !matches!(s.gesto, Gesto::Foco | Gesto::Llave | Gesto::Punto | Gesto::Numero);
+            let v = m.foto.as_ref().filter(|_| busca).and_then(|(f, de)| {
+                let (fw, fh) = (f.ancho as f64, f.alto as f64);
+                let (p, q) = (de.respecto(a), de.respecto(b));
+                let r = crate::agente_ajuste::ajustar(f, [p.x * fw, p.y * fh, (q.x - p.x) * fw, (q.y - p.y) * fh])?;
+                Some(r.esquinas().map(|(x, y)| de_la_foto(*de, x / fw, y / fh)).to_vec())
+            });
+            Some(con_hoja(m, v.unwrap_or_else(|| {
+                [(a.x, a.y), (b.x, a.y), (b.x, b.y), (a.x, b.y)].map(|(x, y)| PuntoDePantalla { x, y }).to_vec()
+            })))
+        }
+        Donde::Linea([x0, y0, x1, y1]) => {
+            let m = m?;
+            if fuera(m, *x0, *y0) || fuera(m, *x1, *y1) {
+                return None;
+            }
+            let (a, b) = (a_pantalla(m, (*x0, *y0)), a_pantalla(m, (*x1, *y1)));
+            // Una flecha va de una cosa a otra: no se pega a nada.
+            let v = m.foto.as_ref().filter(|_| s.gesto == Gesto::Linea).and_then(|(f, de)| {
+                let (fw, fh) = (f.ancho as f64, f.alto as f64);
+                let (p, q) = (de.respecto(a), de.respecto(b));
+                let l = crate::agente_ajuste::ajustar_linea(f, [p.x * fw, p.y * fh, q.x * fw, q.y * fh])?;
+                Some(vec![de_la_foto(*de, l[0] / fw, l[1] / fh), de_la_foto(*de, l[2] / fw, l[3] / fh)])
+            });
+            Some(con_hoja(m, v.unwrap_or_else(|| vec![PuntoDePantalla { x: a.x, y: a.y }, PuntoDePantalla { x: b.x, y: b.y }])))
         }
     }
+}
+
+/// Un punto de la foto (en fracciones de ella), en la pantalla.
+fn de_la_foto(de: TrozoDePantalla, x: f64, y: f64) -> PuntoDePantalla {
+    let t = de.dentro(TrozoDePantalla { x, y, ancho: 0.0, alto: 0.0 });
+    PuntoDePantalla { x: t.x, y: t.y }
 }
 
 /// Las hojas a la vista como las entiende `marcar_en_imagen`, en los pixeles
@@ -155,7 +225,7 @@ pub fn encajes(hojas: &[HojaEnPantalla], trozo: TrozoDePantalla, ancho: f64, alt
 enum Destino {
     Lienzo(Arc<EditorLienzo>),
     Hoja { ruta: PathBuf, pagina: u32, alto: f32, sitio: TrozoDePantalla },
-    Plano(PathBuf),
+    Plano(PathBuf, Option<TrozoDePantalla>),
 }
 
 /// Lo que sabe el agente de lo de delante en este turno.
@@ -184,7 +254,8 @@ impl Delante {
         }
         let ruta = PathBuf::from(v.documento?);
         if docs::es_plano(&pindesk_docs::nombre(&ruta)) {
-            return Some(Destino::Plano(ruta));
+            let sitio = self.hoja().filter(|h| Path::new(&h.documento) == ruta).map(|h| h.sitio);
+            return Some(Destino::Plano(ruta, sitio));
         }
         let h = self.hoja().filter(|h| Path::new(&h.documento) == ruta)?;
         Some(Destino::Hoja { ruta, pagina: h.pagina, alto: docs::ANCHO_HOJA * h.proporcion as f32, sitio: h.sitio })
@@ -250,7 +321,7 @@ pub fn anotar(
             }
             Some(en_documento(n, app, &ruta, &args, pedido, pagina))
         }
-        Destino::Plano(ruta) => este(&ruta).then(|| en_documento(n, app, &ruta, &args, pedido, 0)),
+        Destino::Plano(ruta, _) => este(&ruta).then(|| en_documento(n, app, &ruta, &args, pedido, 0)),
     }
 }
 
@@ -371,7 +442,8 @@ pub fn dibujar(
             }
             Ok(format!("hecho: dibujado en la pagina {} de «{}» ({cuantas} figuras, editables)", p + 1, pindesk_docs::nombre(&ruta)))
         }
-        Some(Destino::Plano(ruta)) => {
+        Some(Destino::Plano(ruta, sitio)) => {
+            let caja = caja.or_else(|| Some(d.a_la_vista(sitio?)));
             docs::dibujar_en_plano(n, &ruta, caja.map(|t| [t.x, t.y, t.ancho, t.alto]), |m| {
                 encajar(&mut els, m)?;
                 Ok(std::mem::take(&mut els))
@@ -400,15 +472,29 @@ mod pruebas {
 
     #[test]
     fn lo_senalado_cae_en_su_sitio_de_la_hoja() {
-        let m = LoMirado { ancho: 1000, alto: 2000, trozo: TrozoDePantalla::TODO, hojas: vec![hoja("/a.pdf", 2, 0.0, 0.5), hoja("/a.pdf", 3, 0.5, 0.5)] };
+        let m = LoMirado { ancho: 1000, alto: 2000, trozo: TrozoDePantalla::TODO, hojas: vec![hoja("/a.pdf", 2, 0.0, 0.5), hoja("/a.pdf", 3, 0.5, 0.5)], foto: None };
         let s = |x, y, w, h| Senal { gesto: Gesto::Caja, donde: Donde::Caja([x, y, w, h]) };
         let r = senal_de(&s(100.0, 1000.0, 800.0, 500.0), Some(&m)).unwrap();
         assert_eq!(r.hoja.as_ref().unwrap().pagina, 3);
-        assert!(r.en_hoja.x.abs() < 1e-9 && r.en_hoja.y.abs() < 1e-9 && (r.en_hoja.ancho - 1.0).abs() < 1e-9 && (r.en_hoja.alto - 0.5).abs() < 1e-9);
+        let (a, c) = (r.en_hoja[0], r.en_hoja[2]);
+        assert!(a.x.abs() < 1e-9 && a.y.abs() < 1e-9 && (c.x - 1.0).abs() < 1e-9 && (c.y - 0.5).abs() < 1e-9);
         // De una zona acercada: la mitad de abajo, a la derecha.
-        let z = LoMirado { ancho: 500, alto: 500, trozo: TrozoDePantalla { x: 0.5, y: 0.5, ancho: 0.5, alto: 0.5 }, hojas: m.hojas.clone() };
+        let z = LoMirado { ancho: 500, alto: 500, trozo: TrozoDePantalla { x: 0.5, y: 0.5, ancho: 0.5, alto: 0.5 }, hojas: m.hojas.clone(), foto: None };
         let r = senal_de(&s(0.0, 0.0, 250.0, 250.0), Some(&z)).unwrap();
-        assert_eq!(r.en_pantalla, TrozoDePantalla { x: 0.5, y: 0.5, ancho: 0.25, alto: 0.25 });
+        assert_eq!((r.en_pantalla[0], r.en_pantalla[2]), (PuntoDePantalla { x: 0.5, y: 0.5 }, PuntoDePantalla { x: 0.75, y: 0.75 }));
+        // Con la foto delante, centrado en lo que hay: un cuadro en su esquina.
+        let mut f = ImagenRgba { ancho: 1000, alto: 1000, pixeles: vec![255; 4_000_000] };
+        for y in 100..140 {
+            for x in 300..360 {
+                f.pixeles[(y * 1000 + x) * 4..][..3].copy_from_slice(&[0, 0, 0]);
+            }
+        }
+        let con = LoMirado { foto: Some((Arc::new(f), TrozoDePantalla { x: 0.5, y: 0.5, ancho: 0.5, alto: 0.5 })), ..z.clone() };
+        let r = senal_de(&s(130.0, 40.0, 55.0, 35.0), Some(&con)).unwrap();
+        let (a, c) = (r.en_pantalla[0], r.en_pantalla[2]);
+        assert!(((a.x + c.x) / 2.0 - 0.665).abs() < 0.002 && ((a.y + c.y) / 2.0 - 0.56).abs() < 0.002, "{r:?}");
+        let l = senal_de(&Senal { gesto: Gesto::Linea, donde: Donde::Linea([0.0, 0.0, 250.0, 500.0]) }, Some(&z)).unwrap();
+        assert_eq!(l.en_pantalla, vec![PuntoDePantalla { x: 0.5, y: 0.5 }, PuntoDePantalla { x: 0.75, y: 1.0 }]);
         // Fuera de la imagen o sin haber mirado, no; un texto, siempre.
         assert!(senal_de(&s(4000.0, 10.0, 5.0, 5.0), Some(&m)).is_none() && senal_de(&s(1.0, 1.0, 5.0, 5.0), None).is_none());
         let t = senal_de(&Senal { gesto: Gesto::Subraya, donde: Donde::Texto("plazo".into()) }, None).unwrap();

@@ -1214,6 +1214,17 @@ pub fn ultimo_anotado() -> Option<UltimoAnotado> {
     ULTIMO_ANOTADO.with_borrow(Clone::clone)
 }
 
+/// **En diagonal si lo marcado lo esta**: `giro` (radianes) lo pone
+/// `marcar_en_imagen` al ajustarse a lo dibujado.
+fn girar_lo_puesto(mut v: Vec<Elemento>, args: &Value) -> Vec<Elemento> {
+    if let Some(g) = args.get("giro").and_then(Value::as_f64).filter(|g| g.is_finite() && *g != 0.0)
+        && let [e] = v.as_mut_slice()
+    {
+        e.angulo = g as f32;
+    }
+    v
+}
+
 /// **Anota sin mandar nada**: busca donde y escribe en la capa.
 pub fn anotar_en(cx: &Contexto, ruta: &Path, args: &Value) -> Result<Anotado, String> {
     if texto_de(args, "tipo") == Some("borrar_mio") {
@@ -1230,7 +1241,7 @@ pub fn anotar_en(cx: &Contexto, ruta: &Path, args: &Value) -> Result<Anotado, St
         return Err("di sobre que texto del documento va («texto») o una «zona»".into());
     }
     if es_plano(&pindesk_docs::nombre(ruta)) {
-        let r = anotar_plano(cx, ruta, como, texto, &zona, &puntos, color, nota);
+        let r = anotar_plano(cx, ruta, como, texto, &zona, &puntos, color, nota, args);
         if r.is_ok() {
             apuntar_anotado(Some(UltimoAnotado { ruta: ruta.to_path_buf(), hoja: None, alto: 0.0, cajas: Vec::new() }));
         }
@@ -1263,7 +1274,7 @@ pub fn anotar_en(cx: &Contexto, ruta: &Path, args: &Value) -> Result<Anotado, St
     let alto = p.altos.get(hoja).copied().unwrap_or(ANCHO_HOJA * 1.414);
     let letra = cajas.first().map_or(18.0, |c| (c[3] - c[1]).clamp(10.0, 40.0));
     let pts = puntos_en(&puntos, [0.0, 0.0, ANCHO_HOJA, alto]);
-    let nuevas = figuras(como, &cajas, color, nota, &pts, letra);
+    let nuevas = girar_lo_puesto(figuras(como, &cajas, color, nota, &pts, letra), args);
     if nuevas.is_empty() {
         return Err("no salio ninguna figura (¿una nota sin texto?)".into());
     }
@@ -1355,7 +1366,7 @@ pub(crate) fn anotar_en_lienzo(ed: &crate::editor::EditorLienzo, vista: [f32; 4]
     }
     let letra = ((vista[3] - vista[1]) * 0.025).max(1.0);
     let cajas: Vec<[f32; 4]> = caja.into_iter().collect();
-    let nuevas = figuras(como, &cajas, rgb(texto_de(args, "color"), como), nota, &pts, letra);
+    let nuevas = girar_lo_puesto(figuras(como, &cajas, rgb(texto_de(args, "color"), como), nota, &pts, letra), args);
     if nuevas.is_empty() {
         return Err("no salio ninguna figura (¿una nota sin texto?)".into());
     }
@@ -1406,6 +1417,7 @@ fn anotar_plano(
     puntos: &[f64],
     color: (u8, u8, u8),
     nota: Option<&str>,
+    args: &Value,
 ) -> Result<Anotado, String> {
     let plano = cx.nucleo.abrir_plano(ruta.display().to_string()).map_err(|e| format!("no se pudo abrir el plano: {e}"))?;
     let (origen, caja_m, encaje) = plano.para_el_asistente();
@@ -1467,7 +1479,7 @@ fn anotar_plano(
         let letra = (letra_plano / encaje.u) as f32;
         let todo = a_capa(&[caja_m[0] as f64, caja_m[1] as f64, caja_m[2] as f64, caja_m[3] as f64]);
         let pts = puntos_en(puntos, todo);
-        let nuevas = figuras(como, &cajas, color, nota, &pts, letra.max(1.0));
+        let nuevas = girar_lo_puesto(figuras(como, &cajas, color, nota, &pts, letra.max(1.0)), args);
         let n = nuevas.len();
         if n > 0 {
             let ed = plano.anotar().map_err(|e| format!("no se pudo abrir la capa del plano: {e}"))?;

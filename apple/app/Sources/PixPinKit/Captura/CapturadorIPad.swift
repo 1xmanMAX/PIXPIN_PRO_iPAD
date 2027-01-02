@@ -233,6 +233,7 @@ public final class CapturadorIPad: ObservableObject {
             return ventana.drawHierarchy(in: ventana.bounds, afterScreenUpdates: false)
         }
         guard bien else { return nil }
+        PunteroDelAgente.compartido.alMirar()
         let titulo = Navegacion.compartida.visor.map(VigiaDeVentanas.titulo) ?? "PinDesk"
         return FotoDeLaApp(rgba: Data(rgba), ancho: UInt32(w), alto: UInt32(h), titulo: titulo, hojas: ManejarLaApp.hojasALaVista())
     }

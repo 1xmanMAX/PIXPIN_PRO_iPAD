@@ -554,3 +554,16 @@ final class CapaMedirNube: UIView {
         }
     }
 }
+
+extension VistaNubeMetal: SujetaMarcas {
+    func clavador() -> @MainActor ([CGPoint]) -> [Punto3d] {
+        let (c, w, h, e, r, d) = (camara, ancho, alto, escala, radio, visor.datos)
+        return { v in
+            Self.clavar3D(v, camara: c, ancho: w, alto: h, escala: e) { p in
+                d?.nube.elegir(camara: c, x: Double(p.x) * e, y: Double(p.y) * e, ancho: w, alto: h, cerca: 22 * e, radio: r)
+            }
+        }
+    }
+
+    func enVista(_ p: Punto3d) -> CGPoint? { aPantalla(p) }
+}

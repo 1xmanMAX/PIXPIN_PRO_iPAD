@@ -330,6 +330,12 @@ pub trait App {
     fn esquema(&self, herramienta: &str) -> Option<Value>;
     /// La hora local de ahora.
     fn ahora(&self) -> Momento;
+    /// **Centra lo que señala el modelo en lo que hay dibujado**: `caja`, en
+    /// pixeles de la foto `clave`; da la caja justa, sin girar, y lo que gira
+    /// (radianes). `None`: como estaba.
+    fn ajustar(&self, _clave: u64, _caja: crate::vista_precisa::Caja) -> Option<(crate::vista_precisa::Caja, f64)> {
+        None
+    }
     /// Como lo llama el usuario («Pepe»).
     fn nombre_del_agente(&self) -> Option<String> {
         None

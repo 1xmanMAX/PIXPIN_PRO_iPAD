@@ -1,53 +1,105 @@
 // **El puntero del agente** (el usuario, 2-ene-2027: «como un compañero que te
 // ayuda a estudiar… con su mouse señala: esta de acá, esta»): una flecha con su
-// nombre que va por la pantalla mientras habla y enmarca, rodea, resalta o
-// subraya aquello de lo que habla. Es temporal: al callar se va, y no toca el
+// nombre que va por la pantalla mientras habla y marca aquello de lo que habla:
+// lo resalta con un rotulador, lo enmarca, lo rodea, lo subraya, le traza una
+// linea o una flecha, lo numera… Es temporal: al callar se va, y no toca el
 // documento (para dejarlo marcado estan `marcar_en_imagen` y
 // `anotar_documento`).
 //
-// Lo que señala lo dice el nucleo (`SenalDelAgente`): un trozo de la pantalla
-// que miro, o un texto que se busca aqui. En un PDF se agarra a su hoja, asi que
-// sigue en su sitio aunque se desplace; si no se ve, se va a el.
+// Lo que señala lo dice el nucleo (`SenalDelAgente`), ya centrado en lo que hay
+// dibujado y girado si va en diagonal; o es un texto que se busca aqui.
+//
+// **Va sujeto a lo que señala**: en un PDF, a su hoja; en un plano, un lienzo o
+// un modelo 3D, a ese punto del dibujo (`SujetaMarcas`); en lo demas, a lo que se
+// desplaza. Se mueve y se agranda con ello. Y como se puede mover la vista entre
+// que la IA mira y que habla, se clava con la vista de cuando miro.
 
 import PDFKit
 import PixPinCore
 import SwiftUI
 import UIKit
 
+/// **Una vista con su camara** (un plano, un lienzo, un modelo): sabe que punto
+/// de lo suyo hay bajo uno de la pantalla, y al reves.
+@MainActor
+protocol SujetaMarcas: UIView {
+    /// Lo que pasa unos puntos de la vista a lo suyo, **con la camara de ahora**
+    /// aunque se use despues.
+    func clavador() -> @MainActor ([CGPoint]) -> [Punto3d]
+    /// Donde cae ahora un punto suyo en la vista; `nil`, detras.
+    func enVista(_ p: Punto3d) -> CGPoint?
+    /// Mueve lo que se ve; `false`, no sabe.
+    func correr(_ d: CGVector) -> Bool
+}
+
+extension SujetaMarcas {
+    func correr(_ d: CGVector) -> Bool { false }
+
+    /// En 3D: a la profundidad de lo que hay en el centro de lo marcado.
+    static func clavar3D(_ v: [CGPoint], camara: Camara3d, ancho: UInt32, alto: UInt32, escala: Double,
+                         elegir: (CGPoint) -> Punto3d?) -> [Punto3d] {
+        let o = camaraOjo(camara: camara)
+        func rayo(_ p: CGPoint) -> Punto3d { camaraRayo(camara: camara, x: Double(p.x) * escala, y: Double(p.y) * escala, ancho: ancho, alto: alto) }
+        func por(_ a: Punto3d, _ b: Punto3d) -> Double { a.x * b.x + a.y * b.y + a.z * b.z }
+        let frente = camaraRayo(camara: camara, x: Double(ancho) / 2, y: Double(alto) / 2, ancho: ancho, alto: alto)
+        let n = CGFloat(max(v.count, 1))
+        let medio = CGPoint(x: v.reduce(0) { $0 + $1.x } / n, y: v.reduce(0) { $0 + $1.y } / n)
+        let hondo = elegir(medio).map { por(Punto3d(x: $0.x - o.x, y: $0.y - o.y, z: $0.z - o.z), frente) } ?? camara.dist
+        return v.map { p in
+            let r = rayo(p), k = hondo / max(por(r, frente), 1e-6)
+            return Punto3d(x: o.x + r.x * k, y: o.y + r.y * k, z: o.z + r.z * k)
+        }
+    }
+}
+
 @MainActor
 final class PunteroDelAgente: ObservableObject {
     static let compartido = PunteroDelAgente()
 
-    /// A que esta agarrado.
-    private enum Ancla {
-        case hoja(PDFPage, CGRect)
-        case pantalla(CGRect)
+    /// A que esta sujeto: donde cae ahora, y como traerlo a la vista.
+    struct Ancla {
+        let donde: @MainActor () -> [CGPoint]?
+        var correr: (@MainActor (CGVector) -> Void)?
+    }
+
+    struct Marca: Identifiable {
+        let id: Int
+        let gesto: GestoDelAgente
+        let ancla: Ancla
+        var numero = 0
+        let desde = Date()
+
+        /// Las que se quedan mientras explica: los pasos y lo que los une.
+        var seQueda: Bool { [.numero, .linea, .flecha, .llave].contains(gesto) }
     }
 
     @Published private(set) var visible = false
-    @Published private(set) var gesto = GestoDelAgente.punto
+    @Published private(set) var marcas: [Marca] = []
     /// Cambia cada vez que señala otra cosa: entonces va hacia alli.
     @Published private(set) var vuelta = 0
     @Published private(set) var nombre = "Pepe"
-    private var ancla: Ancla?
     private var espera: Task<Void, Never>?
     private var cola: [(SenalDelAgente, Double)] = []
     private var enCola: Task<Void, Never>?
+    /// La vista de cuando la IA miro la pantalla.
+    private var mirado: (@MainActor ([CGPoint]) -> Ancla)?
 
     func ponerNombre(_ n: String) { if nombre != n { nombre = n } }
+
+    /// La IA mira la pantalla ahora: lo que señale luego es de esta vista.
+    func alMirar() { mirado = Self.clavadorDeAhora() }
 
     /// Señala `s` ya.
     func mostrar(_ s: SenalDelAgente) {
         espera?.cancel()
-        guard s.gesto != .nada else { visible = false; return }
-        gesto = s.gesto
+        guard s.gesto != .nada else { return vaciar() }
         if let t = s.texto {
             espera = Task { [weak self] in
                 guard let a = await Self.buscar(t), let self, !Task.isCancelled else { return }
-                self.poner(a)
+                self.poner(a, s.gesto)
             }
         } else {
-            poner(Self.ancla(de: s))
+            poner(ancla(de: s), s.gesto)
         }
     }
 
@@ -73,69 +125,127 @@ final class PunteroDelAgente: ObservableObject {
         guard s > 0 else {
             enCola?.cancel()
             (enCola, cola) = (nil, [])
-            if visible { visible = false }
-            return
+            return vaciar()
         }
         guard enCola == nil else { return }
         espera = Task { [weak self] in
             try? await Task.sleep(for: .seconds(s))
-            if !Task.isCancelled { self?.visible = false }
+            if !Task.isCancelled { self?.vaciar() }
         }
     }
 
-    private func poner(_ a: Ancla) {
-        ancla = a
+    private func vaciar() {
+        if visible { visible = false }
+        if !marcas.isEmpty { marcas = [] }
+    }
+
+    private func poner(_ a: Ancla, _ g: GestoDelAgente) {
         vuelta += 1
+        marcas = Self.con(Marca(id: vuelta, gesto: g, ancla: a), en: marcas)
         visible = true
-        ponerALaVista()
+        ponerALaVista(a)
     }
 
-    /// Donde esta ahora lo que señala, en la pantalla.
-    func sitio() -> CGRect? {
-        switch ancla {
-        case let .hoja(p, r):
-            guard let pdf = ManejarLaApp.elPdf(), p.document === pdf.document else { return nil }
-            return pdf.convert(pdf.convert(r, from: p), to: nil)
-        case let .pantalla(r): return r
-        case nil: return nil
-        }
+    /// Las marcas con una mas: los numeros y las lineas se acumulan (los ultimos
+    /// seis); lo demas deja el sitio a lo nuevo.
+    static func con(_ m: Marca, en antes: [Marca]) -> [Marca] {
+        var v = Array(antes.filter(\.seQueda).suffix(5)), m = m
+        if m.gesto == .numero { m.numero = (antes.map(\.numero).max() ?? 0) + 1 }
+        v.append(m)
+        return v
     }
 
-    /// Si no se ve, o lo tapan las barras, se va a el.
-    private func ponerALaVista() {
-        guard case let .hoja(p, _) = ancla, let pdf = ManejarLaApp.elPdf(), let v = pdf.window else { return }
-        if !pdf.visiblePages.contains(p) { pdf.go(to: p) }
+    /// Si no se ve, o lo tapan las barras, se va a ello.
+    private func ponerALaVista(_ a: Ancla) {
+        guard let correr = a.correr else { return }
         // Tras ir a otra hoja, PDFKit tarda un momento en colocarla.
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                guard let r = self.sitio(), let s = ManejarLaApp.desplazador(de: pdf) else { return }
-                let libre = CGRect(x: 0, y: 90, width: v.bounds.width, height: v.bounds.height * (CharlaALaVista.compartida.si ? 0.52 : 0.7))
-                var o = s.contentOffset
-                if r.maxY > libre.maxY || r.minY < libre.minY { o.y += r.height > libre.height ? r.minY - libre.minY : r.midY - libre.midY }
-                if r.minX < 0 || r.maxX > libre.maxX { o.x += r.width > libre.width ? r.minX - 8 : r.midX - libre.midX }
-                let m = s.adjustedContentInset
-                o.y = min(max(o.y, -m.top), max(-m.top, s.contentSize.height + m.bottom - s.bounds.height))
-                o.x = min(max(o.x, -m.left), max(-m.left, s.contentSize.width + m.right - s.bounds.width))
-                if o != s.contentOffset { s.setContentOffset(o, animated: true) }
+                guard let p = a.donde(), let m = ArribaUIKit.ventana()?.bounds.size else { return }
+                let libre = CGRect(x: 8, y: 90, width: m.width - 16, height: m.height * (CharlaALaVista.compartida.si ? 0.52 : 0.7))
+                let d = Self.loQueFalta(GeometriaDeMarca.caja(p), libre)
+                if d != .zero { correr(d) }
             }
         }
     }
 
-    private static func ancla(de s: SenalDelAgente) -> Ancla {
-        if let h = s.hoja, let pdf = ManejarLaApp.elPdf(), ManejarLaApp.documento() == h.documento,
-           let p = pdf.document?.page(at: Int(h.pagina)) {
+    /// Cuanto hay que mover el contenido para que `r` se vea en `libre`.
+    static func loQueFalta(_ r: CGRect, _ libre: CGRect) -> CGVector {
+        var d = CGVector.zero
+        if r.maxY > libre.maxY || r.minY < libre.minY { d.dy = r.height > libre.height ? libre.minY - r.minY : libre.midY - r.midY }
+        if r.maxX > libre.maxX || r.minX < libre.minX { d.dx = r.width > libre.width ? libre.minX - r.minX : libre.midX - r.midX }
+        return d
+    }
+
+    // MARK: Sujetarlo
+
+    private func ancla(de s: SenalDelAgente) -> Ancla {
+        if let h = s.hoja, let pdf = ManejarLaApp.elPdf(), ManejarLaApp.documento() == h.documento, let p = pdf.document?.page(at: Int(h.pagina)) {
             let hoja = pdf.convert(p.bounds(for: pdf.displayBox), from: p)
-            let r = CGRect(x: hoja.minX + hoja.width * s.enHoja.x, y: hoja.minY + hoja.height * s.enHoja.y,
-                           width: hoja.width * s.enHoja.ancho, height: hoja.height * s.enHoja.alto)
-            return .hoja(p, pdf.convert(r, to: p))
+            return Self.enHoja(p, pdf, s.enHoja.map { pdf.convert(CGPoint(x: hoja.minX + hoja.width * $0.x, y: hoja.minY + hoja.height * $0.y), to: p) })
         }
         let m = ArribaUIKit.ventana()?.bounds.size ?? .zero
-        return .pantalla(CGRect(x: m.width * s.enPantalla.x, y: m.height * s.enPantalla.y,
-                                width: m.width * s.enPantalla.ancho, height: m.height * s.enPantalla.alto))
+        return (mirado ?? Self.clavadorDeAhora())(s.enPantalla.map { CGPoint(x: m.width * $0.x, y: m.height * $0.y) })
+    }
+
+    private static func enHoja(_ p: PDFPage, _ pdf: PDFView, _ puntos: [CGPoint]) -> Ancla {
+        if !pdf.visiblePages.contains(p) { pdf.go(to: p) }
+        return Ancla(donde: { [weak pdf, weak p] in
+            guard let pdf, let p, pdf.window != nil, p.document === pdf.document else { return nil }
+            return puntos.map { pdf.convert(pdf.convert($0, from: p), to: nil) }
+        }, correr: { [weak pdf] d in
+            if let s = pdf.flatMap({ ManejarLaApp.desplazador(de: $0) }) { desplazar(s, d) }
+        })
+    }
+
+    private static func esquinas(_ r: CGRect) -> [CGPoint] {
+        [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)]
+    }
+
+    private static func desplazar(_ s: UIScrollView, _ d: CGVector) {
+        let m = s.adjustedContentInset
+        var o = CGPoint(x: s.contentOffset.x - d.dx, y: s.contentOffset.y - d.dy)
+        o.y = min(max(o.y, -m.top), max(-m.top, s.contentSize.height + m.bottom - s.bounds.height))
+        o.x = min(max(o.x, -m.left), max(-m.left, s.contentSize.width + m.right - s.bounds.width))
+        if o != s.contentOffset { s.setContentOffset(o, animated: true) }
+    }
+
+    /// **Como se clava un punto de la pantalla**, con la vista de ahora: en la
+    /// camara de delante, en lo que se desplaza o, sin nada que se mueva, quieto.
+    private static func clavadorDeAhora() -> @MainActor ([CGPoint]) -> Ancla {
+        if let v = ManejarLaApp.sujeto() {
+            let clavar = v.clavador()
+            return { [weak v] puntos in
+                let suyos = v.map { v in clavar(puntos.map { v.convert($0, from: nil) }) } ?? []
+                return Ancla(donde: { [weak v] in
+                    guard let v, v.window != nil else { return nil }
+                    let p = suyos.compactMap { v.enVista($0) }
+                    return p.count == suyos.count && !p.isEmpty ? p.map { v.convert($0, to: nil) } : nil
+                }, correr: { [weak v] d in _ = v?.correr(d) })
+            }
+        }
+        // Cada lista con lo que llevaba corrido y su aumento.
+        let listas = ManejarLaApp.listas().map { s in (s: Debil(s), o: s.contentOffset, z: max(s.zoomScale, 1e-4)) }
+        return { puntos in
+            let c = GeometriaDeMarca.caja(puntos)
+            guard let l = listas.first(where: { l in
+                l.s.v.map { s in s.window != nil && s.convert(s.bounds, to: nil).contains(CGPoint(x: c.midX, y: c.midY)) } ?? false
+            }), let s = l.s.v else { return Ancla(donde: { puntos }) }
+            // Del contenido, al aumento 1.
+            let suyos = puntos.map { q -> CGPoint in
+                let p = s.convert(q, from: nil)
+                return CGPoint(x: (p.x - s.contentOffset.x + l.o.x) / l.z, y: (p.y - s.contentOffset.y + l.o.y) / l.z)
+            }
+            return Ancla(donde: { [weak s] in
+                guard let s, s.window != nil else { return nil }
+                return suyos.map { s.convert(CGPoint(x: $0.x * s.zoomScale, y: $0.y * s.zoomScale), to: nil) }
+            }, correr: { [weak s] d in if let s { desplazar(s, d) } })
+        }
     }
 
     /// **Donde pone `t`**: en la hoja que se ve, en otra del documento o, si no
-    /// hay letras que buscar (un escaneado, una foto), leyendo la pantalla.
+    /// hay letras que buscar (un escaneado, una foto, un plano), leyendo la
+    /// pantalla.
     private static func buscar(_ t: String) async -> Ancla? {
         let pdf = ManejarLaApp.elPdf()
         if let pdf, let doc = pdf.document {
@@ -143,20 +253,128 @@ final class PunteroDelAgente: ObservableObject {
             for p in [pdf.currentPage].compactMap({ $0 }) + pdf.visiblePages {
                 guard let todo = p.string as NSString? else { continue }
                 let r = todo.range(of: t, options: como)
-                if r.location != NSNotFound, let s = p.selection(for: r) { return .hoja(p, s.bounds(for: p)) }
+                if r.location != NSNotFound, let s = p.selection(for: r) { return enHoja(p, pdf, deLaHoja(s.bounds(for: p))) }
             }
-            if doc.pageCount <= 400, let s = doc.findString(t, withOptions: como).first, let p = s.pages.first { return .hoja(p, s.bounds(for: p)) }
+            if doc.pageCount <= 400, let s = doc.findString(t, withOptions: como).first, let p = s.pages.first {
+                return enHoja(p, pdf, deLaHoja(s.bounds(for: p)))
+            }
         }
         guard let foto = CapturadorIPad.compartido.fotoDeLaApp(), let img = foto.cgImage else { return nil }
-        let escala = foto.scale
+        let escala = foto.scale, clavar = clavadorDeAhora()
         let palabras = await Task.detached(priority: .userInitiated) { ManosDelAsistente.palabras(img) }.value
         guard let r = BuscarEnLoLeido.sitio(de: t, en: palabras) else { return nil }
         let en = CGRect(x: r.minX / escala, y: r.minY / escala, width: r.width / escala, height: r.height / escala)
-        // En una hoja escaneada, agarrado a ella.
         if let pdf, let p = pdf.page(for: pdf.convert(CGPoint(x: en.midX, y: en.midY), from: nil), nearest: false) {
-            return .hoja(p, pdf.convert(pdf.convert(en, from: nil), to: p))
+            return enHoja(p, pdf, esquinas(en).map { pdf.convert(pdf.convert($0, from: nil), to: p) })
         }
-        return .pantalla(en)
+        return clavar(esquinas(en))
+    }
+
+    /// Las esquinas de un trozo de una hoja de PDF (su y sube).
+    private static func deLaHoja(_ r: CGRect) -> [CGPoint] {
+        [CGPoint(x: r.minX, y: r.maxY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.minX, y: r.minY)]
+    }
+}
+
+/// Una vista sin retenerla.
+private struct Debil<V: UIView> {
+    weak var v: V?
+    init(_ v: V) { self.v = v }
+}
+
+/// **La forma de cada marca** sobre lo señalado: sus cuatro esquinas (girado o
+/// no), dos puntas de una linea, o un punto.
+struct GeometriaDeMarca {
+    let centro: CGPoint
+    let largo: CGFloat
+    let ancho: CGFloat
+    let giro: CGFloat
+    let puntos: [CGPoint]
+
+    static func caja(_ p: [CGPoint]) -> CGRect {
+        guard let a = p.first else { return .null }
+        return p.reduce(CGRect(origin: a, size: .zero)) { $0.union(CGRect(origin: $1, size: .zero)) }
+    }
+
+    init(_ p: [CGPoint]) {
+        puntos = p
+        let n = CGFloat(max(p.count, 1))
+        centro = CGPoint(x: p.reduce(0) { $0 + $1.x } / n, y: p.reduce(0) { $0 + $1.y } / n)
+        guard p.count >= 2 else {
+            largo = 0
+            ancho = 0
+            giro = 0
+            return
+        }
+        func entre(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(b.x - a.x, b.y - a.y) }
+        giro = atan2(p[1].y - p[0].y, p[1].x - p[0].x)
+        largo = entre(p[0], p[1])
+        ancho = p.count >= 4 ? entre(p[1], p[2]) : 0
+    }
+
+    /// De lo suyo (el centro en el cero, a lo largo de x) a la pantalla.
+    private var aPantalla: CGAffineTransform { CGAffineTransform(translationX: centro.x, y: centro.y).rotated(by: giro) }
+
+    /// Con aire igual por todos los lados; lo pequeño no se queda en un punto.
+    private func rect(_ x: CGFloat, _ y: CGFloat) -> CGRect {
+        let w = max(largo + 2 * x, 24), h = max(ancho + 2 * y, 16)
+        return CGRect(x: -w / 2, y: -h / 2, width: w, height: h)
+    }
+
+    /// Lo que se traza; `t`, cuanto va dibujado (0 a 1).
+    func trazo(_ g: GestoDelAgente, _ t: CGFloat) -> Path {
+        var p = Path()
+        switch g {
+        case .caja, .foco:
+            let r = rect(8, 7)
+            p.addRoundedRect(in: r, cornerSize: CGSize(width: min(9, r.height / 2), height: min(9, r.height / 2)), style: .continuous)
+        case .circulo:
+            // Que lo de dentro no toque el borde en las esquinas.
+            let r = rect(largo * 0.16 + 10, ancho * 0.16 + 9)
+            p.addEllipse(in: r)
+        case .resalta:
+            let r = rect(5, 3)
+            p.addRoundedRect(in: CGRect(x: r.minX, y: r.minY, width: r.width * t, height: r.height), cornerSize: CGSize(width: 4, height: 4))
+            return p.applying(aPantalla)
+        case .subraya:
+            let r = rect(2, 4)
+            p.move(to: CGPoint(x: r.minX, y: r.maxY))
+            p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+        case .llave:
+            let r = rect(8, 4), x = r.maxX, m = min(10, r.height / 4)
+            p.move(to: CGPoint(x: x, y: r.minY))
+            p.addQuadCurve(to: CGPoint(x: x + m, y: r.minY + m), control: CGPoint(x: x + m, y: r.minY))
+            p.addLine(to: CGPoint(x: x + m, y: -m))
+            p.addQuadCurve(to: CGPoint(x: x + 2 * m, y: 0), control: CGPoint(x: x + m, y: 0))
+            p.addQuadCurve(to: CGPoint(x: x + m, y: m), control: CGPoint(x: x + m, y: 0))
+            p.addLine(to: CGPoint(x: x + m, y: r.maxY - m))
+            p.addQuadCurve(to: CGPoint(x: x, y: r.maxY), control: CGPoint(x: x + m, y: r.maxY))
+        case .linea, .flecha:
+            guard let a = puntos.first, let b = puntos.last, puntos.count >= 2 else { return p }
+            p.move(to: a)
+            p.addLine(to: CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t))
+            if g == .flecha, t >= 1 {
+                for s in [2.6, -2.6] as [CGFloat] {
+                    p.move(to: b)
+                    p.addLine(to: CGPoint(x: b.x + cos(giro + s) * 15, y: b.y + sin(giro + s) * 15))
+                }
+            }
+            return p
+        case .punto, .numero, .nada: return p
+        }
+        return (t < 1 && g != .foco ? p.trimmedPath(from: 0, to: t) : p).applying(aPantalla)
+    }
+
+    /// Donde se para la punta del puntero: al borde, sin tapar lo señalado, y sin
+    /// salirse de la pantalla.
+    func punta(_ g: GestoDelAgente, en t: CGSize) -> CGPoint {
+        var q = centro
+        switch g {
+        case .linea, .flecha: q = puntos.last ?? centro
+        case .punto, .numero, .nada: break
+        default: q = CGPoint(x: rect(8, 7).maxX - 3, y: rect(8, 7).maxY - 1).applying(aPantalla)
+        }
+        return CGPoint(x: min(max(q.x, 8), t.width - 26), y: min(max(q.y, 50), t.height - 60))
     }
 }
 
@@ -184,7 +402,7 @@ enum BuscarEnLoLeido {
     }
 }
 
-/// **Lo que se ve**: la marca, la flecha y el nombre.
+/// **Lo que se ve**: las marcas, la flecha y el nombre.
 struct PunteroEnPantalla: View {
     @ObservedObject private var p = PunteroDelAgente.compartido
     @Environment(\.accessibilityReduceMotion) private var quieto
@@ -193,39 +411,31 @@ struct PunteroEnPantalla: View {
     var body: some View {
         GeometryReader { g in
             // Cada fotograma: lo de debajo se puede estar moviendo.
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !p.visible)) { _ in
-                if p.visible, let r = p.sitio() {
-                    dibujo(r, en: g.size).transition(.opacity)
+            TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !p.visible)) { tl in
+                ZStack(alignment: .topLeading) {
+                    ForEach(p.marcas) { m in
+                        if let v = m.ancla.donde() {
+                            MarcaDelPuntero(m: m, g: GeometriaDeMarca(v), pantalla: g.size,
+                                            t: quieto ? 1 : min(1, max(0, CGFloat(tl.date.timeIntervalSince(m.desde) / 0.45))))
+                        }
+                    }
+                    if let m = p.marcas.last, let v = m.ancla.donde() {
+                        puntero(GeometriaDeMarca(v).punta(m.gesto, en: g.size), en: g.size)
+                    }
                 }
+                .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
             }
         }
         .ignoresSafeArea()
-        .animation(quieto ? nil : .spring(duration: 0.55, bounce: 0.12), value: p.vuelta)
         .animation(.easeOut(duration: 0.25), value: p.visible)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
-    /// Lo marcado, con aire; lo pequeño no se queda en un punto.
-    static func marco(_ r: CGRect, _ g: GestoDelAgente) -> CGRect {
-        let aire: CGFloat = g == .circulo ? 12 : g == .resalta || g == .subraya ? 3 : 7
-        let m = r.insetBy(dx: -aire, dy: -aire)
-        return m.insetBy(dx: min(0, (m.width - 26) / 2), dy: min(0, (m.height - 20) / 2))
-    }
-
-    /// La punta: abajo a la derecha de lo marcado, sin taparlo ni salirse.
-    static func punta(_ r: CGRect, _ g: GestoDelAgente, en t: CGSize) -> CGPoint {
-        let m = g == .punto ? r : marco(r, g)
-        let q = g == .punto ? CGPoint(x: m.midX, y: m.midY) : CGPoint(x: m.maxX - 4, y: m.maxY - 2)
-        return CGPoint(x: min(max(q.x, 8), t.width - 26), y: min(max(q.y, 50), t.height - 60))
-    }
-
-    private func dibujo(_ r: CGRect, en t: CGSize) -> some View {
-        let m = Self.marco(r, p.gesto), q = Self.punta(r, p.gesto, en: t)
+    private func puntero(_ q: CGPoint, en t: CGSize) -> some View {
+        // Cerca del borde derecho, el nombre va a la izquierda.
+        let aLaIzquierda = q.x > t.width - 120
         return ZStack(alignment: .topLeading) {
-            marca.frame(width: m.width, height: m.height).offset(x: m.minX, y: m.minY)
-            // Cerca del borde derecho, el nombre va a la izquierda.
-            let aLaIzquierda = q.x > t.width - 120
             Text(p.nombre)
                 .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
                 .padding(.horizontal, 9).padding(.vertical, 4)
@@ -240,17 +450,49 @@ struct PunteroEnPantalla: View {
                 .offset(x: q.x, y: q.y)
         }
         .shadow(color: .black.opacity(0.22), radius: 5, y: 2)
+        .animation(quieto ? nil : .spring(duration: 0.5, bounce: 0.1), value: p.vuelta)
     }
+}
 
-    @ViewBuilder private var marca: some View {
-        switch p.gesto {
+/// Una marca, dibujandose.
+private struct MarcaDelPuntero: View {
+    let m: PunteroDelAgente.Marca
+    let g: GeometriaDeMarca
+    let pantalla: CGSize
+    let t: CGFloat
+
+    private var color: Color { PunteroEnPantalla.color }
+
+    var body: some View {
+        let forma = g.trazo(m.gesto, t)
+        switch m.gesto {
+        case .resalta:
+            // Un rotulador: semitransparente, para leer lo de debajo.
+            forma.fill(Color(red: 1, green: 0.83, blue: 0.1).opacity(0.42))
         case .caja:
-            RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Self.color.opacity(0.07))
-                .overlay { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Self.color, lineWidth: 2.5) }
-        case .circulo: Ellipse().strokeBorder(Self.color, lineWidth: 2.5)
-        case .resalta: RoundedRectangle(cornerRadius: 4).fill(Color.yellow.opacity(0.38))
-        case .subraya: VStack { Spacer(minLength: 0); Capsule().fill(Self.color).frame(height: 3) }
-        case .punto, .nada: Color.clear
+            forma.fill(color.opacity(0.07 * t))
+            forma.stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+        case .foco:
+            Path { p in
+                p.addRect(CGRect(origin: .zero, size: pantalla))
+                p.addPath(forma)
+            }
+            .fill(Color.black.opacity(0.5 * t), style: FillStyle(eoFill: true))
+        case .linea:
+            forma.stroke(color.opacity(0.75), style: StrokeStyle(lineWidth: 5, lineCap: .round))
+        case .circulo, .subraya, .flecha, .llave:
+            forma.stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+        case .numero:
+            Text("\(m.numero)")
+                .font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                .frame(width: 27, height: 27)
+                .background(color, in: Circle())
+                .overlay { Circle().strokeBorder(.white, lineWidth: 2) }
+                .scaleEffect(0.4 + 0.6 * t)
+                .position(g.centro)
+        case .punto:
+            Circle().strokeBorder(color, lineWidth: 2.5).frame(width: 26 * t, height: 26 * t).opacity(Double(1 - t)).position(g.centro)
+        case .nada: EmptyView()
         }
     }
 }

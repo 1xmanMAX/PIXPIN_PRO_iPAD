@@ -109,7 +109,7 @@ pub struct AgenteMac {
     textos: Arc<CatalogoDeTextos>,
     memoria: Mutex<(Agente, Vec<Mensaje>)>,
     /// La ultima foto entera, para acercar sobre ella.
-    foto: Arc<Mutex<Option<(u64, ImagenRgba)>>>,
+    foto: Arc<Mutex<Option<(u64, Arc<ImagenRgba>)>>>,
     /// La ultima imagen que le llego al modelo, para lo que señala en ella.
     mirado: Arc<Mutex<Option<LoMirado>>>,
     /// Lo que recuerda del usuario, el mismo texto toda la conversacion.
@@ -449,7 +449,7 @@ impl AgenteMac {
         };
         let ve = motor.as_ref().is_some_and(|m| m.ve_imagenes());
         let con_zona = zona.is_some();
-        let marcado = zona.as_ref().map(|z| LoMirado { ancho: z.ancho, alto: z.alto, trozo: z.trozo, hojas: z.hojas.clone() });
+        let marcado = zona.as_ref().map(|z| LoMirado { ancho: z.ancho, alto: z.alto, trozo: z.trozo, hojas: z.hojas.clone(), foto: None });
         let jpeg = zona.as_ref().filter(|_| ve).map(|z| z.jpeg.clone());
         let mut opciones = opciones_con_zona(zona, ve);
         opciones.de_voz = de_voz;
@@ -512,8 +512,9 @@ impl AgenteMac {
             }
         }
         // Lo marcado, como una captura mas: se acerca y se marca en ella.
-        if let Some(m) = marcado {
-            if let Some(i) = jpeg.and_then(|j| pindesk_codec::imagen::cargar_bytes(&j).ok()) {
+        if let Some(mut m) = marcado {
+            if let Some(i) = jpeg.and_then(|j| pindesk_codec::imagen::cargar_bytes(&j).ok()).map(Arc::new)
+            {
                 let clave = crate::ahora_ms() as u64;
                 opciones.captura = Some(pindesk_agente::vista_precisa::NuevaCaptura {
                     ancho: m.ancho,
@@ -527,7 +528,8 @@ impl AgenteMac {
                 });
                 app.trozo = m.trozo;
                 app.hojas_de_la_foto = m.hojas.clone();
-                *self.foto.lock().unwrap_or_else(|e| e.into_inner()) = Some((clave, i));
+                *self.foto.lock().unwrap_or_else(|e| e.into_inner()) = Some((clave, i.clone()));
+                m.foto = Some((i, m.trozo));
             }
             *self.mirado.lock().unwrap_or_else(|e| e.into_inner()) = Some(m);
         }
@@ -1006,7 +1008,7 @@ impl Pildora for PildoraDelMac {
 
 struct AppDelMac {
     pildora: Arc<dyn PildoraMac>,
-    foto: Arc<Mutex<Option<(u64, ImagenRgba)>>>,
+    foto: Arc<Mutex<Option<(u64, Arc<ImagenRgba>)>>>,
     nucleo: Arc<Nucleo>,
     app: Arc<dyn AppIa>,
     textos: Arc<CatalogoDeTextos>,
@@ -1145,8 +1147,9 @@ impl App for AppDelMac {
         let chica = pindesk_codec::redimensionar(entera.clone(), w, h).map_err(|e| e.to_string())?;
         let clave = crate::ahora_ms() as u64;
         let ventana = (entera.ancho, entera.alto);
-        *self.foto.lock().unwrap_or_else(|e| e.into_inner()) = Some((clave, entera));
-        *self.mirado.lock().unwrap_or_else(|e| e.into_inner()) = Some(LoMirado { ancho: w, alto: h, trozo: TrozoDePantalla::TODO, hojas: f.hojas.clone() });
+        let entera = Arc::new(entera);
+        *self.foto.lock().unwrap_or_else(|e| e.into_inner()) = Some((clave, entera.clone()));
+        *self.mirado.lock().unwrap_or_else(|e| e.into_inner()) = Some(LoMirado { ancho: w, alto: h, trozo: TrozoDePantalla::TODO, hojas: f.hojas.clone(), foto: Some((entera, TrozoDePantalla::TODO)) });
         let encajes = agente_delante::encajes(&f.hojas, TrozoDePantalla::TODO, ventana.0 as f64, ventana.1 as f64);
         (self.trozo, self.hojas_de_la_foto) = (TrozoDePantalla::TODO, f.hojas);
         Ok(Mirada { rgba: chica.pixeles, ancho: w, alto: h, ventana, titulo: f.titulo, encajes, clave })
@@ -1169,6 +1172,7 @@ impl App for AppDelMac {
             alto: z.alto.max(1),
             trozo: self.trozo.dentro(TrozoDePantalla { x: x0 as f64 / an, y: y0 as f64 / al, ancho: w as f64 / an, alto: h as f64 / al }),
             hojas: self.hojas_de_la_foto.clone(),
+            foto: Some((e.clone(), self.trozo)),
         });
         let mut pixeles = Vec::with_capacity((w * h * 4) as usize);
         for y in y0..y1 {
@@ -1184,6 +1188,14 @@ impl App for AppDelMac {
             fuente: "de la pantalla".into(),
             en_ventana: pindesk_agente::vista_precisa::Caja::nueva(x0 as f64, y0 as f64, x1 as f64, y1 as f64),
         })
+    }
+
+    fn ajustar(&self, clave: u64, k: pindesk_agente::vista_precisa::Caja) -> Option<(pindesk_agente::vista_precisa::Caja, f64)> {
+        let g = self.foto.lock().unwrap_or_else(|e| e.into_inner());
+        let (_, f) = g.as_ref().filter(|(c, _)| *c == clave)?;
+        let r = crate::agente_ajuste::ajustar(f, [k.x0, k.y0, k.ancho(), k.alto()])?;
+        let (a, b) = (r.largo / 2.0, r.ancho / 2.0);
+        Some((pindesk_agente::vista_precisa::Caja::nueva(r.cx - a, r.cy - b, r.cx + a, r.cy + b), r.giro))
     }
 
     fn jpeg(&self, rgba: &[u8], ancho: u32, alto: u32) -> Result<(Vec<u8>, String), String> {
@@ -1735,7 +1747,7 @@ mod pruebas {
             pildora: p.clone(),
             de_voz: true,
             tope: AtomicU32::new(100),
-            mirado: Arc::new(Mutex::new(Some(LoMirado { ancho: 100, alto: 200, trozo: TrozoDePantalla::TODO, hojas: Vec::new() }))),
+            mirado: Arc::new(Mutex::new(Some(LoMirado { ancho: 100, alto: 200, trozo: TrozoDePantalla::TODO, hojas: Vec::new(), foto: None }))),
             marcas: AtomicU32::new(0),
         };
         let mut dicho = String::new();
@@ -1743,7 +1755,7 @@ mod pruebas {
         assert_eq!(dicho, "Mira. \u{e000} Es esta.");
         assert!(r.texto.contains("{{caja"), "el modelo lo recuerda entero");
         let v = p.0.lock().unwrap();
-        assert_eq!((v[0].0, v[0].1.en_pantalla.x, v[0].1.en_pantalla.y), (MARCAS, 0.5, 0.5));
+        assert_eq!((v[0].0, v[0].1.en_pantalla[0].x, v[0].1.en_pantalla[0].y), (MARCAS, 0.5, 0.5));
     }
 
     #[test]

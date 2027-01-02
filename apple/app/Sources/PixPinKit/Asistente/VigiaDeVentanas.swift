@@ -33,7 +33,10 @@ enum VigiaDeVentanas {
                           clase: "nota", documento: nil)
         case .lienzo:
             VentanaDelMac(titulo: "Lienzo", clase: "lienzo", documento: nil)
-        case let .plano(_, titulo), let .modelo3d(_, titulo), let .puntos(_, titulo), let .medio(_, titulo):
+        // Con su ruta: el agente marca y dibuja en su capa.
+        case let .plano(url, titulo):
+            VentanaDelMac(titulo: titulo, clase: "otra", documento: url.path)
+        case let .modelo3d(_, titulo), let .puntos(_, titulo), let .medio(_, titulo):
             VentanaDelMac(titulo: titulo, clase: "otra", documento: nil)
         case .hoja:
             VentanaDelMac(titulo: "Hoja", clase: "otra", documento: nil)

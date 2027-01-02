@@ -1254,7 +1254,7 @@ impl Agente {
     /// **`marcar_en_imagen`**: lo señalado en la captura o en una zona, en
     /// la capa de anotaciones del documento (con `anotar_documento`).
     pub(crate) fn marcar_en_imagen(&mut self, app: &mut dyn App, args: &Value) -> Hecho {
-        match self.que_marcar(args) {
+        match self.que_marcar_con(args, &|c, k| app.ajustar(c, k)) {
             Ok(a) => match app.hacer(crate::app::Peticion::Herramienta {
                 nombre: "anotar_documento".into(),
                 args: a,
@@ -1272,6 +1272,11 @@ impl Agente {
 
     /// Los argumentos de `anotar_documento` para lo que pide `marcar_en_imagen`.
     pub fn que_marcar(&self, args: &Value) -> Result<Value, String> {
+        self.que_marcar_con(args, &|_, _| None)
+    }
+
+    /// Lo mismo, centrado en lo que hay dibujado ([`crate::app::App::ajustar`]).
+    pub fn que_marcar_con(&self, args: &Value, ajustar: &dyn Fn(u64, Caja) -> Option<(Caja, f64)>) -> Result<Value, String> {
         let f = forma(cadena(args, "forma"))?;
         let o = self.vistas.origen(cadena(args, "desde"))?;
         if o.captura.encajes.is_empty() {
@@ -1297,7 +1302,14 @@ impl Agente {
                 o.nombre
             ));
         };
-        let en_captura = o.a_captura.caja(en_origen);
+        let mut en_captura = o.a_captura.caja(en_origen);
+        let mut giro = 0.0;
+        if matches!(f, "circulo" | "rectangulo" | "resaltar") {
+            let a_foto = o.captura.a_ventana();
+            if let Some(((k, g), vuelta)) = ajustar(o.captura.clave, a_foto.caja(en_captura)).zip(a_foto.inversa()) {
+                (en_captura, giro) = (vuelta.caja(k), g);
+            }
+        }
         let (e, en_capa) = caja_en_capa(&o.captura, en_captura).ok_or_else(|| {
             format!(
                 "ese sitio ({} de la captura) no cae sobre el documento",
@@ -1315,14 +1327,18 @@ impl Agente {
             }
             _ => None,
         };
-        para_anotar(
+        let mut a = para_anotar(
             f,
             &e,
             en_capa,
             flecha,
             cadena(args, "texto"),
             cadena(args, "color"),
-        )
+        )?;
+        if giro != 0.0 {
+            a["giro"] = json!(giro);
+        }
+        Ok(a)
     }
 }
 
