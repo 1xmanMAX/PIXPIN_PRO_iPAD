@@ -157,7 +157,7 @@ final class ConversacionEnVivo: NSObject, ObservableObject, AVSpeechSynthesizerD
     @Published var pestanaALaDerecha = UserDefaults.standard.bool(forKey: "pindesk.charla.derecha") {
         didSet { UserDefaults.standard.set(pestanaALaDerecha, forKey: "pindesk.charla.derecha") }
     }
-    @Published var alturaDePestana = UserDefaults.standard.object(forKey: "pindesk.charla.altura") as? Double ?? 0.6 {
+    @Published var alturaDePestana = UserDefaults.standard.object(forKey: "pindesk.charla.altura") as? Double ?? 0.44 {
         didSet { UserDefaults.standard.set(alturaDePestana, forKey: "pindesk.charla.altura") }
     }
     /// Lo que señala en lo que aun no ha dicho, y en cada frase que dice.
