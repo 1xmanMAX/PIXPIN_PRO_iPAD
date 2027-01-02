@@ -1102,6 +1102,7 @@ herramientas-relleno = Bote de relleno
 herramientas-recortar = Recortar
 herramientas-extender = Extender
 herramientas-copiar-estilo = Copiar estilo
+herramientas-vinculo = Vínculo entre dos zonas
 
 ## D10: un PowerPoint en el chat (diapositivas.rs)
 diapositivas-titulo = Presentación

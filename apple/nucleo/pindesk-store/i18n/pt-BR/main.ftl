@@ -1055,6 +1055,7 @@ herramientas-relleno = Balde de tinta
 herramientas-recortar = Aparar
 herramientas-extender = Estender
 herramientas-copiar-estilo = Copiar estilo
+herramientas-vinculo = Vínculo entre duas áreas
 ## D10: a PowerPoint in the chat (diapositivas.rs)
 diapositivas-titulo = Apresentação
 diapositivas-no-es = Isto não é uma apresentação

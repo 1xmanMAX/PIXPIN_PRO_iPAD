@@ -1116,6 +1116,7 @@ herramientas-relleno = Заливка
 herramientas-recortar = Обрезать
 herramientas-extender = Удлинить
 herramientas-copiar-estilo = Копировать стиль
+herramientas-vinculo = Связь двух областей
 
 ## D10: a PowerPoint in the chat (diapositivas.rs)
 diapositivas-titulo = Презентация

@@ -1101,6 +1101,7 @@ herramientas-relleno = Fill bucket
 herramientas-recortar = Trim
 herramientas-extender = Extend
 herramientas-copiar-estilo = Copy style
+herramientas-vinculo = Link between two areas
 
 ## D10: a PowerPoint in the chat (diapositivas.rs)
 diapositivas-titulo = Presentation
